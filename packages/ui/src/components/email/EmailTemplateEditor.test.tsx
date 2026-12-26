@@ -9,12 +9,9 @@ import type { RuleBuilderSource } from '@inixiative/rules-builder';
 import { buildEmailTemplate } from '@template/db/test';
 import { type EmailTemplateUpdateResponse, emailTemplateUpdate } from '@template/sdk';
 import { EmailTemplateEditor } from '@template/ui/components/email/EmailTemplateEditor';
-import type {
-  EmailTemplateEditorProps,
-  EmailTemplateFields,
-} from '@template/ui/hooks/email/useEmailTemplateEditor';
+import type { EmailTemplateEditorProps } from '@template/ui/hooks/email/useEmailTemplateEditor';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { makeEditorDrafts } from '@template/ui/store/editors/makeEditorDrafts';
+import { makeEmailDrafts } from '@template/ui/store/editors/makeEmailDrafts';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { withPage } from '@template/ui/test/withPage';
@@ -40,7 +37,7 @@ test('Clear is local, a refused PATCH survives remount, and retry sends only the
     deletedAt: null,
   });
   const original = entity.__serialize();
-  const drafts = makeEditorDrafts<EmailTemplateFields>();
+  const drafts = makeEmailDrafts();
   const requests: unknown[] = [];
 
   const Host = () => {

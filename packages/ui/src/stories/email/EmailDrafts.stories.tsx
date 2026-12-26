@@ -11,12 +11,9 @@ import { emailTemplateEditor } from '@template/ui/components/email/EmailTemplate
 import { Badge } from '@template/ui/components/primitives/Badge';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Card } from '@template/ui/components/primitives/Card';
-import type {
-  EmailTemplateEditorProps,
-  EmailTemplateFields,
-} from '@template/ui/hooks/email/useEmailTemplateEditor';
+import type { EmailTemplateEditorProps } from '@template/ui/hooks/email/useEmailTemplateEditor';
 import { useLocalization } from '@template/ui/hooks/useLocalization';
-import { makeEditorDrafts } from '@template/ui/store/editors/makeEditorDrafts';
+import { makeEmailDrafts } from '@template/ui/store/editors/makeEmailDrafts';
 import { useState } from 'react';
 import { useStore } from 'zustand';
 
@@ -87,7 +84,7 @@ const DraftBadge = ({ drafts, id }: { drafts: EmailTemplateEditorProps['drafts']
 };
 
 export const EmailDrafts = () => {
-  const [drafts] = useState(() => makeEditorDrafts<EmailTemplateFields>());
+  const [drafts] = useState(() => makeEmailDrafts());
   const [rows, setRows] = useState(templates);
   const [selected, select] = useState(templates[0].id);
   const [pending, setPending] = useState<Record<string, () => void>>({});

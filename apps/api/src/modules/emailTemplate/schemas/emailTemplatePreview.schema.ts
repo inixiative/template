@@ -7,6 +7,7 @@
 import { z } from '@hono/zod-openapi';
 import { EmailTemplateScalarInputSchema, EmailTemplateScalarSchema } from '@template/db';
 import { emailDraftBodySchema } from '#/modules/emailTemplate/schemas/emailDraft.schema';
+import { emailPreviewSampleDataSchema } from '#/modules/emailTemplate/schemas/emailPreviewSampleData.schema';
 
 export const adminEmailTemplatePreviewBodySchema = emailDraftBodySchema
   .extend(
@@ -37,6 +38,9 @@ export const emailTemplatePreviewResponseSchema = z
     html: z.string(),
     subject: z.string(),
     previewText: z.string(),
+    sampleDefaults: emailPreviewSampleDataSchema.extend({
+      system: z.record(z.string(), z.unknown()).optional(),
+    }),
     findings: z.array(emailTemplatePreflightFindingSchema),
     summary: z.object({ errors: z.number(), warnings: z.number() }),
   })

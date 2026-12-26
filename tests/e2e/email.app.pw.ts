@@ -59,10 +59,119 @@ test.describe('Organization email templates', () => {
     await expect(editor(page).rendered).toContainText('Welcome to North Studio.');
   });
 
+  test('uses one MJML document across modes and keeps sample values out of saves', async ({
+    page,
+  }, info) => {
+    const { body, rendered, save, draft } = editor(page);
+    const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const shot = async (name: string) =>
+      page.screenshot({ path: info.outputPath(`builder-${name}.png`), animations: 'disabled' });
+    await page.setViewportSize({ width: 1660, height: 1170 });
+    const recipient = page.getByRole('textbox', { name: /Recipient → name/i });
+    const content = page.getByRole('textbox', { name: 'Content', exact: true });
+    await tab('Sample data').click();
+    await expect(recipient).toHaveValue('Sample Recipient');
+    await recipient.fill('Maya');
+    await expect(draft).toHaveCount(0);
+    await expect(save).toBeDisabled();
+    await button('Collapse preview').click();
+    await page.getByRole('button', { name: /^Weekly digest/ }).click();
+    await button('Open preview').click();
+    await expect(recipient).toHaveValue('Sample Recipient');
+    await page.getByRole('button', { name: /^Welcome en/ }).click();
+    await expect(recipient).toHaveValue('Maya');
+    await tab('Preview').click();
+    await expect(rendered).toContainText('Hello there');
+    await shot('palette');
+    await page.getByRole('button', { name: /Text Hello there/ }).click();
+    await content.fill('Hello {{recipient.name}}');
+    await expect(rendered).toContainText('Hello Maya');
+    await button('Divider').click();
+    await expect(rendered.locator('hr, p[style*="border-top"]')).toHaveCount(1);
+    const divider = page.getByRole('button', { name: 'Divider', pressed: true });
+    const message = page.getByRole('button', { name: /Text Welcome to North Studio/ });
+    await divider.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await divider.dragTo(message);
+    await expect(
+      page.getByRole('list').filter({ has: message }).getByRole('listitem').nth(3),
+    ).toContainText('Divider');
+    await button('Undo').click();
+    await expect(
+      page.getByRole('list').filter({ has: message }).getByRole('listitem').nth(2),
+    ).toContainText('Divider');
+    await button('Redo').click();
+    await expect(
+      page.getByRole('list').filter({ has: message }).getByRole('listitem').nth(3),
+    ).toContainText('Divider');
+    await page.getByRole('button', { name: /Text Hello/ }).click();
+    await expect(rendered).toContainText('Hello Maya');
+    await expect(page.getByText('Custom sample', { exact: true })).toBeVisible();
+    await save.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+    await shot('visual');
+    await tab('Sample data').click();
+    await expect(recipient).toHaveValue('Maya');
+    await shot('sample');
+    await tab('Preview').click();
+    await tab('MJML').click();
+    const source = await body.inputValue();
+    expect(source.indexOf('<mj-divider')).toBeGreaterThan(source.indexOf('Your project space'));
+    expect(
+      await body.evaluate((input: HTMLTextAreaElement) => input.value.slice(input.selectionStart)),
+    ).toMatch(/^Hello \{\{recipient\.name\}\}/);
+    const changed = source.replace('Hello {{recipient.name}}', 'Welcome, {{recipient.name}}!');
+    await body.fill(changed);
+    await expect(rendered).toContainText('Welcome, Maya!');
+    await body.evaluate((el: HTMLTextAreaElement) => {
+      el.scrollTop = 240;
+    });
+    await shot('source');
+    await page.getByRole('tab', { name: /AI chat/ }).click();
+    await expect(page.getByRole('heading', { name: 'Coming soon' })).toBeVisible();
+    await shot('ai');
+    await tab('Visual').click();
+    await expect(content).toHaveValue('Welcome, {{recipient.name}}!');
+    await button('Collapse preview').click();
+    await shot('expanded');
+    await button('Open preview').click();
+    await expect(rendered).toContainText('Welcome, Maya!');
+    await save.click();
+    await expect(page.getByRole('alert')).toContainText('may be empty');
+    await expect(draft).toBeVisible();
+    await shot('guidance');
+    await tab('MJML').click();
+    const guarded = changed.replace(
+      '{{recipient.name}}',
+      '{{#if rule={"all":[{"field":"recipient.name","operator":"exists"},{"field":"recipient.name","operator":"notEmpty"}]}}}{{recipient.name}}{{else}}friend{{/if}}',
+    );
+    await body.fill(guarded);
+    await expect(rendered).toContainText('Welcome, Maya!');
+    const write = page.waitForRequest(
+      (request) => request.method() === 'PATCH' && request.url().includes('emailTemplate'),
+    );
+    await save.click();
+    expect((await write).postDataJSON()).toEqual({ mjml: guarded });
+    await expect(draft).toHaveCount(0);
+    await tab('Sample data').click();
+    await button('Reset sample').click();
+    await tab('Preview').click();
+    await expect(rendered).toContainText('Welcome, Sample Recipient!');
+    await tab('Visual').click();
+    await shot('saved');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(button('Open preview')).toBeVisible();
+    await shot('phone');
+    await button('Open preview').click();
+    await expect(rendered).toContainText('Welcome, Sample Recipient!');
+    await shot('phone-drawer');
+    await page.keyboard.press('Escape');
+    await expect(button('Open preview')).toBeFocused();
+  });
   test('previews unsaved MJML with sample data and persists only an explicit save', async ({
     page,
   }) => {
     const { subject, body, picker, preview, findings, rendered, draft, save, clear } = editor(page);
+    await page.getByRole('tab', { name: 'MJML' }).click();
     const changes: Request[] = [];
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname;

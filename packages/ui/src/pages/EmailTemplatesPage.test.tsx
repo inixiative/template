@@ -48,6 +48,7 @@ const preview = (subject: string) =>
     data: {
       subject,
       previewText: 'Inbox text',
+      sampleDefaults: { recipient: { name: 'Sample Recipient', email: 'recipient@example.com' } },
       html: `<p>${subject}</p>`,
       findings: [],
       summary: { errors: 0, warnings: 0 },
@@ -413,4 +414,274 @@ test('a background permissions check hides the picker and preview without moving
       expect([body.selectionStart, body.selectionEnd]).toEqual([1, 4]);
     },
   );
+});
+
+const sampleLens = (includeName = true) =>
+  jsonResponse<MeReadLensEmailTemplateResponse>({
+    data: {
+      source: {
+        mapName: 'email',
+        model: 'Email',
+        maps: {
+          email: {
+            models: {
+              Email: {
+                fields: {
+                  recipient: { kind: 'object', type: 'Recipient' },
+                  data: { kind: 'scalar', type: 'Json' },
+                  system: { kind: 'object', type: 'System' },
+                },
+              },
+              Recipient: {
+                fields: {
+                  name: { kind: 'scalar', type: 'String' },
+                  email: { kind: 'scalar', type: 'String' },
+                },
+              },
+              System: { fields: { year: { kind: 'scalar', type: 'Int' } } },
+            },
+          },
+        },
+        narrowing: {
+          root: {
+            relations: {
+              recipient: { picks: includeName ? ['name', 'email'] : ['email'] },
+              system: { picks: ['year'] },
+            },
+          },
+        },
+      },
+      sourceValues: [],
+      decoration: {
+        facets: [],
+        labels: {
+          paths: {
+            recipient: { label: 'Recipient' },
+            data: { label: 'Data' },
+            system: { label: 'System' },
+          },
+        },
+      },
+    },
+  });
+
+const tab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
+const recipient = () => screen.getByLabelText<HTMLInputElement>('Recipient → name');
+const enterName = (value: string) => fireEvent.change(recipient(), { target: { value } });
+
+test('sample values follow one template across collapse and switches without entering a draft or PATCH', async () => {
+  const actor = await buildActorInOrganization();
+  const path = `/api/v1/organization/${actor.organizationId}`;
+  const row = await template(actor.organizationId, 'Welcome');
+  const rows = [row, await template(actor.organizationId, 'Weekly')];
+  const writes: unknown[] = [];
+  const samples: unknown[] = [];
+  await withPage(
+    <Host />,
+    {
+      actor,
+      path: `/?org=${actor.organizationId}`,
+      routes: {
+        [`GET ${path}/emailTemplates`]: () =>
+          jsonResponse<MeReadManyEmailTemplatesResponse>(paginatedBody(rows, { pageSize: 20 })),
+        [`GET ${path}/emailTemplate/readLens`]: () => sampleLens(),
+        [`POST ${path}/emailTemplates/preview`]: async (request) => {
+          const { sampleData } = await request.json();
+          samples.push(sampleData);
+          return preview(sampleData ? 'Custom render' : 'Default render');
+        },
+        [`PATCH /api/v1/emailTemplate/${row.id}`]: async (request) => {
+          writes.push(await request.json());
+          rows[0] = { ...row, subject: 'Saved email' };
+          return jsonResponse<EmailTemplateReadResponse>({ data: rows[0] });
+        },
+      },
+    },
+    async () => {
+      await screen.findByText('Default render');
+      tab('Sample data');
+      expect(recipient().value).toBe('Sample Recipient');
+      expect(screen.getByLabelText<HTMLInputElement>('System → year').disabled).toBe(true);
+      enterName('Maya');
+      expect(screen.queryByText('Draft')).toBeNull();
+      click(/^Collapse preview$/);
+      expect(screen.queryByRole('tabpanel', { name: 'Sample data' })).toBeNull();
+      click(/^Open preview$/);
+      expect(recipient().value).toBe('Maya');
+      click(/Weekly/);
+      await waitFor(() => expect(recipient().value).toBe('Sample Recipient'));
+      enterName('Jo');
+      click(/Welcome/);
+      await waitFor(() => expect(recipient().value).toBe('Maya'));
+      tab('Preview');
+      await screen.findByText('Custom render');
+      expect(samples.at(-1)).toEqual({ recipient: { name: 'Maya' } });
+      change('Saved email');
+      click(/^Save$/);
+      await waitFor(() => expect(writes).toEqual([{ subject: 'Saved email' }]));
+      tab('Sample data');
+      expect(recipient().value).toBe('Maya');
+      enterName('');
+      await waitFor(() => expect(samples.at(-1)).toEqual({ recipient: { name: '' } }));
+      click(/^Reset sample$/);
+      expect(recipient().value).toBe('Sample Recipient');
+      click(/Weekly/);
+      await waitFor(() => expect(recipient().value).toBe('Jo'));
+    },
+  );
+});
+
+test('narrowing the lens discards old samples and invalid JSON never reaches the preview API', async () => {
+  const actor = await buildActorInOrganization();
+  const path = `/api/v1/organization/${actor.organizationId}`;
+  const row = await template(actor.organizationId, 'Welcome');
+  const samples: unknown[] = [];
+  let includeName = true;
+  await withPage(
+    <Host />,
+    {
+      actor,
+      path: `/?org=${actor.organizationId}`,
+      routes: {
+        [`GET ${path}/emailTemplates`]: () =>
+          jsonResponse<MeReadManyEmailTemplatesResponse>(paginatedBody([row], { pageSize: 20 })),
+        [`GET ${path}/emailTemplate/readLens`]: () => sampleLens(includeName),
+        [`POST ${path}/emailTemplates/preview`]: async (request) => {
+          const { sampleData } = await request.json();
+          samples.push(sampleData);
+          if (sampleData?.data?.unavailable)
+            return Response.json({ message: 'Unavailable field' }, { status: 422 });
+          return preview('Rendered');
+        },
+      },
+    },
+    async ({ queryClient }) => {
+      await screen.findByText('Rendered');
+      tab('Sample data');
+      enterName('Maya');
+      const data = screen.getByLabelText('Data');
+      fireEvent.change(data, { target: { value: '[' } });
+      expect(screen.getByRole('alert').textContent).toContain('Correct');
+      click(/^Collapse preview$/);
+      click(/^Open preview$/);
+      await waitFor(() =>
+        expect(screen.getByLabelText<HTMLInputElement>('Recipient → email').value).toBe(
+          'recipient@example.com',
+        ),
+      );
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Data').value).toBe('[');
+      tab('Preview');
+      expect(screen.queryByTitle('Email preview')).toBeNull();
+      tab('Sample data');
+      fireEvent.change(screen.getByLabelText('Data'), { target: { value: '{"items":[]}' } });
+      await waitFor(() =>
+        expect(samples).toEqual([
+          undefined,
+          undefined,
+          { recipient: { name: 'Maya' }, data: { items: [] } },
+        ]),
+      );
+      fireEvent.change(screen.getByLabelText('Data'), {
+        target: { value: '{"unavailable":true}' },
+      });
+      await screen.findByText('Unavailable field');
+      expect(recipient().value).toBe('Maya');
+      click(/^Reset sample$/);
+      expect(recipient().value).toBe('Sample Recipient');
+      expect(screen.queryByRole('alert')).toBeNull();
+      enterName('Jo');
+      await waitFor(() => expect(samples.at(-1)).toEqual({ recipient: { name: 'Jo' } }));
+      includeName = false;
+      await act(async () => {
+        await queryClient.invalidateQueries();
+      });
+      await screen.findByLabelText('Recipient → email');
+      expect(screen.queryByLabelText('Recipient → name')).toBeNull();
+      await waitFor(() => expect(samples.at(-1)).toBeUndefined());
+    },
+  );
+});
+
+test('a late preview for a previous sample cannot replace a newer sample', async () => {
+  const actor = await buildActorInOrganization();
+  const path = `/api/v1/organization/${actor.organizationId}`;
+  const row = await template(actor.organizationId, 'Welcome');
+  const delayed = Promise.withResolvers<Response>();
+  let started = false;
+  await withPage(
+    <Host />,
+    {
+      actor,
+      path: `/?org=${actor.organizationId}`,
+      routes: {
+        [`GET ${path}/emailTemplates`]: () =>
+          jsonResponse<MeReadManyEmailTemplatesResponse>(paginatedBody([row], { pageSize: 20 })),
+        [`GET ${path}/emailTemplate/readLens`]: () => sampleLens(),
+        [`POST ${path}/emailTemplates/preview`]: async (request) => {
+          const name = (await request.json()).sampleData?.recipient?.name;
+          if (name !== 'Maya') return preview(name ?? 'Default render');
+          started = true;
+          return delayed.promise;
+        },
+      },
+    },
+    async () => {
+      await screen.findByText('Default render');
+      tab('Sample data');
+      try {
+        enterName('Maya');
+        await waitFor(() => expect(started).toBe(true));
+        enterName('Jo');
+        tab('Preview');
+        await screen.findByText('Jo');
+      } finally {
+        delayed.resolve(preview('Maya'));
+      }
+      await act(async () => {
+        await delayed.promise;
+      });
+      expect(screen.queryByText('Maya')).toBeNull();
+      expect(screen.getByText('Jo')).toBeDefined();
+    },
+  );
+});
+
+test('a compact screen opens the same sample editor on demand', async () => {
+  const actor = await buildActorInOrganization();
+  const path = `/api/v1/organization/${actor.organizationId}`;
+  const row = await template(actor.organizationId, 'Welcome');
+  const { happyDOM } = window as unknown as {
+    happyDOM: { setInnerWidth: (width: number) => void };
+  };
+  const previous = window.innerWidth;
+  happyDOM.setInnerWidth(390);
+  try {
+    await withPage(
+      <Host />,
+      {
+        actor,
+        path: `/?org=${actor.organizationId}`,
+        routes: {
+          [`GET ${path}/emailTemplates`]: () =>
+            jsonResponse<MeReadManyEmailTemplatesResponse>(paginatedBody([row], { pageSize: 20 })),
+          [`GET ${path}/emailTemplate/readLens`]: () => sampleLens(),
+          [`POST ${path}/emailTemplates/preview`]: () => preview('Rendered'),
+        },
+      },
+      async () => {
+        await screen.findByLabelText('Subject');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        click(/^Open preview$/);
+        await screen.findByText('Rendered');
+        tab('Sample data');
+        enterName('Mobile');
+        click(/^Close$/);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        click(/^Open preview$/);
+        await waitFor(() => expect(recipient().value).toBe('Mobile'));
+      },
+    );
+  } finally {
+    happyDOM.setInnerWidth(previous);
+  }
 });

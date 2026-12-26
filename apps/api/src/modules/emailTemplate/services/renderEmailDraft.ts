@@ -14,18 +14,25 @@ import {
 import { decomposeDraftFromOwnerCascade } from '@template/email/render/decomposeDraftFromOwnerCascade';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
 import { makePendingComponentExpanders } from '@template/email/render/expandComponentTagsWithPending';
-import { interpolate, type Variables } from '@template/email/render/interpolate';
+import {
+  interpolate,
+  SYSTEM_TOKEN_RESOLVERS,
+  type Variables,
+} from '@template/email/render/interpolate';
 import type { EmailOwnerRef } from '@template/email/render/owner';
 import type { OwnerScope } from '@template/email/render/types';
 import { validateDependents } from '@template/email/render/validateDependents';
-import type { EmailLens } from '@template/email/rules/emailLens';
+import { type EmailLens, narrowVariables } from '@template/email/rules/emailLens';
 import { emptyRowFor } from '@template/email/rules/emptyRowFor';
 import { contentReferenceScopes } from '@template/email/rules/ruleReferences';
 import { validateConditions } from '@template/email/validations/validateConditions';
 import type { RuleReference } from '@template/shared/rules';
 import { referenceKey } from '@template/shared/rules';
+import { mapValues, pickBy } from 'es-toolkit';
 import mjml2html from 'mjml';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
+import type { EmailPreviewSampleData } from '#/modules/emailTemplate/schemas/emailPreviewSampleData.schema';
+import { validateEmailPreviewSampleData } from '#/modules/emailTemplate/validations/validateEmailPreviewSampleData';
 
 export type EmailDraftInput = Partial<EmailOwnerRef> & {
   mjml: string;
@@ -37,6 +44,7 @@ export type EmailDraftInput = Partial<EmailOwnerRef> & {
 export type RenderedEmailDraft = {
   owner: OwnerScope;
   lens: EmailLens;
+  sampleDefaults: Variables;
   expandedMjml: string;
   interpolatedMjml: string;
   subject: string;
@@ -96,12 +104,16 @@ const existingReferences = async (
 };
 
 const sampleVariables = (lens: EmailLens): Variables => ({
-  ...SAMPLE_VARIABLES,
+  data: SAMPLE_VARIABLES.data,
+  system: SAMPLE_VARIABLES.system,
   recipient: { ...emptyRowFor(lens.recipient), ...SAMPLE_VARIABLES.recipient },
-  sender: { ...emptyRowFor(lens.sender), ...SAMPLE_VARIABLES.sender },
+  ...(lens.sender && { sender: { ...emptyRowFor(lens.sender), ...SAMPLE_VARIABLES.sender } }),
 });
 
-export const renderEmailDraft = async (input: EmailDraftInput): Promise<RenderedEmailDraft> => {
+export const renderEmailDraft = async (
+  input: EmailDraftInput,
+  sampleData?: EmailPreviewSampleData,
+): Promise<RenderedEmailDraft> => {
   const owner: OwnerScope = {
     ownerModel: input.ownerModel ?? 'default',
     organizationId: input.organizationId,
@@ -115,7 +127,14 @@ export const renderEmailDraft = async (input: EmailDraftInput): Promise<Rendered
     : emailLensFor(undefined, owner);
   validateConditions(input.mjml, { lens });
   if (input.subject) validateConditions(input.subject, { isSubject: true, lens });
-  const variables = sampleVariables(lens);
+  const defaults = sampleVariables(lens);
+  const variables = { ...defaults };
+  if (sampleData) {
+    const scoped = validateEmailPreviewSampleData(lens, sampleData, owner);
+    if (scoped.recipient) variables.recipient = { ...defaults.recipient, ...scoped.recipient };
+    if (scoped.sender) variables.sender = { ...defaults.sender, ...scoped.sender };
+    if (scoped.data) variables.data = scoped.data;
+  }
 
   const renderWarnings: string[] = [];
   const onRenderWarning: RuleErrorSink = (issue) => {
@@ -126,17 +145,26 @@ export const renderEmailDraft = async (input: EmailDraftInput): Promise<Rendered
   const existingTargets = await fetchReferenceKeysExcludingDegradedSegments(
     await existingReferences(lens, expandedMjml, input.subject ?? ''),
   );
-  const options = { locale: owner.locale, lens, existingTargets };
+  const now = new Date();
+  const options = { locale: owner.locale, lens, existingTargets, now };
   const interpolatedMjml = interpolate(expandedMjml, variables, onRenderWarning, options);
   const subject = input.subject
     ? interpolate(input.subject, variables, onRenderWarning, options)
     : '';
   const { html } = await mjml2html(interpolatedMjml, { validationLevel: 'skip' });
 
+  const sampleDefaults = narrowVariables(lens, {
+    ...defaults,
+    system: {
+      ...defaults.system,
+      ...mapValues(SYSTEM_TOKEN_RESOLVERS, (resolve) => resolve(now, owner.locale)),
+    },
+  });
   return {
     owner,
     lens,
     dependentFindings,
+    sampleDefaults: pickBy(sampleDefaults, (row) => row != null),
     expandedMjml,
     interpolatedMjml,
     subject,
