@@ -24,6 +24,8 @@ const signInWithEmail = async (
     password: method.password,
   });
 
+  if (error?.code === 'EMAIL_NOT_VERIFIED')
+    return { status: 'verification-pending', email: method.email };
   if (error) throwBetterAuthError(error);
 
   storeJwtHandoff(data);

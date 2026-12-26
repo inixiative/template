@@ -43,6 +43,12 @@ describe('describeError', () => {
     expect(describeError(undefined)).toEqual({ message: 'Request failed' });
   });
 
+  it('never shows the page a proxy answers with when the API is down', () => {
+    expect(describeError('<html><h1>502 Bad Gateway</h1></html>')).toEqual({
+      message: 'Request failed',
+    });
+  });
+
   it('says which fields were refused instead of the general message', () => {
     const error = {
       message: 'Validation failed',

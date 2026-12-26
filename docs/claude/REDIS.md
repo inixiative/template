@@ -132,10 +132,25 @@ BetterAuth's `secondaryStorage` (in `apps/api/src/lib/auth.ts`). It holds only t
 ```typescript
 // In lib/auth.ts
 secondaryStorage: {
-  get: (key) => redis.get(`${redisNamespace.session}:${key}`),
-  set: (key, value, ttl) => redis.setex(`${redisNamespace.session}:${key}`, ttl, JSON.stringify(value)),
-  delete: (key) => redis.del(`${redisNamespace.session}:${key}`),
-  getAndDelete: (key) => redis.getdel(`${redisNamespace.session}:${key}`),
+  get: async (key) => {
+    const value = await redisClient().get(`${redisNamespace.session}:${key}`);
+    return value ? JSON.parse(value) : null;
+  },
+  set: async (key, value, ttl) => {
+    await redisClient().setex(
+      `${redisNamespace.session}:${key}`,
+      ttl ?? 86400,
+      JSON.stringify(value),
+    );
+  },
+  delete: async (key) => {
+    await redisClient().del(`${redisNamespace.session}:${key}`);
+  },
+  getAndDelete: async (key) => {
+    const value = await redisClient().getdel(`${redisNamespace.session}:${key}`);
+    return value ? JSON.parse(value) : null;
+  },
+  increment: (key, ttl) => incrementSecondaryStorageKey(key, ttl),
 }
 ```
 
@@ -541,7 +556,7 @@ if (isTest) {
 }
 ```
 
-All connections (`redisClient`, `redisSubscriber`, `createRedisConnection`) return the same mock instance.
+`redisClient`, `redisPublisher`, and `createRedisConnection` return the same mock instance; `redisSubscriber` returns `redisClient().duplicate()` (same broker, separate mode).
 
 ### Test Isolation
 

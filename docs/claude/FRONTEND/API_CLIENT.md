@@ -249,7 +249,7 @@ Returns the filter state plus `data`, `pageCount`, `total`, `isLoading`, `isErro
 
 ### Table and Pagination
 
-`Table` (`packages/ui/src/components/primitives/Table.tsx`) is a dumb renderer. It takes either `pagination` (fixed pages) or `infiniteScroll` (`{ onLoadMore, hasMore, isLoading }`), plus optional `maxHeight` + `scrollRef` (viewport scroll with a sticky header), `sectionId`, and `onRowClick`. Each `<tr>` gets `data-key={keyExtractor(item)}` for deep linking via `#usersTable.usr_abc123`. Props: [COMPONENTS.md](COMPONENTS.md#table).
+`Table` (`packages/ui/src/components/primitives/Table.tsx`) is a dumb renderer. It takes either `pagination` (fixed pages) or `infiniteScroll` (`{ onLoadMore, hasMore, isLoading }`), plus optional `maxHeight` + `scrollRef` (viewport scroll with a sticky header), `sectionId`, and `onRowClick`. Each item's `<tbody>` gets `data-key={keyExtractor(item)}` for deep linking via `#usersTable.usr_abc123`. Props: [COMPONENTS.md](COMPONENTS.md#table).
 
 `Pagination` (`packages/ui/src/components/primitives/Pagination.tsx`):
 

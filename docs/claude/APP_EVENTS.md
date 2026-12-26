@@ -86,13 +86,13 @@ type EmailHandoff = {
 type WSChannelsHandoff = {
   kind: 'channels';
   target: { channels: string[] };
-  message: { data: Record<string, unknown> };
+  message: { data: WSQueryEvent };
 };
 
 type WSStreamAppendHandoff = {
   kind: 'stream';
   target: { stream: string; userIds?: string[] };
-  append: { type: string; payload: unknown };
+  append: ValidatedStreamAppend;
 };
 
 type WSHandoff = WSChannelsHandoff | WSStreamAppendHandoff;
@@ -127,6 +127,7 @@ Channel-targeted example, from `segmentMembersAdded`:
 
 ```typescript
 websocket: (data) => [{
+  kind: 'channels',
   target: { channels: [WS_CHANNELS.segmentReadManySegmentMembers.name(data.segmentId)] },
   message: { data: refetchQueryEvent({ _id: 'segmentReadManySegmentMembers', path: { id: data.segmentId } }) },
 }],

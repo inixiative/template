@@ -12,6 +12,14 @@ import { type SearchInput, toUrlSearchParams } from '@template/ui/lib/searchPara
 import type { TenantContext } from '@template/ui/store/types/tenant';
 import { isEmptyObject } from 'es-toolkit';
 
+export const isContextNamedInSearchParams = (
+  context: TenantContext,
+  { organizationId, spaceId }: RoutingSearchParams,
+): boolean => {
+  if (context.type === 'space') return context.space?.id === spaceId;
+  return context.type === 'organization' && context.organization?.id === organizationId;
+};
+
 export type BuildSearchParamUpdatesInput = {
   searchParams: RoutingSearchParams;
   context: TenantContext;
@@ -33,13 +41,11 @@ export const buildSearchParamUpdates = ({
   if (spoofUserEmail !== searchParams.spoofEmail) updates.spoof = spoofUserEmail;
   if (flowId !== searchParams.flowId) updates.flow = flowId;
 
-  if (context.type === 'space' && context.space?.id !== searchParams.spaceId) {
+  const isContextNamed = isContextNamedInSearchParams(context, searchParams);
+  if (context.type === 'space' && !isContextNamed) {
     updates.space = context.space!.id;
     updates.org = null;
-  } else if (
-    context.type === 'organization' &&
-    context.organization?.id !== searchParams.organizationId
-  ) {
+  } else if (context.type === 'organization' && !isContextNamed) {
     updates.org = context.organization!.id;
     updates.space = null;
   } else if (context.type === 'user' || context.type === 'public') {

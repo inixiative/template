@@ -32,14 +32,16 @@ describe('email verification return', () => {
       '/signup?redirectTo=%2Fsettings%2Fprofile%3Fspoof%3Dother%26token%3Dsecret%23private&token=secret&spoof=other',
     );
     expect(emailVerificationCallbackURL()).toBe(
-      'http://localhost/login?redirectTo=%2Fsettings%2Fprofile',
+      'http://localhost/login?redirectTo=%2Fsettings%2Fprofile&from=verificationLink',
     );
   });
 
   test('does not forward an external destination or a login loop', () => {
     for (const path of ['//example.org', '/login', 'https://example.org']) {
       visit(`/signup?redirectTo=${encodeURIComponent(path)}`);
-      expect(emailVerificationCallbackURL()).toBe('http://localhost/login?redirectTo=%2Fdashboard');
+      expect(emailVerificationCallbackURL()).toBe(
+        'http://localhost/login?redirectTo=%2Fdashboard&from=verificationLink',
+      );
     }
   });
 });

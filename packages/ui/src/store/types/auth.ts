@@ -7,7 +7,7 @@
 import type { MeReadResponses } from '@template/sdk';
 import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
 import type { ResetPasswordInput, ResetPasswordResult } from '@template/ui/lib/auth/resetPassword';
-import type { AuthMethod, SignInResult, SignUpResult } from '@template/ui/lib/auth/types';
+import type { AuthMethod, SignInResult } from '@template/ui/lib/auth/types';
 import type { createAuthClient } from 'better-auth/client';
 import type { oneTimeTokenClient } from 'better-auth/client/plugins';
 
@@ -53,7 +53,7 @@ export type AuthSlice = {
       jwt: { token: string; expiresAt: string } | null | undefined,
       clearTwoFactorAction?: boolean,
     ) => void;
-    signUp: (method: AuthMethod) => Promise<SignUpResult>;
+    signUp: (method: AuthMethod) => Promise<SignInResult>;
     setStrategy: (strategy: AuthStrategy) => void;
     setSpoof: (email: string | null) => Promise<void>;
     logout: () => Promise<void>;

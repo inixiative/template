@@ -204,7 +204,7 @@ export const organizationNavigationItems: NavItem[] = [
 - **Page access.** `useSyncTenantContextWithUrlAndAuthorizeRoute` (in `_authenticated.tsx` and `_fullscreen.tsx`) matches the path with `findRoute` and runs the item's `access`. `findFirstTenantContextThatCanOpenPath` tries the current context, then the space's organization, then `user`, then `public`, and switches to the first context that allows the page. If none does, the layout renders `Unauthorized`. The nav config is the source of truth for "can view".
 - **Page meta.** `useDocumentTitleAndDescription` sets the document title from the matched item's `title`, else the breadcrumb chain.
 - **Breadcrumbs.** `useBreadcrumbs` builds them from the match chain, using `breadcrumbLabel` for record pages.
-- Switching context while staying on the same page navigates to `/dashboard`.
+- Switching context while staying on the same page navigates to `/dashboard`. Following a link whose `org` or `space` names another context opens the linked page.
 
 **Per-app nav:**
 

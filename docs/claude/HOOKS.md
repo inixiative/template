@@ -150,7 +150,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `tagOwnerCategory` | A created Tag's ownerModel + FK must match its TagCategory's owner. A tag never moves: `tagCategoryId` is refused on update (422) and the owner fields are stripped |
 | `webhooks` | Webhook delivery on mutations (post-commit) |
 
-`apps/api/src/hooks/falsePolymorphism/` lives under `hooks/` but is **not** a runtime hook — it's a pair of transformers (`toRules.ts`, `toImmutableFields.ts`) that inject polymorphism constraints into the rules and immutableFields registries at module load time.
+In `apps/api/src/hooks/falsePolymorphism/`, `toRules.ts` and `toImmutableFields.ts` are **not** runtime hooks — they are transformers that inject polymorphism constraints into the rules and immutableFields registries at module load time — while `ancestorOwnerKeysHook.ts` (`registerAncestorOwnerKeysHook`) is registered as a runtime hook in `apps/api/src/hooks/index.ts`.
 
 ---
 
@@ -387,8 +387,10 @@ const NOOP_FIELDS_BASE: FieldRegistry = {
   _global: ['updatedAt'],
   User: ['lastLoginAt'],
   Token: ['lastUsedAt'],
+  Passkey: ['lastUsedAt', 'counter'],
   EmailTemplate: ['missingComponentSlugs'],
   EmailComponent: ['missingComponentSlugs'],
+  Artifact: ['effectiveReadAccess', 'effectiveOperateAccess'],
 };
 
 export const NOOP_FIELDS: FieldRegistry = unionRegistries(
@@ -648,7 +650,7 @@ The hook fires for `create`, `createManyAndReturn`, `upsert`, `update`, and `upd
 3. Parses `value` through `inputSchema` → `parseInput` → `valueSchema`.
 4. Sets `valueKey = def.toValueKey(canonical)` so the per-owner unique constraint resolves.
 
-A deleted contact is a tombstone, and the unique key still covers it, so the create routes (`me`, `organization`, `space` → `addContact`, `apps/api/src/modules/contact/services/addContact.ts`) lock the owner's row on the same `type` and `valueKey` (not-deleted or deleted, `db.findForUpdate` inside `db.withDeleted`) and upsert onto it: a tombstone is revived and starts fresh (verification, overrides and opt-ins reset), a not-deleted contact takes the new body, and a key never seen gets a new row. `organizationCreateAuthProvider` upserts the same way on `(organizationId, provider, type)`, locking first because the secrets' encryption needs the row's id.
+A deleted contact is a tombstone, and the unique key still covers it, so the create routes (`me`, `organization`, `space` → `addContact`, `apps/api/src/modules/contact/services/addContact.ts`) lock the owner's row on the same `type` and `valueKey` (not-deleted or deleted, `db.findForUpdate` inside `db.withDeleted`) and upsert onto it: a tombstone is revived and starts fresh (verification, overrides and opt-ins reset), a not-deleted contact is rejected with a 409, and a key never seen gets a new row. `organizationCreateAuthProvider` upserts the same way on `(organizationId, provider, type)`, locking first because the secrets' encryption needs the row's id.
 
 The `position` column is managed by the separate `orderedList` hook (see below) — Contact is registered against it, so position assignment, shifts, soft-delete sentinels, and bulk re-densification all happen automatically.
 

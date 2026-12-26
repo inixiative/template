@@ -291,12 +291,16 @@ Seeds run **sequentially by table** (respects FK constraints), **concurrently by
 ```typescript
 const seeds = [
   userSeeds,              // 1. Users (no dependencies)
-  accountSeeds,           // 2. Accounts + passwords (→ users)
-  organizationSeeds,      // 3. Organizations (no dependencies)
-  organizationUserSeeds,  // 4. Org memberships (→ users, orgs)
-  spaceSeeds,             // 5. Spaces (→ orgs)
-  spaceUserSeeds,         // 6. Space memberships (→ users, spaces)
-  tokenSeeds,             // 7. Tokens (→ users, orgs, spaces)
+  contactSeeds,           // 2. Contacts (→ users)
+  accountSeeds,           // 3. Accounts + passwords (→ users)
+  organizationSeeds,      // 4. Organizations (no dependencies)
+  organizationUserSeeds,  // 5. Org memberships (→ users, orgs)
+  spaceSeeds,             // 6. Spaces (→ orgs)
+  spaceUserSeeds,         // 7. Space memberships (→ users, spaces)
+  tokenSeeds,             // 8. Tokens (→ users, orgs, spaces)
+  cronJobSeeds,           // 9. Cron jobs
+  emailComponentSeeds,    // 10. Email components
+  emailTemplateSeeds,     // 11. Email templates (references components by slug, not FK)
 ];
 ```
 
@@ -565,7 +569,7 @@ db.isInTxn()            // Check if in transaction
 
 ## Transactions
 
-All mutations auto-wrapped in transactions via `mutationLifeCycle` extension.
+Bare hooked mutations (`create`, `createManyAndReturn`, `update`, `updateManyAndReturn`, `upsert`, `delete`, `deleteMany` on models with registered hooks) are auto-wrapped in `db.txn()` by the `db` proxy; models without hooks run directly without opening a transaction.
 
 ### Manual Transaction
 
