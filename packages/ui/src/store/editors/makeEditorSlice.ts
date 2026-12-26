@@ -38,9 +38,16 @@ const appendVersion = <T extends object>(
   if (overflow === 0) {
     return { versions: truncated, index: truncated.length - 1, savedIndex: keptSavedIndex };
   }
+  if (keptSavedIndex !== null && keptSavedIndex < overflow) {
+    const pinned = truncated[keptSavedIndex];
+    if (pinned !== undefined) {
+      const tail = truncated.slice(truncated.length - (maxVersions - 1));
+      const trimmed = [pinned, ...tail];
+      return { versions: trimmed, index: trimmed.length - 1, savedIndex: 0 };
+    }
+  }
   const trimmed = truncated.slice(overflow);
-  const shiftedSavedIndex =
-    keptSavedIndex !== null && keptSavedIndex >= overflow ? keptSavedIndex - overflow : null;
+  const shiftedSavedIndex = keptSavedIndex !== null ? keptSavedIndex - overflow : null;
   return { versions: trimmed, index: trimmed.length - 1, savedIndex: shiftedSavedIndex };
 };
 

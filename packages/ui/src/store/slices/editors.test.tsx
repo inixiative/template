@@ -281,12 +281,27 @@ describe('editors slice', () => {
     expect(entry?.index).toBe(3);
     expect(entry?.savedIndex).toBe(0);
 
-    // 6th version drops v1 (saved), setting savedIndex -> null while keeping baseline
+    // 6th version pins v1 (saved) at index 0 and drops the oldest unsaved version (v2) instead
     update(recordKey, { subject: 'v5' }, { now: 5 });
     entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
-    expect(entry?.versions.map((v) => v.subject)).toEqual(['v2', 'v3', 'v4', 'v5']);
-    expect(entry?.savedIndex).toBeNull();
+    expect(entry?.versions.map((v) => v.subject)).toEqual(['v1', 'v3', 'v4', 'v5']);
+    expect(entry?.index).toBe(3);
+    expect(entry?.savedIndex).toBe(0);
     expect(entry?.baseline.subject).toBe('v1');
+
+    // Subsequent versions keep v1 pinned at index 0 while shifting newer versions around it
+    update(recordKey, { subject: 'v6' }, { now: 6 });
+    entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.versions.map((v) => v.subject)).toEqual(['v1', 'v4', 'v5', 'v6']);
+    expect(entry?.index).toBe(3);
+    expect(entry?.savedIndex).toBe(0);
+
+    // Resetting after overflow still jumps cleanly to the pinned saved version at index 0
+    cappedStore.getState().editors.emailTemplate.reset(recordKey);
+    entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.index).toBe(0);
+    expect(entry?.versions[0]?.subject).toBe('v1');
+    expect(entry?.isDirty).toBe(false);
   });
 
   it('supports emailTemplate, emailComponent, and segment namespaces and clears all atomically on logout', async () => {
