@@ -4,6 +4,7 @@
  * @partOf feature:auth
  * @uses none
  */
+import { db } from '@template/db';
 import { encryptField } from '@template/db/lib/encryption/fieldEncryption';
 import { isEmptyObject } from 'es-toolkit';
 import { contextResource } from '#/lib/context/contextResource';
@@ -13,7 +14,6 @@ import { authProviderUpdateRoute } from '#/modules/authProvider/routes/authProvi
 export const authProviderUpdateController = makeController(
   authProviderUpdateRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const authProvider = contextResource<'authProvider'>(c);
     const { secrets, ...body } = c.req.valid('json');
 

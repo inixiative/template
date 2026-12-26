@@ -4,6 +4,7 @@
  * @partOf feature:email, superadmin
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminCommunicationLogReadManyRoute } from '#/modules/communicationLog/routes/adminCommunicationLogReadMany';
@@ -12,7 +13,6 @@ import { ADMIN_COMMUNICATION_LOG_SELECT } from '#/modules/communicationLog/schem
 export const adminCommunicationLogReadManyController = makeController(
   adminCommunicationLogReadManyRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate(c, db.communicationLog, {
       select: ADMIN_COMMUNICATION_LOG_SELECT,
     });

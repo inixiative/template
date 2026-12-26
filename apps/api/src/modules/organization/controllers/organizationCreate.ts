@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationCreateRoute } from '#/modules/organization/routes/organizationCreate';
@@ -11,7 +12,6 @@ import { organizationCreateRoute } from '#/modules/organization/routes/organizat
 export const organizationCreateController = makeController(
   organizationCreateRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const user = actingUser(c)!;
     const body = c.req.valid('json');
 

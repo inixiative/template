@@ -3,7 +3,7 @@
  * @kind controller
  * @partOf feature:tenancy
  */
-import { wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicSideIsOneOf } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
@@ -14,7 +14,6 @@ import { organizationReadManyInquiriesReceivedRoute } from '#/modules/organizati
 export const organizationReadManyInquiriesReceivedController = makeController(
   organizationReadManyInquiriesReceivedRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
         ...wherePolymorphicSideIsOneOf('Inquiry', 'targetModel', [

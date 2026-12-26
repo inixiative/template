@@ -49,7 +49,7 @@ import { type LensPathWalk, walkLensPath } from '@template/email/rules/walkLensP
 import type { RuleLens, RuleReference, RuleVocabulary } from '@template/shared/rules';
 import { notDeleted } from '@template/shared/rules';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
-import { keyBy, mapValues, omit, pick, pickBy, startCase } from 'es-toolkit';
+import { keyBy, mapValues, omit, pick, pickBy } from 'es-toolkit';
 
 export const OPAQUE_SLOT = 'opaque';
 export const EMAIL_MAP_NAME = 'email';
@@ -561,16 +561,6 @@ export const emailSurfaceSourceValues = (
       path: `${EMAIL_SURFACE_ROOT}.${root}${dot === -1 ? '' : value.path.slice(dot)}`,
     };
   });
-
-export type EmailRuleFacet = { path: string; label: string };
-export type EmailRuleDecoration = { facets: EmailRuleFacet[] };
-
-export const emailRuleDecoration = (lens: EmailLens): EmailRuleDecoration => ({
-  facets: SCOPE_ROOTS.filter((root) => lens[root]).map((root) => ({
-    path: root,
-    label: startCase(root),
-  })),
-});
 
 const isNarrowing = (value: unknown): value is ModelNarrowing =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -357,7 +357,9 @@ other lens. Everything a template does with a path or a rule goes through it:
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
   path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
   with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
-  (`emailSurfaceSourceValues`). `emailRuleDecoration` derives one facet per lens present.
+  (`emailSurfaceSourceValues`). `emailRuleDecoration` offers what
+  this template's lens admits: the recipient presets ("Recipient has tag" and "Recipient is in segment"),
+  then one branch per slot present.
 
 **The lens is the row owner's.** `emailLensOwnerOf(owner)` (`packages/email/src/render/owner.ts`) turns
 an email row's owner reference into the lens owner the scope binds: an `Organization` or a `Space` is
@@ -433,11 +435,11 @@ in the save path; R-2026-12-01-01).
 
 | Route | What it does |
 |---|---|
-| `GET /v1/emailTemplate/info` | Public static grammar: kinds, owner tiers, slug pattern, registered slugs, scope roots, built-in + rail-provided system tokens, default recipient fields, markup syntax/limits, and preflight codes (`PREFLIGHT_CODE_SPECS`), with `guide` pointing to the authenticated `lens` routes |
+| `GET /v1/emailTemplate/info` | Public static grammar: kinds, owner tiers, slug pattern, registered slugs, scope roots, built-in + rail-provided system tokens, default recipient fields, markup syntax/limits, and preflight codes (`PREFLIGHT_CODE_SPECS`), with `guide` pointing to the authenticated `readLens` routes |
 | `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
-| `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
+| `GET …/emailTemplate/readLens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/readLens` accepts any polymorphic owner. |
 | `GET /admin/emailTemplate` | Superadmin: lists email templates across all owners (filterable via `searchFields`, e.g. `searchFields[ownerModel][equals]=default`) |
 | `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
 | `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |

@@ -6,6 +6,7 @@
  */
 import {
   cacheKey,
+  db,
   fetchSettingResourceKinds,
   fetchThroughCache,
   type HydratedRecord,
@@ -33,7 +34,6 @@ export const readResourceSettings = async (
   resourceModel: SettingResourceModel,
   query: SettingListQuery,
 ): Promise<Setting[]> => {
-  const db = c.get('db');
   const permix = c.get('permix');
   const resource = c.get('resource') as Record<string, unknown>;
   const resourceId = resource.id as string;

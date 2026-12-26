@@ -4,6 +4,7 @@
  * @partOf feature:inquiry
  * @uses infrastructure:prisma, primitive:appEvents
  */
+import { db } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
@@ -24,8 +25,6 @@ export const sendInquiry = async (
   inquiry: Inquiry,
   expectedUpdatedAt?: Date,
 ) => {
-  const db = c.get('db');
-
   return auditActorContext.scope(
     { ...(auditActorContext.currentActor() ?? nullAuditActor), sourceInquiryId: inquiry.id },
     () =>

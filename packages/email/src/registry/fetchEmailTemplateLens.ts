@@ -5,11 +5,11 @@
  * @uses infrastructure:prisma, primitive:shared
  */
 import type { SourceValues } from '@inixiative/json-rules';
+import type { Decoration } from '@inixiative/rules-builder';
 import { fetchStoredLensAndBuildEmailLens } from '@template/email/registry/emailLensFor';
 import { fetchSourceValuesOfEmailLens } from '@template/email/registry/fetchSourceValuesOfEmailLens';
 import type { OwnerScope } from '@template/email/render/types';
 import {
-  type EmailRuleDecoration,
   type EmailSurface,
   emailRuleDecoration,
   emailSurface,
@@ -19,7 +19,7 @@ import {
 export type EmailTemplateLensSurface = {
   source: EmailSurface;
   sourceValues: SourceValues[];
-  decoration: EmailRuleDecoration;
+  decoration: Decoration;
 };
 
 export const fetchEmailTemplateLens = async (
@@ -27,9 +27,10 @@ export const fetchEmailTemplateLens = async (
   owner: OwnerScope,
 ): Promise<EmailTemplateLensSurface> => {
   const lens = await fetchStoredLensAndBuildEmailLens(slug, owner);
+  const source = emailSurface(lens);
   return {
-    source: emailSurface(lens),
+    source,
     sourceValues: emailSurfaceSourceValues(await fetchSourceValuesOfEmailLens(lens)),
-    decoration: emailRuleDecoration(lens),
+    decoration: emailRuleDecoration(source),
   };
 };

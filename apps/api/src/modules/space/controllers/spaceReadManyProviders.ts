@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:customer
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +14,6 @@ import { spaceReadManyProvidersRoute } from '#/modules/space/routes/spaceReadMan
 export const spaceReadManyProvidersController = makeController(
   spaceReadManyProvidersRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const space = contextResource<'space'>(c);
 
     const { data, pagination } = await paginate(c, db.customerRelationship, {
