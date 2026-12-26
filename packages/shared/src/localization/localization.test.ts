@@ -89,6 +89,22 @@ describe('localization', () => {
     ).toBe(true);
   });
 
+  it('identifies the exact message with a mismatched argument', () => {
+    const result = localizationSchema.safeParse({
+      id: 'pager',
+      locales: {
+        en: { page: { number: 'Page {page, number}' } },
+        fr: { page: { number: 'Page {index, number}' } },
+      },
+    });
+    expect(result.error?.issues[0].path).toEqual(['locales', 'fr', 'page', 'number']);
+  });
+
+  it('formats numbers and leaves text escaping to React', () => {
+    const label = makeMessageFormatter('{total, number} results for {name}');
+    expect(label({ name: 'A&B', total: 12345 })).toBe('12,345 results for A&B');
+  });
+
   it('reports conflicting argument types as validation failures in either language', () => {
     const conflicting = { label: '{x} {x, number}' };
     for (const locales of [{ en: conflicting }, { en: { label: '{x}' }, fr: conflicting }]) {

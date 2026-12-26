@@ -76,8 +76,8 @@ export const Pagination = ({
   className,
 }: PaginationProps) => {
   const copy = useLocalization(pagination);
-  const pageLabel = useMemo(() => makeMessageFormatter(copy.page.number), [copy.page.number]);
-  const rangeLabel = useMemo(() => makeMessageFormatter(copy.range), [copy.range]);
+  const formatPageLabel = useMemo(() => makeMessageFormatter(copy.page.number), [copy.page.number]);
+  const formatRange = useMemo(() => makeMessageFormatter(copy.range), [copy.range]);
   const showPageSizeSelector = onPageSizeChange && pageSize;
 
   if (totalPages <= 1 && !totalRecords && !showPageSizeSelector) return null;
@@ -98,7 +98,7 @@ export const Pagination = ({
       {/* Left: record count + page size selector */}
       <div className="flex items-center gap-4 text-muted-foreground">
         {totalRecords === 0 && <span>{copy.empty}</span>}
-        {recordRange && <span>{rangeLabel(recordRange)}</span>}
+        {recordRange && <span>{formatRange(recordRange)}</span>}
         {showPageSizeSelector && (
           <div className="flex items-center gap-2">
             <span>{copy.rows.label}</span>
@@ -162,7 +162,7 @@ export const Pagination = ({
                 size="icon"
                 className="h-8 w-8"
                 onClick={() => onPageChange(page)}
-                aria-label={pageLabel({ page })}
+                aria-label={formatPageLabel({ page })}
                 aria-current={page === currentPage ? 'page' : undefined}
               >
                 {page}

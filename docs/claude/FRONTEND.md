@@ -101,22 +101,24 @@ More on the apps: [APPS.md](APPS.md).
 Pagination and SearchableSelect keep English copy in a sibling `*.localization.ts` file. Use `defineLocalization` from `@template/shared/localization` for a block of messages. Give the block a stable ID independent of its filename and preserve the key when wording changes. Use a fresh key when the meaning changes. The UI test scans the apps and packages for duplicate IDs and checks that shipped blocks contain only English.
 
 ```ts
-const invite = defineLocalization({
-  id: 'ui.invite',
+const pagination = defineLocalization({
+  id: 'ui.pagination',
   locales: { en: {
-    email: { label: 'Email address', hint: 'Use your work address' },
-    sent: '{count, plural, one {# invitation sent} other {# invitations sent}}',
+    range: 'Showing {from, number}–{to, number} of {total, number}',
+    rows: { label: 'Rows', accessibleName: 'Rows per page' },
   } },
 });
 
-const copy = resolveLocalization(invite);
-const sent = makeMessageFormatter(copy.sent);
-sent({ count: 2 });
+const copy = useLocalization(pagination);
+const formatRange = useMemo(() => makeMessageFormatter(copy.range), [copy.range]);
+formatRange({ from: 1001, to: 1010, total: 12345 });
 ```
 
-Use `useLocalization(block)` in React. English is the interface language even if the browser prefers another. For independently localized content, pass a locale explicitly. For example, a Canadian French block can override only a placeholder. The label can come from French and a missing hint from English. Empty strings stay empty.
+The result is “Showing 1,001–1,010 of 12,345”. FormatJS reads the named ICU parameters and formats each number. A translation can reorder the parameters. It must keep their names and types. Render the result as React text. The email renderer uses lens-scoped `{{data.field}}` tokens and escapes HTML, which would display `A&B` as `A&amp;B` in a React text node.
 
-Parse incoming record text with `localizedContentSchema` so braces stay literal. Use `localizationSchema` for ICU messages, which must match English parameters. Keep the result under the same permissions and cache key as the owning record. Interpolate whole messages and render as text. Keep URLs, form values and rule paths independent of wording.
+Only English ships. For independently localized content, `resolveLocalization(block, 'fr-CA')` starts with English, applies French, then applies Canadian French. Missing keys inherit. Empty strings stay empty.
+
+Use `localizationSchema` for ICU messages. Use `localizedContentSchema` for literal record text so braces stay literal. Keep content under its owning record’s permissions and cache key. Keep URLs, form values and rule paths independent of wording.
 
 ### Page conventions
 

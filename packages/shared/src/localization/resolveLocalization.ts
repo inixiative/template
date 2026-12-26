@@ -2,34 +2,29 @@
  * @atlas
  * @kind utils
  * @partOf primitive:shared
- * @uses none
+ * @uses primitive:shared
  */
-
 import { canonicalLocale } from '@template/shared/localization/canonicalLocale';
 import type { Localization, Messages, Resolved } from '@template/shared/localization/types';
-import { mapValues } from 'es-toolkit';
+import { merge } from 'es-toolkit';
 
-const overlay = (base: Messages, patch: Messages): Messages =>
-  mapValues(base, (value, key) => {
-    if (!Object.hasOwn(patch, key)) return value;
-    const next = patch[key];
-    if (typeof value === 'object' && typeof next === 'object') return overlay(value, next);
-    return next;
-  });
+const localeChain = (locale: string) => {
+  if (locale === 'en') return [];
+  const parts = canonicalLocale(locale)?.split('-') ?? [];
+  return parts.map((_, index) => parts.slice(0, index + 1).join('-'));
+};
 
 export const resolveLocalization = <T extends Messages>(
-  block: Localization<T>,
+  { locales }: Localization<T>,
   locale = 'en',
 ): Resolved<T> => {
-  const { locales } = block;
-  let result: Messages = locales.en;
-  if (locale !== 'en') {
-    const parts = canonicalLocale(locale)?.split('-') ?? [];
-    for (let i = 1; i <= parts.length; i++) {
-      const tag = parts.slice(0, i).join('-');
-      if (tag === 'en' || !Object.hasOwn(locales, tag)) continue;
-      result = overlay(result, locales[tag] as Messages);
-    }
-  }
+  const english: Messages = locales.en;
+  const overrides = localeChain(locale).filter(
+    (tag) => tag !== 'en' && Object.hasOwn(locales, tag),
+  );
+  if (!overrides.length) return english as Resolved<T>;
+
+  const result = structuredClone(english);
+  for (const tag of overrides) merge(result, locales[tag]);
   return result as Resolved<T>;
 };
