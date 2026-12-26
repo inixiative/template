@@ -4,13 +4,12 @@
  * @partOf feature:email
  * @uses none
  */
-import type { Lens, LensNarrowing } from '@inixiative/json-rules';
 import {
-  composeNarrowed,
   type LensLoopOption,
   type LensValueOption,
   lensScopeSurface,
   type RuleBuilderSource,
+  resolve,
 } from '@inixiative/rules-builder';
 import { kebabCase } from 'es-toolkit';
 import { useCallback, useMemo, useState } from 'react';
@@ -38,11 +37,17 @@ export const useEmailVariableScope = (
   source: RuleBuilderSource | undefined,
   enclosingBindings: readonly string[] = [],
 ) => {
-  const lens = useMemo<Lens | LensNarrowing | undefined>(
-    () => (source ? composeNarrowed(source) : undefined),
-    [source],
-  );
-  const [frames, setFrames] = useState<EmailScopeFrame[]>([]);
+  const view = useMemo(() => source && resolve(source), [source]);
+  const lens = view?.lens;
+  const [navigation, setNavigation] = useState<{
+    source: typeof source;
+    frames: EmailScopeFrame[];
+  }>({ source, frames: [] });
+  const invalid =
+    navigation.source !== source ||
+    navigation.frames.some((frame) => enclosingBindings.includes(frame.binding));
+  const frames = invalid ? [] : navigation.frames;
+  if (invalid && navigation.frames.length) setNavigation({ source, frames });
 
   const rows = useMemo<EmailVariableRow[]>(() => {
     if (!lens) return [];
@@ -63,18 +68,24 @@ export const useEmailVariableScope = (
 
   const enter = useCallback(
     (loop: LensLoopOption) => {
-      setFrames((current) => {
+      setNavigation(({ frames: current }) => {
         const frame = current.at(-1);
         const taken = new Set([...current.map((entry) => entry.binding), ...enclosingBindings]);
         const eachPath = frame ? `${frame.binding}.${loop.path}` : loop.path;
-        return [...current, { eachPath, binding: bindingFor(loop, taken), loop }];
+        return {
+          source,
+          frames: [...current, { eachPath, binding: bindingFor(loop, taken), loop }],
+        };
       });
     },
-    [enclosingBindings],
+    [source, enclosingBindings],
   );
 
-  const leave = useCallback(() => setFrames((current) => current.slice(0, -1)), []);
-  const reset = useCallback(() => setFrames([]), []);
+  const leave = useCallback(
+    () => setNavigation((current) => ({ ...current, frames: current.frames.slice(0, -1) })),
+    [],
+  );
+  const reset = useCallback(() => setNavigation({ source, frames: [] }), [source]);
 
-  return { lens, frames, rows, enter, leave, reset };
+  return { lens, view, frames, rows, enter, leave, reset };
 };
