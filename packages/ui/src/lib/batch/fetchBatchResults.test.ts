@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { clearToken, setToken } from '@template/ui/lib/auth/token';
-import { fetchBatchResults } from '@template/ui/lib/batch';
+import { fetchBatchResults, parseRetryAfterMs } from '@template/ui/lib/batch/fetchBatchResults';
 import { useAppStore } from '@template/ui/store';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 
@@ -93,5 +93,60 @@ describe('fetchBatchResults', () => {
     expect(
       await fetchBatchResults([{ path: '/api/v1/me' }, { path: '/api/v1/me/organizations' }]),
     ).toEqual([undefined, undefined]);
+  });
+
+  it('retries a 429 batch chunk once together after Retry-After and returns its answers when the retry succeeds', async () => {
+    let attempts = 0;
+    const round = [
+      { status: 200, body: { data: { id: 'me' } } },
+      { status: 200, body: { data: [] } },
+    ];
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Response.json(
+          { message: 'Rate limit exceeded' },
+          { status: 429, headers: { 'Retry-After': '0' } },
+        );
+      }
+      return batchExecuteResponse(round);
+    }) as unknown as typeof fetch);
+
+    expect(
+      await fetchBatchResults([{ path: '/api/v1/me' }, { path: '/api/v1/me/organizations' }]),
+    ).toEqual(round);
+    expect(attempts).toBe(2);
+  });
+
+  it('returns 429 entries when the grouped retry is still rate-limited', async () => {
+    let attempts = 0;
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      attempts += 1;
+      return Response.json(
+        { message: 'Rate limit exceeded' },
+        { status: 429, headers: { 'Retry-After': '0' } },
+      );
+    }) as unknown as typeof fetch);
+
+    expect(
+      await fetchBatchResults([{ path: '/api/v1/me' }, { path: '/api/v1/me/organizations' }]),
+    ).toEqual([
+      { status: 429, body: { message: 'Rate limit exceeded' } },
+      { status: 429, body: { message: 'Rate limit exceeded' } },
+    ]);
+    expect(attempts).toBe(2);
+  });
+});
+
+describe('parseRetryAfterMs', () => {
+  it('parses delta-seconds, HTTP dates, and falls back to 1000ms', () => {
+    expect(parseRetryAfterMs('0')).toBe(0);
+    expect(parseRetryAfterMs('2')).toBe(2_000);
+    expect(parseRetryAfterMs('1.5')).toBe(1_500);
+    expect(parseRetryAfterMs(null)).toBe(1_000);
+    expect(parseRetryAfterMs('not-a-date')).toBe(1_000);
+    const future = new Date(Date.now() + 5_000).toUTCString();
+    expect(parseRetryAfterMs(future)).toBeGreaterThan(0);
+    expect(parseRetryAfterMs(future)).toBeLessThanOrEqual(5_500);
   });
 });

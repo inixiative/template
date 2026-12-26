@@ -7,7 +7,11 @@
  */
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
-import { doesQueryMetaSkipErrorToast, showApiErrorToast } from '@template/ui/lib/showApiErrorToast';
+import {
+  doesQueryMetaSkipErrorToast,
+  hasInlineErrorCard,
+  showApiErrorToast,
+} from '@template/ui/lib/showApiErrorToast';
 import { useAppStore } from '@template/ui/store';
 
 export const createAppQueryClient = (): QueryClient => {
@@ -15,6 +19,9 @@ export const createAppQueryClient = (): QueryClient => {
     queryCache: new QueryCache({
       onError: (error, query) => {
         if (doesQueryMetaSkipErrorToast(query.meta)) return;
+        // why: initial load failures inside Skeleton render an inline ErrorCard;
+        // only toast when data is already on screen (failed refresh) or no Skeleton covers the query.
+        if (hasInlineErrorCard(query.meta) && query.state.data === undefined) return;
         showApiErrorToast(error);
       },
     }),

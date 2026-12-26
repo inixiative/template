@@ -14,6 +14,11 @@ export const doesQueryMetaSkipErrorToast = (meta: unknown) => {
   return 'skipErrorToast' in meta && meta.skipErrorToast === true;
 };
 
+export const hasInlineErrorCard = (meta: unknown) => {
+  if (!meta || typeof meta !== 'object') return false;
+  return 'hasInlineErrorCard' in meta && meta.hasInlineErrorCard === true;
+};
+
 const contactSupport = {
   label: 'Contact Support',
   onClick: () =>

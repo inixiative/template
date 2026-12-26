@@ -32,7 +32,10 @@ export const Skeleton = <
   errorMessage,
   children,
 }: SkeletonProps<TQueryFnData, TData, TQueryKey>) => {
-  const { data, dataUpdatedAt, error, isLoadingError, isPending, refetch } = useQuery(query);
+  const { data, dataUpdatedAt, error, isLoadingError, isPending, refetch } = useQuery({
+    ...query,
+    meta: { ...query.meta, hasInlineErrorCard: true },
+  });
   const dataVersion = `${hashKey(query.queryKey)}:${dataUpdatedAt}`;
   const [crash, setCrash] = useState<{ error: unknown; dataVersion: string }>();
   const hasCrashed = crash?.dataVersion === dataVersion;

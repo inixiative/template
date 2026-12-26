@@ -365,4 +365,70 @@ describe('prefetchBatchQueries', () => {
     expect(queryClient.getQueryData(organizations.queryKey)).toEqual(ownBody);
     expect(calls.count).toBe(1);
   });
+
+  it('retries a 429 batch together without falling back to individual fetches', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    });
+    const orgCalls = { count: 0 };
+    const contactCalls = { count: 0 };
+    let batchAttempts = 0;
+
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      batchAttempts += 1;
+      if (batchAttempts === 1) {
+        return Response.json(
+          { message: 'Rate limit exceeded' },
+          { status: 429, headers: { 'Retry-After': '0' } },
+        );
+      }
+      return batchExecuteResponse([
+        { status: 200, body: listBody },
+        { status: 200, body: { data: { contact: 'ok' } } },
+      ]);
+    }) as unknown as typeof fetch);
+
+    await prefetchBatchQueries(queryClient, [
+      withOwnFetch(organizations, orgCalls),
+      withOwnFetch(contact, contactCalls),
+    ]);
+
+    expect(batchAttempts).toBe(2);
+    expect(orgCalls.count).toBe(0);
+    expect(contactCalls.count).toBe(0);
+    expect(queryClient.getQueryData(organizations.queryKey)).toEqual(listBody);
+    expect(queryClient.getQueryData(contact.queryKey)).toEqual({ data: { contact: 'ok' } });
+  });
+
+  it('does not fan out into individual requests when the grouped 429 retry is still rate-limited', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    });
+    const orgCalls = { count: 0 };
+    const contactCalls = { count: 0 };
+    let batchAttempts = 0;
+
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      batchAttempts += 1;
+      return Response.json(
+        { message: 'Rate limit exceeded' },
+        { status: 429, headers: { 'Retry-After': '0' } },
+      );
+    }) as unknown as typeof fetch);
+
+    await prefetchBatchQueries(queryClient, [
+      withOwnFetch(organizations, orgCalls),
+      withOwnFetch(contact, contactCalls),
+    ]);
+
+    expect(batchAttempts).toBe(2);
+    expect(orgCalls.count).toBe(0);
+    expect(contactCalls.count).toBe(0);
+    expect(queryClient.getQueryState(organizations.queryKey)?.error as unknown).toEqual({
+      message: 'Rate limit exceeded',
+    });
+    expect(queryClient.getQueryState(contact.queryKey)?.error as unknown).toEqual({
+      message: 'Rate limit exceeded',
+    });
+  });
 });

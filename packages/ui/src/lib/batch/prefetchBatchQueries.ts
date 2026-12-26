@@ -57,6 +57,7 @@ export const prefetchBatchQueries = async (
   await Promise.all(
     queries.map((query) => {
       let hasJoinedBatch = false;
+      let rateLimitedAfterGroupedRetry = false;
       return queryClient.prefetchQuery({
         queryKey: query.queryKey,
         // why: an explicit undefined would replace the client's default staleTime and gcTime.
@@ -64,13 +65,26 @@ export const prefetchBatchQueries = async (
           { meta: query.meta, staleTime: query.staleTime, gcTime: query.gcTime },
           isUndefined,
         ),
+        // why: if the batch already waited and retried a 429 together, don't let React Query fan
+        // out into N individual retries against the same rate-limit window.
+        retry: (failureCount, error) => {
+          if (rateLimitedAfterGroupedRetry) return false;
+          const defaultRetry = queryClient.getDefaultOptions().queries?.retry;
+          if (typeof defaultRetry === 'function') return defaultRetry(failureCount, error);
+          if (typeof defaultRetry === 'number') return failureCount < defaultRetry;
+          if (defaultRetry === true) return true;
+          return false;
+        },
         queryFn: async (context) => {
           if (isSettled || hasJoinedBatch) return query.queryFn(context);
           hasJoinedBatch = true;
           const response = await joinBatch(query);
           context.signal.throwIfAborted();
           if (response && isSeedableBatchEntry(response)) return response.body;
-          if (response && isRefusedByItsRoute(response)) throw response.body || {};
+          if (response && isRefusedByItsRoute(response)) {
+            if (response.status === 429) rateLimitedAfterGroupedRetry = true;
+            throw response.body || {};
+          }
           return query.queryFn(context);
         },
       });

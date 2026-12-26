@@ -5,10 +5,11 @@
  * @uses none
  */
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { QueryClientProvider, queryOptions, skipToken } from '@tanstack/react-query';
+import { QueryClientProvider, queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { Table } from '@template/ui/components/primitives/Table';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
+import { toast } from '@template/ui/lib/toast';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { type ReactElement, useState } from 'react';
 
@@ -319,4 +320,45 @@ test('trying again inside a form does not submit the form', async () => {
 
   await screen.findByText('choices rows');
   expect(submitCount).toBe(0);
+});
+
+test('a failed initial load inside Skeleton shows only the error card (no toast), while a failed refresh toasts once', async () => {
+  const toastSpy = spyOn(toast, 'error').mockImplementation(() => 'toast');
+  try {
+    const read = makeRead('members');
+    read.isFailing = true;
+    const queryClient = renderWithQueries(<Part read={read} />);
+
+    await screen.findByText('members failed');
+    expect(toastSpy).not.toHaveBeenCalled();
+
+    read.isFailing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('members rows');
+    expect(toastSpy).not.toHaveBeenCalled();
+
+    read.isFailing = true;
+    act(() => void queryClient.invalidateQueries());
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1));
+    screen.getByText('members rows');
+    expect(screen.queryByRole('alert')).toBeNull();
+  } finally {
+    toastSpy.mockRestore();
+  }
+});
+
+test('a failed initial load outside Skeleton still shows an error toast', async () => {
+  const toastSpy = spyOn(toast, 'error').mockImplementation(() => 'toast');
+  try {
+    const read = makeRead('background');
+    read.isFailing = true;
+    const Bare = () => {
+      useQuery(read.query);
+      return null;
+    };
+    renderWithQueries(<Bare />);
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1));
+  } finally {
+    toastSpy.mockRestore();
+  }
 });
