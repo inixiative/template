@@ -47,9 +47,9 @@ export const segmentRuleDecoration: Decoration = {
     { label: 'Person was not emailed in', condition: personOnly(personEmailed('none')) },
     { label: 'Customer is in segment', condition: inSegment('any') },
     { label: 'Customer is not in segment', condition: inSegment('none') },
-    { path: 'customerUser', label: 'Person' },
-    { path: 'customerOrganization', label: 'Organization' },
-    { path: 'customerSpace', label: 'Space' },
+    { path: 'customerUser' },
+    { path: 'customerOrganization' },
+    { path: 'customerSpace' },
   ],
   labels: {
     models: {
@@ -77,6 +77,7 @@ export const segmentRuleDecoration: Decoration = {
       'CustomerRelationship.updatedAt': { label: 'Last changed' },
       'Organization.createdAt': { label: 'Created on' },
       'Space.createdAt': { label: 'Created on' },
+      User: { label: 'Person' },
       'User.createdAt': { label: 'Added on' },
       'User.emailVerified': { label: 'Email is verified' },
       'User.lastLoginAt': { label: 'Last login' },

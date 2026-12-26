@@ -26,7 +26,10 @@ type LensPayload = {
     mapName: string;
     maps: Record<string, LensFieldMap>;
   };
-  decoration: { facets: { path?: string; label: string }[] };
+  decoration: {
+    facets: { path?: string; label?: string }[];
+    labels: { paths: Record<string, { label: string }> };
+  };
   sourceValues: { model: string; field: string; options: { value: unknown; label?: string }[] }[];
 };
 
@@ -177,15 +180,20 @@ describe('GET /api/admin/emailTemplate/readLens', () => {
       kind: 'scalar',
       type: 'Json',
     });
-    expect(data.decoration.facets.map((facet) => facet.label)).toEqual([
+    expect(data.decoration.facets.map(({ label, path }) => label ?? path)).toEqual([
       'Recipient has tag',
       'Recipient does not have tag',
       'Recipient is in segment',
       'Recipient is not in segment',
-      'Recipient',
-      'Data',
-      'System',
+      'recipient',
+      'data',
+      'system',
     ]);
+    expect(data.decoration.labels.paths).toEqual({
+      recipient: { label: 'Recipient' },
+      data: { label: 'Data' },
+      system: { label: 'System' },
+    });
   });
 
   it('rejects mismatched polymorphic owner keys with 422', async () => {

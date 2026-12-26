@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { Condition } from '@inixiative/json-rules';
 import {
+  builderSource,
+  describeFieldPath,
   type Facet,
   getNode,
   presetSeed,
@@ -8,6 +10,7 @@ import {
   setNode,
   validateDecoration,
   variableSlots,
+  viewRoot,
 } from '@inixiative/rules-builder';
 import { db } from '@template/db';
 import type {
@@ -152,17 +155,24 @@ describe('segment lens', () => {
     expect(JSON.stringify(source)).not.toContain(space.id);
   });
 
-  it('every field it shows but an id has a name written for people', () => {
-    const { facets, labels } = segmentRuleDecoration;
+  it('every step to a field it shows, but an id, has a name written for people', () => {
+    const root = viewRoot(resolve(builderSource(segmentRuleLens)));
     const unnamed = lensFields(segmentRuleLens)
-      .map(({ path, model, type }) => ({ field: path.split('.').at(-1)!, model, type }))
-      .filter(({ field }) => field !== 'id' && !facets.some(({ path }) => path === field))
+      .map(({ path }) => path)
+      .filter((path) => path.split('.').at(-1) !== 'id')
       .filter(
-        ({ field, model, type }) =>
-          !labels?.models?.[`${model}.${field}`] && !labels?.models?.[type],
+        (path) =>
+          !describeFieldPath(root, path, segmentRuleDecoration.labels)?.spans.every(
+            ({ label }) => label,
+          ),
       );
     expect(unnamed).toEqual([]);
-    expect(labels?.models?.CustomerRelationship).toEqual({ label: 'Customer' });
+    expect(
+      describeFieldPath(root, 'customerUser.email', segmentRuleDecoration.labels)?.labels,
+    ).toEqual(['Person', 'Email']);
+    expect(segmentRuleDecoration.labels?.models?.CustomerRelationship).toEqual({
+      label: 'Customer',
+    });
   });
 
   it('offers no customer’s id, which a segment rule may not read', async () => {

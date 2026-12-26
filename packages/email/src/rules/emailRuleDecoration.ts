@@ -11,10 +11,10 @@ import {
   resolve,
   validateDecoration,
 } from '@inixiative/rules-builder';
-import { SCOPE_ROOTS } from '@template/email/render/conditionParser';
+import { SCOPE_ROOTS, type ScopeRoot } from '@template/email/render/conditionParser';
 import type { EmailSurface } from '@template/email/rules/emailLens';
 import { SHARED_FIELD_LABELS } from '@template/shared/rules';
-import { startCase } from 'es-toolkit';
+import { pickBy } from 'es-toolkit';
 
 type Quantifier = 'any' | 'none';
 
@@ -39,7 +39,7 @@ const FACETS: Facet[] = [
   { label: 'Recipient does not have tag', condition: recipientTagged('none') },
   { label: 'Recipient is in segment', condition: recipientInSegment('any') },
   { label: 'Recipient is not in segment', condition: recipientInSegment('none') },
-  ...SCOPE_ROOTS.map((root) => ({ path: root, label: startCase(root) })),
+  ...SCOPE_ROOTS.map((path) => ({ path })),
 ];
 
 const MODEL_LABELS = {
@@ -57,11 +57,22 @@ const MODEL_LABELS = {
   'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
 };
 
+const SLOT_LABELS: Record<ScopeRoot, { label: string }> = {
+  sender: { label: 'Sender' },
+  recipient: { label: 'Recipient' },
+  data: { label: 'Data' },
+  system: { label: 'System' },
+};
+
 /** What the email rule editor offers and calls each thing: the presets and branches this template's lens admits. */
 export const emailRuleDecoration = (source: EmailSurface): Decoration => {
   const surface = resolve(source);
+  const facets = FACETS.filter((facet) => !validateDecoration(surface, { facets: [facet] }).length);
   return {
-    facets: FACETS.filter((facet) => !validateDecoration(surface, { facets: [facet] }).length),
-    labels: { models: MODEL_LABELS },
+    facets,
+    labels: {
+      models: MODEL_LABELS,
+      paths: pickBy(SLOT_LABELS, (_, slot) => facets.some(({ path }) => path === slot)),
+    },
   };
 };
