@@ -82,9 +82,9 @@ describe('orderablePaths', () => {
   });
 
   describe('cursor mode', () => {
-    it('keeps only required root scalar/enum fields and excludes nested or nullable fields', () => {
-      // Inquiry.expiresAt is nullable; sourceUser.name is nested; type/status/createdAt are required root fields.
-      const paths = orderablePaths(
+    it('keeps only required root gt/lt-comparable scalar fields and excludes nested, nullable, enum, and boolean fields', () => {
+      // Inquiry.expiresAt is nullable; sourceUser.name is nested; type/status are enums; createdAt is a required DateTime.
+      const inquiryPaths = orderablePaths(
         {
           parent: inquiryLens,
           root: {
@@ -94,9 +94,17 @@ describe('orderablePaths', () => {
         },
         { cursor: true },
       );
-      expect(paths.sort()).toEqual(['createdAt', 'status', 'type']);
-      expect(paths).not.toContain('expiresAt');
-      expect(paths).not.toContain('sourceUser.name');
+      expect(inquiryPaths).toEqual(['createdAt']);
+
+      // User.emailVerified is Boolean (Prisma BoolFilter has no gt/lt); email is required String; name is nullable String.
+      const userPaths = orderablePaths(
+        {
+          parent: userLens,
+          root: { picks: ['email', 'name', 'emailVerified', 'platformRole'] },
+        },
+        { cursor: true },
+      );
+      expect(userPaths).toEqual(['email']);
     });
   });
 });

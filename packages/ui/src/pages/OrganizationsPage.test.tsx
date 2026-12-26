@@ -94,6 +94,10 @@ test('clicking sortable column headers requests the sorted list and cycles asc, 
       await waitFor(() => expect(requestedOrderBys).toContain('name:desc'));
       expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('descending');
 
+      fireEvent.click(nameHeader);
+      await waitFor(() => expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none'));
+      expect(requestedOrderBys.at(-1)).toBeNull();
+
       fireEvent.click(joinedHeader);
       await waitFor(() => expect(requestedOrderBys).toContain('createdAt:asc'));
       expect(joinedHeader.closest('th')?.getAttribute('aria-sort')).toBe('ascending');

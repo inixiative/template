@@ -15,7 +15,8 @@ import {
 } from '@inixiative/json-rules';
 import { type AnyDelegate, type Args, fingerprintRawWhereLeaves, type Result } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { orderablePaths } from '@template/db/lens';
+import { isCursorOrderableField, orderablePaths } from '@template/db/lens';
+import { sensitiveFieldsOf } from '@template/db/registries/sensitiveFields';
 import { stableHash } from '@template/shared/utils';
 import { parseOrderByString } from '@template/shared/utils/orderBy';
 import { uniqBy } from 'es-toolkit';
@@ -285,15 +286,26 @@ type CursorPaginatedResult<T> = {
   pagination: { pageSize: number; hasMore: boolean; nextCursor: string | null };
 };
 
-const NON_CURSOR_ORDERABLE_TYPES = new Set(['Json', 'Bytes']);
+const isOmittedByProjection = (
+  key: string,
+  options: { omit?: unknown; select?: unknown },
+): boolean => {
+  const omit = options.omit as Record<string, unknown> | undefined;
+  if (omit && omit[key] === true) return true;
+  const select = options.select as Record<string, unknown> | undefined;
+  if (select && select[key] !== true) return true;
+  return false;
+};
 
 const parseCursorClientOrderBy = (
   model: string,
   filterLens: LensNarrowing,
   superadmin: boolean,
+  projection: { omit?: unknown; select?: unknown },
   rawOrderBy?: string[],
 ): SortKey[] => {
   if (!rawOrderBy?.length) return [];
+  const sensitive = new Set(sensitiveFieldsOf(model));
   const allowed = superadmin ? undefined : new Set(orderablePaths(filterLens, { cursor: true }));
   const chain: SortKey[] = [];
   for (const raw of rawOrderBy) {
@@ -303,22 +315,29 @@ const parseCursorClientOrderBy = (
     }
     const { field: key, direction } = parsed;
     const field = !key.includes('.') ? fieldAtPath(prismaMap, model, key) : undefined;
-    if (
-      !field ||
-      field.kind === 'object' ||
-      !field.isRequired ||
-      field.isList ||
-      NON_CURSOR_ORDERABLE_TYPES.has(field.type)
-    ) {
+    if (!isCursorOrderableField(field)) {
       throw makeError({
         status: 400,
-        message: `Cannot cursor-sort by "${key}": cursor pagination requires a required root scalar column`,
+        message: `Cannot cursor-sort by "${key}": cursor pagination requires a required root orderable scalar column`,
+      });
+    }
+    // why: cursor tokens serialize boundary values in base64url, so sensitive columns can never enter a cursor even for superadmin
+    if (sensitive.has(key)) {
+      throw makeError({
+        status: 400,
+        message: `Field "${key}" is not sortable on this endpoint`,
       });
     }
     if (allowed && !allowed.has(key)) {
       throw makeError({
         status: 400,
         message: `Field "${key}" is not sortable on this endpoint`,
+      });
+    }
+    if (isOmittedByProjection(key, projection)) {
+      throw makeError({
+        status: 400,
+        message: `Cannot cursor-sort by "${key}": column is not selected in this query`,
       });
     }
     chain.push([key, direction]);
@@ -357,7 +376,13 @@ export const cursorPaginate = async <
     c as unknown as ValidatedContext<'query', PaginationQuery>,
     options as PaginateOptions<T> | undefined,
   );
-  const clientChain = parseCursorClientOrderBy(model, filterLens, superadmin, rawOrderBy);
+  const clientChain = parseCursorClientOrderBy(
+    model,
+    filterLens,
+    superadmin,
+    findManyOptions,
+    rawOrderBy,
+  );
   const combinedChain = uniqBy(
     [
       ...normalizeChain(callerOrderByOption),
@@ -367,6 +392,14 @@ export const cursorPaginate = async <
     ([key]) => key,
   );
   const chain = withTotalOrder(model, combinedChain);
+  for (const [key] of chain) {
+    if (isOmittedByProjection(key, findManyOptions)) {
+      throw makeError({
+        status: 500,
+        message: `cursorPaginate: sort key "${key}" is excluded by select/omit and cannot mint a cursor`,
+      });
+    }
+  }
   // The token binds to the composed filter — lens narrowing, search, not-deleted scope and the caller's
   // where all included — so "same query?" is answered by the system that owns the query, not by
   // the request params.

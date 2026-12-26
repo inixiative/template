@@ -58,9 +58,10 @@ export const usePaginatedData = <TListPage extends ListPage>(
     setPage(1);
   }
 
-  const initialOrderBy = initialState.orderBy
+  const parsedInitialOrderBy = initialState.orderBy
     ? parseOrderByStrings(initialState.orderBy)
-    : undefined;
+    : [];
+  const initialOrderBy = parsedInitialOrderBy.length > 0 ? parsedInitialOrderBy : undefined;
 
   const dataFilters = useListSearchFilterAndOrderState(config, () => setPage(1), {
     search: initialState.search,

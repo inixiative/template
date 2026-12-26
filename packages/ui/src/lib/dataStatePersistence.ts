@@ -4,10 +4,8 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { parseOrderByStrings } from '@template/shared/utils/orderBy';
+import { formatOrderByItems, parseOrderByStrings } from '@template/shared/utils/orderBy';
 import { isEmptyObject } from 'es-toolkit';
-
-export { parseOrderByStrings };
 
 export type ListPageState = {
   page?: number;
@@ -65,7 +63,7 @@ export function listPageStateFromUrl(searchString?: string): ListPageState {
   const search = params.get('search');
   if (search) state.search = search;
 
-  const orderBy = params.getAll('orderBy');
+  const orderBy = formatOrderByItems(parseOrderByStrings(params.getAll('orderBy')));
   if (orderBy.length > 0) state.orderBy = orderBy;
 
   return state;

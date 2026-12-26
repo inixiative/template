@@ -27,6 +27,10 @@ describe('orderBy wire codec', () => {
     expect(parseOrderByString(':asc')).toBeUndefined();
     expect(parseOrderByString('name:asc:extra')).toBeUndefined();
     expect(parseOrderByString('bad field:asc')).toBeUndefined();
+    expect(parseOrderByString('.:asc')).toBeUndefined();
+    expect(parseOrderByString('.name:asc')).toBeUndefined();
+    expect(parseOrderByString('name.:asc')).toBeUndefined();
+    expect(parseOrderByString('a..b:asc')).toBeUndefined();
   });
 
   it('drops malformed entries when parsing a list', () => {

@@ -133,14 +133,26 @@ export const buildRequest = <const T extends ResolvedRouteArgs>(
     );
   }
 
-  if (many && paginate)
-    querySchema = querySchema.merge(
-      paginate === 'cursor' ? cursorPaginateRequestSchema : paginateRequestSchema,
-    );
+  if (many && paginate) {
+    // why: drop unconstrained orderBy when a filterLens governs sortable fields
+    if (paginate === 'cursor') {
+      querySchema = querySchema.merge(
+        filterLens
+          ? cursorPaginateRequestSchema.omit({ orderBy: true })
+          : cursorPaginateRequestSchema,
+      );
+    } else {
+      querySchema = querySchema.merge(
+        filterLens ? paginateRequestSchema.omit({ orderBy: true }) : paginateRequestSchema,
+      );
+    }
+  }
 
   if (filterLens) {
     const orderBy = buildOrderBySchema(filterLens, { cursor: paginate === 'cursor' });
-    if (orderBy) querySchema = querySchema.merge(z.object({ orderBy }));
+    if (orderBy) {
+      querySchema = querySchema.merge(z.object({ orderBy }));
+    }
   }
 
   // admin routes skip search field validation at runtime, so expose searchFields even without a lens.

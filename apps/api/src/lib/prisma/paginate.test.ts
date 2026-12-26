@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'bun:test';
+import { z } from '@hono/zod-openapi';
 import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
 import type { AnyDelegate } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { AppError } from '#/lib/errors';
 import { cursorPaginate, paginate } from '#/lib/prisma/paginate';
+import { readRoute } from '#/lib/routeTemplates';
+import { Modules } from '#/modules/modules';
 
 type Captured = { findManyArgs?: Record<string, unknown> };
 
@@ -243,7 +246,7 @@ describe('cursorPaginate — client orderBy and defaultOrderBy', () => {
     expect(capturedClient.findManyArgs?.orderBy).toEqual([{ email: 'asc' }, { id: 'asc' }]);
   });
 
-  it('rejects nullable, nested, or lens-hidden client orderBy fields with 400', async () => {
+  it('rejects nullable, nested, enum, boolean, or lens-hidden client orderBy fields with 400', async () => {
     await expect(
       cursorPaginate(
         cursorContext(userLens, { pageSize: 2, orderBy: ['name:asc'] }),
@@ -260,9 +263,66 @@ describe('cursorPaginate — client orderBy and defaultOrderBy', () => {
 
     await expect(
       cursorPaginate(
+        cursorContext(userLens, { pageSize: 2, orderBy: ['emailVerified:asc'] }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Cannot cursor-sort by "emailVerified"');
+
+    await expect(
+      cursorPaginate(
         cursorContext(userLens, { pageSize: 2, orderBy: ['platformRole:asc'] }),
         capturingDelegate({}),
       ),
-    ).rejects.toThrow('Field "platformRole" is not sortable on this endpoint');
+    ).rejects.toThrow('Cannot cursor-sort by "platformRole"');
+
+    await expect(
+      cursorPaginate(
+        cursorContext(userLens, { pageSize: 2, orderBy: ['updatedAt:asc'] }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Field "updatedAt" is not sortable on this endpoint');
+  });
+
+  it('rejects sensitive columns even for superadmin and rejects columns excluded by omit/select', async () => {
+    const tokenLens: LensNarrowing = { parent: lensFor('Token'), root: { picks: ['name'] } };
+    const superadminVars: Record<string, unknown> = {
+      filterLens: tokenLens,
+      permix: { isSuperadmin: () => true },
+    };
+    const superadminContext = (query: Record<string, unknown>) =>
+      ({
+        get: (key: string) => superadminVars[key],
+        req: { url: 'http://localhost/test', valid: () => query },
+      }) as unknown as Parameters<typeof cursorPaginate>[0];
+
+    await expect(
+      cursorPaginate(
+        superadminContext({ pageSize: 2, orderBy: ['keyHash:asc'] }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Field "keyHash" is not sortable on this endpoint');
+
+    await expect(
+      cursorPaginate(
+        cursorContext(userLens, { pageSize: 2, orderBy: ['email:asc'] }),
+        capturingDelegate({}),
+        { omit: { email: true } as never },
+      ),
+    ).rejects.toThrow('Cannot cursor-sort by "email": column is not selected in this query');
+  });
+
+  it('omits orderBy from the route query schema when a cursor lens has no cursor-orderable fields', () => {
+    const route = readRoute({
+      model: Modules.user,
+      many: true,
+      paginate: 'cursor',
+      skipId: true,
+      admin: true,
+      filterLens: { parent: lensFor('User'), root: { picks: ['name', 'emailVerified'] } },
+      responseSchema: z.object({ id: z.string() }),
+    });
+    const parsed = route.request.query.safeParse({ orderBy: 'keyHash:asc' });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data).not.toHaveProperty('orderBy');
   });
 });

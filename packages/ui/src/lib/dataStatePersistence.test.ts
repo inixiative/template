@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
+import { parseOrderByStrings } from '@template/shared/utils/orderBy';
 import { buildFilterQuery } from '@template/ui/lib/buildFilterQuery';
 import {
   currentUrlWithListStateParams,
   listPageStateFromUrl,
-  parseOrderByStrings,
 } from '@template/ui/lib/dataStatePersistence';
 
 describe('listPageStateFromUrl — page/pageSize hardening', () => {
@@ -19,11 +19,12 @@ describe('listPageStateFromUrl — page/pageSize hardening', () => {
     expect(listPageStateFromUrl('?page=0&pageSize=-5')).toEqual({});
   });
 
-  it('carries search and orderBy through', () => {
+  it('carries search and valid orderBy through, dropping malformed orderBy entries', () => {
     expect(listPageStateFromUrl('?search=hi&orderBy=name:asc')).toEqual({
       search: 'hi',
       orderBy: ['name:asc'],
     });
+    expect(listPageStateFromUrl('?orderBy=bogus&orderBy=age:sideways')).toEqual({});
   });
 });
 

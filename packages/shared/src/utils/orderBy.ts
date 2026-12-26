@@ -11,7 +11,7 @@ export type OrderByItem = {
   direction: SortDirection;
 };
 
-export const ORDER_BY_ITEM_PATTERN = /^[\w.]+:(asc|desc)$/i;
+export const ORDER_BY_ITEM_PATTERN = /^\w+(?:\.\w+)*:(asc|desc)$/i;
 
 export const parseOrderByString = (raw: string): OrderByItem | undefined => {
   if (!ORDER_BY_ITEM_PATTERN.test(raw)) return undefined;
