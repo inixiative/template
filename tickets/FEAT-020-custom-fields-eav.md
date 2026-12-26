@@ -2,7 +2,7 @@
 
 **Status**: 🆕 Not Started
 **Assignee**: Aron
-**Priority**: Medium (every multi-tenant app with integrations ends up here)
+**Priority**: Fourth launch priority, with [forms](./FEAT-037-forms.md) and the customer workflow.
 **Created**: 2026-08-27
 **Updated**: 2026-12-24 (the vocabulary table is replaced by a dictionary counted from the data and kept current by a delta job)
 

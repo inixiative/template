@@ -1,10 +1,10 @@
 # INFRA-021: Jobs Overflow Buffer
 
-**Status**: 👀 Review
+**Status**: Done. The durable job buffer shipped. INFRA-022 covers worker-side draining. [Merged code](https://github.com/inixiative/template/commit/d2f7fd6a2ba08c136c54b21111d9b7ac30cca0e3)
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-06-18
-**Updated**: 2026-06-24
+**Updated**: 2026-12-26
 
 > **Shipped (reconciled with implementation):** depth probe counts `waiting + active` (not `delayed` — that includes scheduled cron repeats). No `collapseKey` column — the row stores `jobId @unique` + nullable `dedupeKey`, with `@@unique([handlerName, dedupeKey])`. **Everything (fan-out + superseding) routes through the one accumulator.** The flush dedups in a txn: latest-per-lane within the batch, then plain rows via `createMany({ skipDuplicates })` and superseding lanes via `upsert` (cross-process last-wins — `skipDuplicates` would keep whichever commits first and silently drop the latest). The lane claim happens on the *direct* path (the spill path claims at drain admission). The flush and drain share one mutex (`runUnderJobOutboxWriteMutex`). The overflow flag is a start-timestamp with a drain-renewed TTL + a stuck-overflow alert. Shutdown loops + bounded-retries, resets `closing`, wired into worker **and** API. `enqueueJobs(payloads[])` not built — the accumulator makes a single caller unnecessary. Tests written (unrun without Postgres/Redis); cap-edge cases testable via lazy config.
 >
@@ -433,8 +433,8 @@ queue layer. This buffer is the generic transport underneath it.
 
 ## Resources
 
-- Concurrency primitives: [`docs/claude/CONCURRENCY.md`](../docs/claude/CONCURRENCY.md) (`makeLock`, `makeSerializedQueue`)
-- Jobs system: [`docs/claude/JOBS.md`](../docs/claude/JOBS.md)
+- Concurrency primitives: [`docs/claude/CONCURRENCY.md`](../../docs/claude/CONCURRENCY.md) (`makeLock`, `makeSerializedQueue`)
+- Jobs system: [`docs/claude/JOBS.md`](../../docs/claude/JOBS.md)
 - PR: inixiative/template#62 (email send path — first consumer)
 - Follow-up: INFRA-022 (drain per-worker loop + quarantine)
 

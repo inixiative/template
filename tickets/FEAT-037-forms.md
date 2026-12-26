@@ -1,9 +1,9 @@
 # FEAT-037: Forms — Tenant-Published Entry Doors over Typed Attributes & Inquiries
 
 **Status**: ⏸️ Blocked (by `FEAT-020` rebased on `ATTRIBUTE_MODELS`)
-**Priority**: Medium (standard multi-tenant SaaS intake primitive)
+**Priority**: Fourth launch priority, with custom fields and the customer workflow.
 **Blocked by**: [FEAT-020: Custom Fields (EAV)](./FEAT-020-custom-fields-eav.md) *(rebase on `ATTRIBUTE_MODELS` first)*
-**Related**: `Inquiry` (five-transition lifecycle + per-type app events), [FEAT-021: Segments](./FEAT-021-segments.md), [FEAT-023: Typed Inquiry Actions](./FEAT-023-typed-inquiry-actions.md), [FEAT-026: Settings Primitive](./FEAT-026-settings-primitive.md), [FEAT-028: Inquiry Lifecycle as Transitions](./FEAT-028-inquiry-lifecycle-as-transitions.md), [INFRA-030: Reference Registry](./INFRA-030-reference-registry.md)
+**Related**: `Inquiry` (five-transition lifecycle + per-type app events), [FEAT-021: Segments](./FEAT-021-segments.md), [FEAT-023: Typed Inquiry Actions](./FEAT-023-typed-inquiry-actions.md), [FEAT-026: Settings Primitive](./archived/FEAT-026-settings-primitive.md), [FEAT-028: Inquiry Lifecycle as Transitions](./FEAT-028-inquiry-lifecycle-as-transitions.md), [INFRA-030: Reference Registry](./archived/INFRA-030-reference-registry.md)
 **Created**: 2026-12-15
 
 ---
@@ -43,6 +43,12 @@ Form (owner, inquiryType, slug, introCopy, successCopy)
 - **`FormVersion`:** Numbered snapshot of a form's fields (`@@unique([formId, number])`, optional `publishedAt`). Submissions point at the version they answered.
 - **`FormField`:** Placement and presentation overrides over a `FEAT-020` field definition (or map, once the source/axis fork above is settled). Ordering managed by the `orderedList` hook (`position`). Supports `isRequired`, `shouldPrefill`, and hidden `presetValue` (not shown to submitters; written on submit like any other answer). Question text, type, and options live on the field definition / vocabulary, never here.
 - **`FormSubmission`:** Event record linking `(formVersion, user, inquiry, submittedAt)`. Holds no answer columns — answers live as typed `FEAT-020` rows (held on the submission for third-party nominations, or held on the `(owner, user)` record for self-applications and promoted on approval).
+
+### What happens when a customer submits a form?
+
+Trace one application from the customer’s perspective. What can the customer prefill, which answers does the reviewer see, and what changes for each party on approval, denial or a request for changes? The [customer relationship proposal](./FEAT-039-members-as-customer-relationship-parties.md) describes one possible outcome. Creating a relationship is a design decision because it affects both parties’ access.
+
+[Inquiry resolution](../apps/api/src/modules/inquiry/services/resolveInquiry.ts) already locks the request, checks the version and status, validates the response, runs the inquiry type’s handler and commits the outcome in one transaction. The handler applies the approved change. The [entitlement example](../apps/api/src/modules/inquiry/services/changeEntitlements/index.ts) checks the reviewer’s actual response before writing it. [Typed follow-up actions](./FEAT-023-typed-inquiry-actions.md) and [declarative transition checks](./FEAT-028-inquiry-lifecycle-as-transitions.md) are separate proposals.
 
 ### Inquiry & primitive alignment needed alongside Forms
 

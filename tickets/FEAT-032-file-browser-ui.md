@@ -1,7 +1,7 @@
 # FEAT-032: File Browser & Sharing UI
 
-> **Status:** Open (split from `tickets/FEAT-009-file-management.md`)
-> **Depends on:** `tickets/FEAT-009-file-management.md`, `tickets/FEAT-029-file-storage-and-versioning.md`
+> **Status:** Open (split from `tickets/archived/FEAT-009-file-management.md`)
+> **Depends on:** `tickets/archived/FEAT-009-file-management.md`, `tickets/archived/FEAT-029-file-storage-and-versioning.md`
 
 ## Scope
 

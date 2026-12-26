@@ -371,7 +371,7 @@ stamps `IntegrationRecord.poisonedAt`. `isIntegrationRecordPoisoned({ integratio
 (`apps/api/src/modules/integration/services/isIntegrationRecordPoisoned.ts`) is the check: `sendWebhook`
 calls it first, and later deliveries of that record are skipped before signing,
 with no `WebhookEvent` and nothing fed to the circuit. Nothing clears the stamp yet. See
-`tickets/INFRA-032-webhook-poisoned-records.md`.
+`tickets/archived/INFRA-032-webhook-poisoned-records.md`.
 
 ### No-op Fields
 

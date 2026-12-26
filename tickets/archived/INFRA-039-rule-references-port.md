@@ -1,10 +1,10 @@
 # INFRA-039: Rule references — a declaration table and plain ids, edges that mirror the rule
 
-**Status**: 👀 Review
+**Status**: Done. Rule references use a declaration table, plain source IDs and shared hooks. [Merged code](https://github.com/inixiative/template/commit/1abfe5ff2ae1266718aacc129943f6efcee96b60)
 **Assignee**: Aron
 **Priority**: Medium
 **Created**: 2026-10-23
-**Updated**: 2026-10-26
+**Updated**: 2026-12-26
 **Related**: INFRA-030
 
 ---

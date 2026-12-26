@@ -26,5 +26,5 @@ Scheduled digest emails (e.g., weekly activity digests) carry dynamic repeating 
 ## Related
 
 - [COMM-001](./COMM-001-email-system.md) (render + send engine)
-- [COMM-010](./COMM-010-each-loops-per-block-identifier.md) (`each` loops)
-- [COMM-017](./COMM-017-email-component-crud-and-backend-cleanup.md) (`EmailComponent` CRUD & post-#363 backend cleanup)
+- [COMM-010](./archived/COMM-010-each-loops-per-block-identifier.md) (`each` loops)
+- [COMM-017](./archived/COMM-017-email-component-crud-and-backend-cleanup.md) (`EmailComponent` CRUD & post-#363 backend cleanup)

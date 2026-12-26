@@ -1,6 +1,6 @@
 # Tickets
 
-Project task tracking using Mermaid kanban boards and markdown tickets.
+Start with the [launch roadmap](../FEATURES.md#coming-soon-ticketed-roadmap). The boards link to current tickets. [Archived tickets](./archived/) preserve the original designs and may describe older implementations.
 
 ## Structure
 
@@ -15,11 +15,11 @@ tickets/
 
 ## Kanban Boards
 
-Each team member has their own kanban board, plus a shared backlog:
+The individual boards and shared backlog cover open work.
 
 - [Hernan's Board](./kanban-hernan.md) - Active work
 - [Aron's Board](./kanban-aron.md) - Active work
-- [Backlog Board](./kanban-backlog.md) - Future enhancements (unassigned)
+- [Backlog Board](./kanban-backlog.md) - Launch priorities, CI, follow-ups and deferred work
 
 ## Ticket Format
 
@@ -27,8 +27,8 @@ Tickets use the naming convention: `{CATEGORY}-{NUM}-{slug}.md`
 
 Examples:
 - `OTEL-001-observability-infrastructure.md`
-- `AUTH-002-oauth-providers.md`
-- `DB-003-audit-logging.md`
+- `AUTH-002-unified-auth-system.md`
+- `DB-008-tune-trigram-thresholds.md`
 
 ### Categories
 
@@ -67,11 +67,11 @@ Examples:
 When a ticket is fully complete and merged:
 
 1. Move ticket file to `tickets/archived/`
-2. Remove from kanban board
-3. Update board stats
+2. Remove the ticket from the diagram and list. Update incoming links and links inside the moved ticket.
+3. Update board counts and record the merged change. Keep partially implemented tickets open with their remaining scope.
 4. Optionally add to a "Recently Completed" section for visibility
 
-This keeps the main tickets folder focused on active work while preserving history.
+When an old number appears twice, link the full filename. The archived COMM-010 covers email loops and the open COMM-010 covers send governance. The archived FEAT-029 covers file versions and the open FEAT-029 covers settings pages.
 
 ### Status Values
 
@@ -168,7 +168,7 @@ _Updates and notes as work progresses._
 ---
 config:
   kanban:
-    ticketBaseUrl: 'https://github.com/yourorg/template/blob/main/tickets/#TICKET#'
+    ticketBaseUrl: 'https://github.com/inixiative/template/blob/main/tickets/#TICKET#.md'
 ---
 kanban
   Todo

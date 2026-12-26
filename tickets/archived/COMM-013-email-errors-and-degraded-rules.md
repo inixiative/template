@@ -1,6 +1,6 @@
 # COMM-013: Email errors and degraded rule behaviour — problem statement
 
-**Status**: ruled and built (2026-09-10) on `feat/email-errors` (stacked on #97, carries #92).
+**Status**: Done. Email save validation and render issue handling shipped in [`9da81fe4f`](https://github.com/inixiative/template/commit/9da81fe4f74112c543ec501d0abcb50656a1ecb8).
 **Stack**: #74 ← #91 ← #96 ← #97 ← errors. The problem statement below is preserved as the
 record of what the branches did before the ruling; the ruling and what shipped are at the end.
 

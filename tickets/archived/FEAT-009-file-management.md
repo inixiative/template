@@ -1,8 +1,8 @@
 # FEAT-009: Artifacts — Graph, Placements, Permissions & Ownership Transfer
 
-> **Status:** In Progress (PR #72)
+**Status**: Done. Artifact graph, placement access, grants and ownership transfers shipped in [`d9cc72349`](https://github.com/inixiative/template/commit/d9cc72349a0213e29a4c828ad0badd58cd4b3ac4).
 > **Split into follow-up tickets (2026-11-24):**
-> - `tickets/FEAT-029-file-storage-and-versioning.md` — Storage buckets, presigned upload/download, `FileVersion` lifecycle, Cloudflare public serving
+> - [File versions](./FEAT-029-file-storage-and-versioning.md) shipped in #374. Public CDN delivery remains in [INFRA-010](../INFRA-010-cloudflare-waf-and-asset-serving.md).
 > - `tickets/FEAT-030-resource-bindings-and-lazy-copy.md` — `ResourceBinding` routes & invariants, copy-on-revoke lazy copy, orphan sweeper, `transferSpace` cascade
 > - `tickets/FEAT-031-artifact-webhooks.md` — `WebhookModel.Artifact` & audience resolution
 > - `tickets/FEAT-032-file-browser-ui.md` — Split-pane file browser, sharing UI, version history, previews, quotas

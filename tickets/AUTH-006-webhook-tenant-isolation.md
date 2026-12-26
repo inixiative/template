@@ -87,5 +87,5 @@ This ticket concerns recipient authority and payload scoping. Existing transacti
 ## Related tickets
 
 - [INFRA-006: Tenant Isolation Test Matrix](./INFRA-006-tenant-isolation-test-matrix.md)
-- [INFRA-032: Webhook poisoned records](./INFRA-032-webhook-poisoned-records.md)
-- [AUTH-005: WebSocket permission-change interruption](./AUTH-005-websocket-permission-change-interruption.md)
+- [INFRA-032: Webhook poisoned records](./archived/INFRA-032-webhook-poisoned-records.md)
+- [AUTH-005: WebSocket permission-change interruption](./archived/AUTH-005-websocket-permission-change-interruption.md)

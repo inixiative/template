@@ -1,10 +1,10 @@
 # COMM-009: Component slots + hydrated-payload cascade-diff decomposer
 
-**Status**: 🟡 Designed — ready to build
+**Status**: Partly implemented. [#74](https://github.com/inixiative/template/pull/74) shipped slot composition. [Cascade decomposition](../packages/email/src/render/decomposeDraftFromOwnerCascade.ts) and component references on save exist. Check the remaining nested overrides and read behavior against [#400](https://github.com/inixiative/template/pull/400) before adding work.
 **Assignee**: Unassigned
 **Priority**: Medium
 **Created**: 2026-06-29
-**Updated**: 2026-07-13
+**Updated**: 2026-12-26
 
 ---
 

@@ -1,86 +1,146 @@
-# Backlog Board (Unassigned)
+# Shared backlog
+
+The [roadmap](../FEATURES.md#coming-soon-ticketed-roadmap) sets priorities. A listing here does not assign work. See the [archive](./archived/) for completed tickets.
 
 ```mermaid
 ---
 config:
   kanban:
-    ticketBaseUrl: 'https://github.com/yourorg/template/blob/main/tickets/#TICKET#'
+    ticketBaseUrl: 'https://github.com/inixiative/template/blob/main/tickets/#TICKET#.md'
 ---
 kanban
-  Backlog
-    AUTH-006-webhook-tenant-isolation
-    AUTH-007-user-one-writer
-    FEAT-017-audit-log-hardening-lineage-and-explorer
-    FEAT-019-extensible-actor-attribution
-    FEAT-016-inquiry-lineage-and-nesting
-    FEAT-026-settings-primitive
-    FEAT-028-inquiry-lifecycle-as-transitions
+  Launch priorities
+    FEAT-030-resource-bindings-and-lazy-copy
+    FEAT-031-artifact-webhooks
+    FEAT-032-file-browser-ui
+    FIN-001-financial-fiat
     FEAT-037-forms
-    FEAT-038-partial-approvals-and-reviewer-reach
     FEAT-039-members-as-customer-relationship-parties
-    DB-008-tune-trigram-thresholds
-    DB-009-slow-query-outlives-its-request
-    API-001-idempotency-and-safe-retries
-    API-003-cursor-pagination-mode
-    API-005-route-permission-tags
-    API-006-public-vs-private-openapi-and-sdk
+  CI project
+    INFRA-003-cicd
+  Backlog
+    FEAT-006-localization
+    FEAT-007-white-labeling
+    COMM-002-email-validation
+    COMM-009-component-slots-passthrough-children
+    COMM-016-per-org-sending-domains
+    COMM-018-scheduled-send-digest-fill-rules
+    COMM-019-ai-email-authoring
+    AUTH-001-sso
+    AUTH-003-saml-sso
+    FIN-002-financial-web3
+    INFRA-005-platform-baseline-hosting-observability
+    OTEL-002-superadmin-alerts
     INFRA-006-tenant-isolation-test-matrix
     INFRA-007-data-lifecycle-retention-export-delete
     INFRA-008-disaster-recovery-and-restore-drills
-    INFRA-005-platform-baseline-hosting-observability
-    OTEL-002-superadmin-alerts
-    INFRA-003-cicd
-    FE-001-web-tanstack-start-evaluation
-    FEAT-006-localization
-    FEAT-007-white-labeling
-    FEAT-010-addresses
-    FEAT-012-notifications
-    AUTH-001-sso
-    FIN-001-financial-fiat
-    FIN-002-financial-web3
-    FEAT-013-encryption
-    FEAT-014-ai-developer-experience
-    FEAT-015-ai-dashboard-generator
-    COMM-002-email-validation
-    AUTH-003-saml-sso
     INFRA-009-adapter-primitives
     INFRA-020-audit-logs-cold-storage
     INFRA-010-cloudflare-waf-and-asset-serving
     INFRA-033-segment-reconcile-perf-budget
+    INFRA-049-version-sequence-primitives
+    INFRA-050-signet-kcp-init
+    INFRA-051-attribute-json-rules-and-lens-filtering
+    FEAT-028-inquiry-lifecycle-as-transitions
+    FEAT-038-partial-approvals-and-reviewer-reach
+    DB-008-tune-trigram-thresholds
+    DB-009-slow-query-outlives-its-request
     INFRA-036-clock-sensitive-rule-tick
     INFRA-038-ws-channel-tenancy
     INFRA-040-ws-content-channels
-    INFRA-050-signet-kcp-init
-    INFRA-051-attribute-json-rules-and-lens-filtering
+    FEAT-017-audit-log-hardening-lineage-and-explorer
+    FEAT-019-extensible-actor-attribution
+    FEAT-024-backfilled-audit-history
+    AUTH-006-webhook-tenant-isolation
+    FEAT-013-encryption
+    FEAT-014-ai-developer-experience
+    FEAT-015-ai-dashboard-generator
+    FEAT-016-inquiry-lineage-and-nesting
+    API-001-idempotency-and-safe-retries
+    API-003-cursor-pagination-mode
+    API-005-route-permission-tags
     DOC-001-scalar-api-docs-ui
     DOC-002-ai-discoverable-api-metadata
+    FE-001-web-tanstack-start-evaluation
     FE-002-editor-slice-pattern
     FE-006-conditional-form-v2
     FE-007-animation-and-drag-and-drop
-    COMM-009-component-slots-passthrough-children
-    COMM-016-per-org-sending-domains
-    COMM-017-email-component-crud-and-backend-cleanup
-    COMM-018-scheduled-send-digest-fill-rules
-    COMM-019-ai-email-authoring
     DEV-005-pr-reader
     DEV-006-adopt-gloss
+  Deferred
+    FEAT-010-addresses
+    FEAT-012-notifications
+  To triage
+    API-006-public-vs-private-openapi-and-sdk
+    AUTH-007-user-one-writer
+    AUTH-008-permission-filtered-collections
+    AUTH-009-permission-changes-in-batches
+    AUTH-010-entitlement-anchors-as-rule-references
+    AUTH-011-reach-as-a-condition
+    AUTH-012-placing-sided-records
+    AUTH-013-role-where-and-role-serialize
+    AUTH-014-nested-down-list-walks
+    COMM-003-sender-and-communication-log
+    COMM-004-contact-ownership-verification
+    COMM-005-rebac-targeting-to-prisma
+    COMM-006-email-versioning-hardening
+    COMM-007-standardize-orgid-denormalization
+    COMM-008-email-change-resync-login-contact
+    COMM-010-send-governance-matrix
+    COMM-011-multi-lens-recipient-resolution
+    COMM-012-adhoc-templates-projection-and-lens
+    COMM-014-template-variants-and-untombstone
+    FE-003-schema-driven-filter-helpers
+    FE-004-in-memory-filter-evaluator
+    FE-005-persisted-slice-bridge-reverify
+    FEAT-018-transitions
+    FEAT-023-typed-inquiry-actions
+    FEAT-029-settings-pages-and-provider-families
+    FEAT-033-transfer-project-inquiry
+    FEAT-034-integration-families
+    FEAT-035-project-artifacts
+    FEAT-036-inquiry-metadata
+    INFRA-024-source-queries-richer-option-sets
+    INFRA-025-prisma-relative-operations-extension
+    INFRA-042-json-rules-source-value-validation
+    INFRA-043-json-rules-declared-source-tag
+    INFRA-044-lens-source-cache-clears-on-write
+    INFRA-045-json-rules-conditionalbind
+    INFRA-052-attribute-definition-sources
+    INFRA-053-json-rules-toprisma-array-rule-on-an-undeclared-field
+    INFRA-054-json-rules-lens-gate-reports-a-null-condition
+    INFRA-055-prisma-8
+    INFRA-056-stopping-api-finishes-open-requests
+    TEST-001-e2e-architecture
 ```
 
 ## Tickets
 
-### 📦 Backlog - Future Enhancements
+### Product and engineering work
+
+**Launch priorities**
+
+- [FEAT-030](./FEAT-030-resource-bindings-and-lazy-copy.md) — File bindings, copy-on-revoke and orphan cleanup. [#378](https://github.com/inixiative/template/pull/378) covers the first pass.
+- [FEAT-031](./FEAT-031-artifact-webhooks.md) — Artifact webhook events.
+- [FEAT-032](./FEAT-032-file-browser-ui.md) — Browse folders, share files and inspect versions.
+- [FIN-001](./FIN-001-financial-fiat.md) — Billing with Polar. [#329](https://github.com/inixiative/template/pull/329) is in review.
+- [FEAT-037](./FEAT-037-forms.md) — Published forms depend on the custom field work in FEAT-020.
+- [FEAT-039](./FEAT-039-members-as-customer-relationship-parties.md) — Decide what creates a customer relationship and what the customer can do. Member participation remains a proposal.
+
+The email builder and custom fields are on [Aron's board](./kanban-aron.md).
+
+**CI project**
+
+- [INFRA-003](./INFRA-003-cicd.md) — Decide where checks run, whether PRs get previews and what gates deployment.
 
 **User Experience:**
 - [FEAT-006: Localization](./FEAT-006-localization.md) - i18n support, multi-language
 - [FEAT-007: White Labeling](./FEAT-007-white-labeling.md) - Custom domains, DNS hooks, CORS, theming
-- [FEAT-010: Addresses](./FEAT-010-addresses.md) - Own model (ruling 10-05); survey the international address standards, libraries and vendors first, then design
-- [FEAT-012: Notifications](./FEAT-012-notifications.md) - Novu integration, app-events completion, notification center
 - [COMM-002: Email Validation](./COMM-002-email-validation.md) - Email verification API (Bouncer/Emailable) for deliverability
 
 **Communications:**
-- [COMM-009: Component Slots](./COMM-009-component-slots-passthrough-children.md) - `{{slot:name}}` passthrough children for wrapper components (not registered/cascading subcomponents)
+- [COMM-009](./COMM-009-component-slots-passthrough-children.md) — Verify nested slots and overrides against the merged component APIs.
 - [COMM-016: Per-org Sending Domains](./COMM-016-per-org-sending-domains.md) - Stub. Each org signs with its own verified domain
-- [COMM-017: EmailComponent CRUD & Backend Cleanup](./COMM-017-email-component-crud-and-backend-cleanup.md) - Immediate follow-up PR to #363: direct `EmailComponent` CRUD + inherited-scope dependent validation, hydrated reads, pre-delete impact reads (`DELETE` stays 204), and `validateEmailTemplateSave`
 - [COMM-018: Scheduled-Send Digest Fill Rules](./COMM-018-scheduled-send-digest-fill-rules.md) - Stub. Per-list fill rules, preview picks, and `RuleReference` gating for scheduled digest sends
 - [COMM-019: AI Email Authoring](./COMM-019-ai-email-authoring.md) - Stub. Postponed (keep `template` zero-LLM for now); LLM drafting over `validateEmailTemplateSave` plus zero-LLM `pasteFromAi` prompt builder
 
@@ -89,32 +149,23 @@ kanban
 - [AUTH-003: SAML SSO](./AUTH-003-saml-sso.md) - SAML 2.0 via BetterAuth SSO plugin (depends on AUTH-002)
 
 **Financial:**
-- [FIN-001: Financial - Fiat](./FIN-001-financial-fiat.md) - Stripe alternatives (Paddle, Lemon Squeezy, Adyen)
 - [FIN-002: Financial - Web3](./FIN-002-financial-web3.md) - Crypto payments, NFT gating, wallet connect
 
 **Infrastructure / Platform:**
 - [INFRA-005: Platform Baseline](./INFRA-005-platform-baseline-hosting-observability.md) - Pick default hosting + DB + observability stack
 - [OTEL-002: Superadmin Alerts](./OTEL-002-superadmin-alerts.md) - Signal queries, incident lifecycle, superadmin inbox
-- [INFRA-003: CI/CD Pipeline](./INFRA-003-cicd.md) - Decision-first CI/CD baseline, implement after platform selection
 - [INFRA-006: Tenant Isolation Test Matrix](./INFRA-006-tenant-isolation-test-matrix.md) - Prove cross-tenant isolation across auth modes
 - [INFRA-007: Data Lifecycle](./INFRA-007-data-lifecycle-retention-export-delete.md) - Retention, export, and delete/redaction operations
 - [INFRA-008: Disaster Recovery](./INFRA-008-disaster-recovery-and-restore-drills.md) - Backup/restore strategy and restore drills
 - [INFRA-009: Adapter Primitives](./INFRA-009-adapter-primitives.md) - Swappable external service pattern (in progress)
 - [INFRA-020: Audit Log Cold Storage](./INFRA-020-audit-logs-cold-storage.md) - Ship audit logs to cold storage before hot-deletion
-- [INFRA-031: Jobs lane + lock port](./archived/INFRA-031-jobs-lane-and-lock-port.md) ✅ - slow lane as lowest priority + per-worker slot share, makeLock refresh fix, row-state claim policy
-- [INFRA-046: Cache primitives after INFRA-037](./archived/INFRA-046-cache-primitives.md) ✅ - clears cancel in-flight computes, queued marker, abort releases the refresh lock, single-flight under lock/, cache telemetry and options, warm on boot
-- [INFRA-047: fetchThroughCache() inside a transaction](./archived/INFRA-047-transaction-cache-overlay.md) ✅ - a per-transaction overlay: reads its own writes, a rollback leaves nothing cached, published at commit behind the generation fence
-- [INFRA-048: Lock sets](./archived/INFRA-048-lock-sets.md) ✅ - one token, one heartbeat, one release over many keys; findForUpdate takes one lock set; verify() answers from Redis; the key-lock timeout is a 409
 - [INFRA-010: Cloudflare WAF & Asset Serving](./INFRA-010-cloudflare-waf-and-asset-serving.md) - WAF rules, DDoS protection, CDN, init script integration
 - [INFRA-033: Segment Reconcile Perf Budget](./INFRA-033-segment-reconcile-perf-budget.md) - Measure DB load of both reconcile rails; set the scale threshold for field-level trigger narrowing
 - [INFRA-049: Version Sequence Primitives](./INFRA-049-version-sequence-primitives.md) - generation, sequence and version as named styles in one module, existing callers moved onto it
 - [INFRA-050: Signet and KCP-Backed Init Provisioning](./INFRA-050-signet-kcp-init.md) - optional Kingdom Signet / KCP transport for `init/` over shared `@inixiative/infra` drivers; standalone direct token mode stays default
 - [INFRA-051: Attribute json-rules Support, Postgres JSONB array_contains, and Paginated Lens Filtering](./INFRA-051-attribute-json-rules-and-lens-filtering.md) - unify `ATTRIBUTE_MODELS` operators with `@inixiative/json-rules` + `filterLens` (including Postgres `GIN` `array_contains` and paginated relation filtering)
-- [FEAT-026: Settings Primitive](./FEAT-026-settings-primitive.md) - lightweight false-polymorphic `Setting` model, code-first registry, typed value columns, and `/api/v1/setting/info` discovery for app-owned configuration dials
-- [FEAT-028: Inquiry Lifecycle as Transitions](./FEAT-028-inquiry-lifecycle-as-transitions.md) - Inquiry's draft → sent → resolved statuses through `@inixiative/transitions`, after FEAT-027; held on purpose
-- [FEAT-037: Forms](./FEAT-037-forms.md) - 4-table tenant-published Forms primitive (`Form`, `FormVersion`, `FormField`, `FormSubmission`) over `ATTRIBUTE_MODELS` (`FEAT-020`) and `Inquiry`; blocked by `FEAT-020` rebase on `ATTRIBUTE_MODELS`
+- [FEAT-028](./FEAT-028-inquiry-lifecycle-as-transitions.md) — Inquiry writes and events are centralized. The transition library migration remains open.
 - [FEAT-038: Partial approvals and reviewer reach](./FEAT-038-partial-approvals-and-reviewer-reach.md) - the review screen marks each asked item the reviewer cannot grant, and a resolved inquiry says whether its approval was partial
-- [FEAT-039: Members as customer relationship parties](./FEAT-039-members-as-customer-relationship-parties.md) - a membership can be a customer or a provider, and a `requestCustomerRelationship` inquiry is how anyone becomes a party; needs Aron's yes on the shape
 - [DB-008: Tune how close a fuzzy match has to be](./DB-008-tune-trigram-thresholds.md) - `fuzzy` keeps Postgres's default cut-off for the MVP; measure real misses before changing them
 - [DB-009: A slow query keeps its connection after the request gives up](./DB-009-slow-query-outlives-its-request.md) - nothing limits how long one query runs; measure the slowest legitimate ones before setting a limit
 - [INFRA-036: Clock-Sensitive Rule Tick](./INFRA-036-clock-sensitive-rule-tick.md) - json-rules `clockUnit` with the `clock.finestUnit` engine floor; `Segment.clockUnit` derived at save, `lastComputedAt` on what was computed; one cron row per unit, looking one unit ahead
@@ -127,7 +178,7 @@ kanban
 - [FEAT-024: Backfilled Audit History](./FEAT-024-backfilled-audit-history.md) - Sketch, discuss before starting: imported, reconstructed and backdated history with provenance
 
 **Security & Encryption:**
-- [AUTH-006: Webhook Tenant Isolation](./AUTH-006-webhook-tenant-isolation.md) - High-priority confirmed defect: scope recipients and payloads to the subscription owner's authorized records
+- [AUTH-006](./AUTH-006-webhook-tenant-isolation.md) — Party-scoped webhook delivery shipped in #201. Review inheritance and delivery-time checks.
 - [FEAT-013: Encryption](./FEAT-013-encryption.md) - Key escrow/backup, lifecycle management, feature visibility
 
 **AI Developer Experience:**
@@ -139,9 +190,9 @@ kanban
 
 **API Reliability:**
 - [API-001: Idempotency and Safe Retries](./API-001-idempotency-and-safe-retries.md) - Prevent duplicate side effects on retried writes
-- API-002: Admin Ad-Hoc Filtering - Make admin list routes exempt from requiring `searchableFields`; allow arbitrary field filtering for internal/superadmin use
-- [API-003: Cursor Pagination Mode](./API-003-cursor-pagination-mode.md) - Opt-in keyset pagination (signed opaque tokens, no count, write-stable) for feeds/logs/exports; offset stays default
-- [API-005: Route permission tags](./API-005-route-permission-tags.md) - A route declares `permission` / `submodelPermission` and the route template runs the check; deferred until after #267 and its backport
+- **Unfiled proposal (formerly listed as API-002)** — Review admin filtering requirements against route permissions and the current lens before deciding whether to open a ticket.
+- [API-003](./API-003-cursor-pagination-mode.md) — Cursor pagination shipped. Check the remaining signing and integration test scope.
+- [API-005](./API-005-route-permission-tags.md) — Route permissions shipped in #384 and #396. Reconcile the remaining exposure and documentation tasks.
 
 **Documentation & API Discovery:**
 - [DOC-001: Scalar API Docs UI](./DOC-001-scalar-api-docs-ui.md) - Interactive API docs via Scalar, mounted on existing OpenAPI spec
@@ -153,61 +204,87 @@ kanban
 - [FE-006: Conditional Form v2](./FE-006-conditional-form-v2.md) - Rewrite of inixiative/conditional-form on json-rules + rules-builder; the home for generic FE in-memory filtering
 - [FE-007: Animation and Drag and Drop](./FE-007-animation-and-drag-and-drop.md) - One animation library and one drag-and-drop library for `packages/ui`, and what the skeleton and dialog work should leave room for
 
----
-
-## Categorization
-
-### Polish & Scaling
-- Localization (global expansion)
-- White labeling (reseller/enterprise)
-- Addresses (e-commerce, compliance)
-
-### Communication & Engagement
-- Notifications (user engagement, retention)
-- Email Validation (deliverability, sender reputation)
-
-### Enterprise Features
-- SSO (enterprise sales requirement)
-
-### Monetization (Deferred Decision)
-- Fiat payments (traditional SaaS)
-- Web3 payments (crypto-native SaaS)
-
----
-
-## Quick Stats
-
-- **Total Backlog Items**: 56
-- **Polish**: 3
-- **Enterprise**: 2
-- **Financial**: 2
-- **Communication**: 3
-- **Infrastructure**: 10
-- **Audit & Compliance**: 1
-- **Security & Encryption**: 2
-- **AI Developer Experience**: 2
-- **Frontend Architecture**: 4
-- **Documentation & Discovery**: 2
-- **API Reliability**: 2
-
-## Notes
-
-**Why Backlog?**
-AUTH-006 is a confirmed isolation defect awaiting assignment and has High priority. It is distinct from the optional enhancements below.
-
 **Developer tooling:**
 - [DEV-005: PR reader](./DEV-005-pr-reader.md) - Review tool that groups changed files by atlas concept, hides gloss (toggle before/after per symbol) and replaces test code with an AI summary of the cases; home undecided
 - [DEV-006: Adopt gloss](./DEV-006-adopt-gloss.md) - Template under gloss: comments into `.gloss/` (rare one-line `// why:` stays), harvest at commit, a `run-ci-rules.sh` gate with fail fixtures so it can't pass vacuously; backport to Kingdom and Tribe
 
-These features are valuable but not critical for MVP or initial production launch. They're typical "v2.0" enhancements that add polish, enterprise appeal, or alternative monetization strategies.
+**Deferred**
 
-**Prioritization Triggers:**
-- **Localization**: When targeting non-English markets
-- **White Labeling**: When enterprise/reseller demand exists
-- **SSO**: When closing enterprise deals
-- **Notifications**: When user engagement metrics drop
-- **Financial systems**: When monetization strategy is decided
+- [FEAT-010](./FEAT-010-addresses.md) — Addresses. Start with international formats and validation when work resumes.
+- [FEAT-012](./FEAT-012-notifications.md) — Revisit persistent notifications, read state and preferences with mobile.
 
----
+### Other tickets to triage
 
-_Last Updated: 2026-12-24_
+These tickets previously lacked a direct link from the boards. Check the linked scope and merged code before scheduling them.
+
+**API**
+
+- [API-006](./API-006-public-vs-private-openapi-and-sdk.md) — Separate public and private OpenAPI definitions and SDKs
+
+**Access**
+
+- [AUTH-007](./AUTH-007-user-one-writer.md) — Keep user writes in one place
+- [AUTH-008](./AUTH-008-permission-filtered-collections.md) — Permission filtered collections
+- [AUTH-009](./AUTH-009-permission-changes-in-batches.md) — Permission changes in batches
+- [AUTH-010](./AUTH-010-entitlement-anchors-as-rule-references.md) — Entitlement anchors as rule references
+- [AUTH-011](./AUTH-011-reach-as-a-condition.md) — Reach as a condition
+- [AUTH-012](./AUTH-012-placing-sided-records.md) — Placing sided records
+- [AUTH-013](./AUTH-013-role-where-and-role-serialize.md) — Role conditions and serialization
+- [AUTH-014](./AUTH-014-nested-down-list-walks.md) — Nested down list walks
+
+**Communications**
+
+- [COMM-003](./COMM-003-sender-and-communication-log.md) — Sender and communication log
+- [COMM-004](./COMM-004-contact-ownership-verification.md) — Contact ownership verification
+- [COMM-005](./COMM-005-rebac-targeting-to-prisma.md) — Translate recipient permissions into Prisma filters
+- [COMM-006](./COMM-006-email-versioning-hardening.md) — Email versioning hardening
+- [COMM-007](./COMM-007-standardize-orgid-denormalization.md) — Standardize denormalized organization IDs
+- [COMM-008](./COMM-008-email-change-resync-login-contact.md) — Resync the login contact on email changes
+- [COMM-010](./COMM-010-send-governance-matrix.md) — Send governance matrix
+- [COMM-011](./COMM-011-multi-lens-recipient-resolution.md) — Recipient resolution across multiple lenses
+- [COMM-012](./COMM-012-adhoc-templates-projection-and-lens.md) — Ad hoc templates, projections and lenses
+- [COMM-014](./COMM-014-template-variants-and-untombstone.md) — Template variants and revival
+
+**Frontend**
+
+- [FE-003](./FE-003-schema-driven-filter-helpers.md) — Schema driven filter helpers
+- [FE-004](./FE-004-in-memory-filter-evaluator.md) — In-memory filter evaluator
+- [FE-005](./FE-005-persisted-slice-bridge-reverify.md) — Reverify persisted store slices
+
+**Product features**
+
+- [FEAT-018](./FEAT-018-transitions.md) — The transitions library shipped. FEAT-028 tracks the remaining inquiry work.
+- [FEAT-023](./FEAT-023-typed-inquiry-actions.md) — Typed inquiry actions
+- [FEAT-029](./FEAT-029-settings-pages-and-provider-families.md) — Settings pages and provider families
+- [FEAT-033](./FEAT-033-transfer-project-inquiry.md) — Transfer project inquiry
+- [FEAT-034](./FEAT-034-integration-families.md) — Integration families shipped in #361. Review the remaining credential work.
+- [FEAT-035](./FEAT-035-project-artifacts.md) — Project ownership of artifacts is parked.
+- [FEAT-036](./FEAT-036-inquiry-metadata.md) — Inquiry metadata
+
+**Infrastructure**
+
+- [INFRA-024](./INFRA-024-source-queries-richer-option-sets.md) — Richer option sets for source queries
+- [INFRA-025](./INFRA-025-prisma-relative-operations-extension.md) — Relative operations in Prisma
+- [INFRA-042](./INFRA-042-json-rules-source-value-validation.md) — Source value validation in json-rules
+- [INFRA-043](./INFRA-043-json-rules-declared-source-tag.md) — Declared source tags in json-rules
+- [INFRA-044](./INFRA-044-lens-source-cache-clears-on-write.md) — Lens source cache clears on write
+- [INFRA-045](./INFRA-045-json-rules-conditionalbind.md) — Conditional binding in json-rules
+- [INFRA-052](./INFRA-052-attribute-definition-sources.md) — Attribute definition sources
+- [INFRA-053](./INFRA-053-json-rules-toprisma-array-rule-on-an-undeclared-field.md) — An array condition on an undeclared field in `toPrisma`
+- [INFRA-054](./INFRA-054-json-rules-lens-gate-reports-a-null-condition.md) — Lens validation of null conditions
+- [INFRA-055](./INFRA-055-prisma-8.md) — Prisma 8
+- [INFRA-056](./INFRA-056-stopping-api-finishes-open-requests.md) — Finish open requests during API shutdown
+
+**Testing**
+
+- [TEST-001](./TEST-001-e2e-architecture.md) — End-to-end testing architecture
+
+## Quick Stats
+
+- **Launch priorities** — 6 tickets across the four priorities
+- **CI project** — 1
+- **Backlog** — 48
+- **Deferred** — 2
+- **To triage** — 41
+
+_Last Updated: 2026-12-26_

@@ -1,10 +1,10 @@
 # FEAT-021: Segments — named sets of a provider's customer relationships
 
-**Status**: 👀 Review
+**Status**: In progress. Rule evaluation, list pages and manual membership APIs have shipped. The next screens let owners create and edit a segment and manage its members. See [Open](#open).
 **Assignee**: Aron
-**Priority**: Medium
+**Priority**: After files, billing, email authoring and customer intake. Feature flags are independent follow-up work.
 **Created**: 2026-09-09
-**Updated**: 2026-12-24
+**Updated**: 2026-12-26
 
 > Rule-driven segments over the template's `CustomerRelationship`. FEAT-020, INFRA-014 and INFRA-024 already assumed a segment consumer existed; this is the model they were pointing at.
 

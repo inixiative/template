@@ -1,10 +1,10 @@
 # FEAT-012: App Events System & Notification Workflows
 
-**Status**: 🚧 In Progress
+**Status**: Deferred until a mobile use case warrants it. App events and WebSocket delivery have shipped. Persistent history, read state and preferences remain separate work.
 **Assignee**: TBD
-**Priority**: Medium
+**Priority**: Deferred
 **Created**: 2026-02-06
-**Updated**: 2026-04-01
+**Updated**: 2026-12-26
 
 ---
 

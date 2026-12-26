@@ -1,6 +1,6 @@
 # FEAT-034: Integration families as a first-class model
 
-**Status:** ✅ Built in template, except credentials (branch `feat/integration-families`, PR for Aron). Agreed 2026-11-26 ("integration family becomes first class model right?"; "sounds good make it so"); shape settled 2026-11-29 (R-2026-11-29-03, then R-2026-11-29-04: families are not singletons), which supersede this ticket's `Integration.integrationFamily` enum column and its one family per owner below.
+**Status:** Integration families shipped in [#361](https://github.com/inixiative/template/pull/361). Credential handling remains separate. Agreed 2026-11-26 ("integration family becomes first class model right?"; "sounds good make it so"); shape settled 2026-11-29 (R-2026-11-29-03, then R-2026-11-29-04: families are not singletons), which supersede this ticket's `Integration.integrationFamily` enum column and its one family per owner below.
 **Repos:** `inixiative/integrations` (the catalog), `inixiative/template`, then Kingdom.
 **Related:** FEAT-029 (settings pages and provider families), template#338 (setting trees).
 

@@ -1,10 +1,10 @@
 # INFRA-004: WebSockets — current transport and remaining consumers
 
-**Status**: 👀 Review — query-refetch transport and subscribe authorization implemented; feature flags and notifications remain separate consumers
+**Status**: Done. Authorized query subscriptions shipped. Flags and notifications have separate tickets. [Merged code](https://github.com/inixiative/template/commit/f904c76e7b97666772600712235f673f7a972099)
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-02-06
-**Updated**: 2026-09-21
+**Updated**: 2026-12-26
 
 ## Current implementation
 
@@ -19,7 +19,7 @@
 - App-event `WSHandoff` envelopes target channels or users. Current frontend consumers handle
   query-refetch hints, including segment-member and per-user membership updates.
 
-The implementation and source map are documented in [WEBSOCKETS.md](../docs/claude/WEBSOCKETS.md).
+The implementation and source map are documented in [WEBSOCKETS.md](../../docs/claude/WEBSOCKETS.md).
 Authorization is checked at subscription, not continuously on every delivery. Hints are not a
 persistent event log; recovery is consumer-owned.
 
@@ -37,9 +37,9 @@ frontend socket tests cover the corresponding transport behavior.
 
 ## Related tickets
 
-- [FEAT-003: Feature Flags](FEAT-003-feature-flags.md)
-- [FEAT-012: Notifications](FEAT-012-notifications.md)
-- [FEAT-021: Segments](FEAT-021-segments.md)
+- [FEAT-003: Feature Flags](../FEAT-003-feature-flags.md)
+- [FEAT-012: Notifications](../FEAT-012-notifications.md)
+- [FEAT-021: Segments](../FEAT-021-segments.md)
 
 The former `useAppEvents`, token-query-string and `registerAppEvent` examples were planning
 sketches. Use the current source and documentation above for new integrations.

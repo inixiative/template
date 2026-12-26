@@ -4,10 +4,10 @@
 
 ## Contents
 
+- [Launch priorities](#launch-priorities)
 - [Security](#security)
 - [In Progress](#in-progress)
 - [Type Errors](#type-errors)
-- [Missing Deps (install when needed)](#missing-deps-install-when-needed)
 - [Future Work](#future-work)
   - [Mutation Lifecycle](#mutation-lifecycle)
   - [Features](#features)
@@ -19,9 +19,12 @@
 - [Notes](#notes)
   - [Auth Documentation](#auth-documentation)
   - [Optimistic Updates](#optimistic-updates)
-  - [Feature Flag Design Concept](#feature-flag-design-concept)
 
 <!-- toc:end -->
+
+## Launch priorities
+
+See the [roadmap](./FEATURES.md#coming-soon-ticketed-roadmap) for shipped work and next steps. The four priorities are files, billing, the email builder and the customer workflow through custom fields and forms. Segment editing follows. Defer feature flags and revisit notifications with mobile. Track [CI and deployment](./tickets/INFRA-003-cicd.md) separately.
 
 ## Security
 
@@ -34,7 +37,7 @@
 
 - [x] Token permission tests - comprehensive tests for OrganizationUser and SpaceUser tokens
 - [x] setupSpacePermissions - space-level permission setup mirroring org pattern
-- [ ] CI/CD decision capture (defer final implementation until work patterns are validated)
+- [ ] Decide which checks run on PRs, how previews work and which checks gate deployment ([INFRA-003](./tickets/INFRA-003-cicd.md)).
 - [ ] Platform baseline decision (hosting + DB + observability)
 - [ ] TanStack Start re-evaluation for `apps/web` (clean migration or full rollback)
 
@@ -44,11 +47,6 @@
 - [x] Redis `EX` typing in auth.ts
 - [x] adminCacheClear route/controller body schema mismatch
 - [ ] packages/db circular type refs (pre-existing, low priority)
-
-## Missing Deps (install when needed)
-
-- [x] `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/s3-presigned-post` - installed; storage adapter built in `apps/api/src/lib/storage/` (unused until FEAT-009 file module)
-- [ ] `stripe` - payments
 
 ## Future Work
 
@@ -68,43 +66,18 @@
   - [ ] Dynamic UI that renders available auth methods
   - [ ] Move auth methods into Zustand (remove createAuthClient prop pattern)
   - [ ] Standardized sign-in/sign-up experience across all methods
-- [ ] Feature flags system
-  - [ ] Backend: Feature flag model with polymorphic ownership
-    - Uses `ownerModel` pattern: 'Platform' | 'Organization' | 'Space'
-    - Polymorphic fields: `organizationId`, `spaceId` (set based on ownerModel)
-    - Evaluation hierarchy: Space → Organization → Platform (most specific wins)
-    - JSON rule targeting (evaluate rules against context)
-    - Manual segmentation (allowlist/blocklist of IDs)
-    - Rollout percentage (gradual rollouts)
-    - Permissions: Platform (superadmin) | Organization (org admin) | Space (space admin)
-  - [ ] Backend: Feature flag API endpoints (CRUD + evaluation)
-  - [ ] Backend: Redis caching for flag evaluation
-    - Cache evaluated flags per context (user+org+space)
-    - Invalidate on flag changes
-    - TTL for gradual rollout consistency
-  - [ ] Frontend: Feature flag context/hooks (`useFeatureFlag`, `isEnabled`)
-  - [ ] Frontend: Real-time updates via WebSocket
-    - Subscribe to flag changes on mount
-    - Update flag state when flags change (no page refresh needed)
-    - Broadcast flag changes from admin UI to all connected clients
-  - [ ] Admin UI: Feature flag management with rule builder
-    - Org admins manage organization-scoped flags
-    - Space admins manage space-scoped flags
-    - A/B testing and pilot group templates
-  - [ ] Superadmin UI: Platform-wide feature flags + analytics
-  - [ ] Integration with conditional component props
-  - [ ] Flag change webhooks/events (external systems)
+- [ ] Deferred. [Feature flags](./tickets/FEAT-003-feature-flags.md) select typed values through ordered segments. [Inheritance](./tickets/FEAT-022-feature-flag-inheritance.md) is separate.
 - [x] Wire up WebSocket event handlers — app-event `websocket` bridge live (`makeAppEvent` → `sendToChannel`); refetch triggers consumed by FE `addLiveQuery`. (Subscribe authorization also shipped; see Security section)
 - [ ] Optional modules system (opt-in features)
-- [ ] I18n package
+- [ ] [Localization](./tickets/FEAT-006-localization.md)
 - [ ] Mermaid diagram support in markdown
 
 ### Frontend
 
 - [ ] Component library
   - [ ] Test coverage for conditional props (`show`, `disabled`, `disabledText`)
-  - [ ] Storybook or similar component documentation
-  - [ ] Additional UI primitives (Badge, Tabs, Select, Checkbox, Radio, Switch, Slider, etc.)
+  - [ ] Ladle stories for shared components
+  - [ ] Assess shared checkbox, radio and switch controls against existing forms
   - [ ] Form components (FormField, FormError, FormLabel with validation)
   - [x] Responsive Drawer component - should become Dialog on small screens
 - [ ] Admin app UI
@@ -128,9 +101,8 @@
   - [ ] Playwright setup (`tests/e2e/`)
   - [ ] Critical user flows (signup, login, org creation, context switching)
   - [ ] Permission-gated UI tests
-- [ ] State management
-  - [ ] Query params for FE state (pagination, filters, search)
-  - [ ] URL state sync for shareable links
+- [ ] Verify shareable list state and Back navigation on pages that use filters and pagination.
+- [ ] [Visual permissions builder](./tickets/FEAT-008-permissions-builder.md)
 
 ### Database
 
@@ -142,8 +114,8 @@
 - [ ] Init script for new forks (`bun run init`) - should configure Doppler
 - [ ] Localtunnel helper for webhook testing (ref: Carde)
 - [ ] Add Artillery for load testing (`tests/load/`)
-- [ ] Turborepo (with Bun) - skip unchanged tests
-- [ ] Default orderBy in paginate utility
+- [x] [Turborepo migration](./tickets/archived/DEV-001-turborepo-migration.md)
+- [x] [Default sorting and sortable table headers](https://github.com/inixiative/template/pull/451)
 - [ ] Pen testing setup (consider Autonoma)
 - [ ] Create/maintain `scripts/scratch/` for experimental scripts (keep production script paths clean)
 - [ ] CI hygiene pass: remove/relocate generated or accidental cruft before each merge
@@ -177,166 +149,3 @@
 - ✅ Already implemented in `@template/shared`
 - Pattern: Update cache before API call, rollback on error
 - Used with TanStack Query invalidation
-
-### Feature Flag Design Concept
-
-```typescript
-// Schema - uses polymorphic ownership pattern
-model FeatureFlag {
-  id              String    @id @default(dbgenerated("uuidv7()"))
-  key             String    // 'beta-analytics'
-  name            String
-  enabled         Boolean   @default(false)
-
-  // Polymorphic ownership (determines who manages + where it applies)
-  ownerModel      String    // 'Platform' | 'Organization' | 'Space'
-  userId          String?   // Not used for flags (reserved)
-  organizationId  String?   // Set if ownerModel='Organization'
-  spaceId         String?   // Set if ownerModel='Space'
-
-  // Targeting strategies (all must pass if defined)
-  rules       Json?    // JSON Rules Engine expression
-  allowlist   Json?    // { orgIds: [], spaceIds: [], userIds: [] }
-  blocklist   Json?    // Same structure
-  rollout     Int?     // 0-100 percentage
-
-  // Metadata
-  description String?
-  createdById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([key, ownerModel, organizationId, spaceId])
-  @@index([organizationId])
-  @@index([spaceId])
-}
-
-// ==========================================
-// Backend: Redis Caching Strategy
-// ==========================================
-
-// Cache key pattern: flag:{ownerModel}:{ownerId}:{key} -> evaluated result
-// Examples:
-//   flag:Platform:null:beta-analytics -> true/false
-//   flag:Organization:org_123:new-dashboard -> true/false
-//   flag:Space:space_456:new-leaderboard -> true/false
-
-// On flag evaluation (checks hierarchy: Space -> Org -> Platform):
-async function isEnabled(key: string, context: Context): Promise<boolean> {
-  const cacheKey = buildCacheKey(key, context);
-
-  // Check Redis first
-  const cached = await redis.get(cacheKey);
-  if (cached !== null) return cached === 'true';
-
-  // Evaluate flag hierarchy (most specific first)
-  let flag: FeatureFlag | null = null;
-
-  // 1. Check space-scoped flag
-  if (context.spaceId) {
-    flag = await db.featureFlag.findUnique({
-      where: {
-        key_ownerModel_organizationId_spaceId: {
-          key,
-          ownerModel: 'Space',
-          organizationId: null,
-          spaceId: context.spaceId,
-        }
-      }
-    });
-  }
-
-  // 2. Check org-scoped flag
-  if (!flag && context.organizationId) {
-    flag = await db.featureFlag.findUnique({
-      where: {
-        key_ownerModel_organizationId_spaceId: {
-          key,
-          ownerModel: 'Organization',
-          organizationId: context.organizationId,
-          spaceId: null,
-        }
-      }
-    });
-  }
-
-  // 3. Check platform-scoped flag
-  if (!flag) {
-    flag = await db.featureFlag.findUnique({
-      where: {
-        key_ownerModel_organizationId_spaceId: {
-          key,
-          ownerModel: 'Platform',
-          organizationId: null,
-          spaceId: null,
-        }
-      }
-    });
-  }
-
-  if (!flag) return false;
-
-  // Evaluate targeting rules
-  const result = evaluateFlagTargeting(flag, context);
-
-  // Cache result (TTL based on rollout % for consistency)
-  const ttl = flag.rollout ? 300 : 3600; // 5min if rollout, 1hr if static
-  await redis.setex(cacheKey, ttl, result.toString());
-
-  return result;
-}
-
-// On flag change (create/update/delete):
-async function onFlagChange(flag: FeatureFlag) {
-  // Invalidate all cached evaluations for this flag
-  await redis.del(`flag:*:*:${flag.key}`);
-
-  // Broadcast to frontend via WebSocket
-  io.emit('feature-flag:changed', {
-    key: flag.key,
-    ownerModel: flag.ownerModel,
-    organizationId: flag.organizationId,
-    spaceId: flag.spaceId,
-  });
-}
-
-// ==========================================
-// Frontend: Real-time Updates via WebSocket
-// ==========================================
-
-// 1. Initial load: Fetch flags from API
-const { data: flags } = useQuery({
-  queryKey: ['feature-flags', context],
-  queryFn: () => api.getFeatureFlags({ organizationId, spaceId }),
-});
-
-// 2. Subscribe to real-time updates
-useEffect(() => {
-  socket.on('feature-flag:changed', (event) => {
-    // Refetch flags for this context
-    if (matchesContext(event, context)) {
-      queryClient.invalidateQueries(['feature-flags']);
-
-      // Optional: Show toast notification
-      toast.info(`Feature "${event.key}" has been updated`);
-    }
-  });
-
-  return () => socket.off('feature-flag:changed');
-}, [context]);
-
-// 3. Usage in components (reactively updates on flag change)
-<Button show={() => featureFlags.isEnabled('beta-analytics')}>
-  View Beta Analytics
-</Button>
-
-// When admin toggles flag in UI:
-// 1. API updates DB
-// 2. API invalidates Redis cache
-// 3. API broadcasts WebSocket event
-// 4. All connected clients refetch flags
-// 5. Components re-render with new flag values (no page refresh!)
-```
-
-
-consider adding a permissions builder to the front end
