@@ -175,7 +175,7 @@ describe('interpolate', () => {
 
     it('resolves the platform name, capitalized, and web URL, which belong to the platform, not the sender', async () => {
       const result = await withEnv(
-        { PROJECT_NAME: 'kingdom', WEB_URL: 'https://web.example.test' },
+        { PROJECT_NAME: 'acme', WEB_URL: 'https://web.example.test' },
         () =>
           interpolate(
             '{{system.platformName}} {{system.webUrl}}',
@@ -184,7 +184,7 @@ describe('interpolate', () => {
             { lens: defaultEmailLens },
           ),
       );
-      expect(result).toBe('Kingdom https://web.example.test');
+      expect(result).toBe('Acme https://web.example.test');
     });
 
     it('is not overridable by a caller-supplied system bucket', () => {
