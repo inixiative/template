@@ -7,6 +7,7 @@
 import { SpanKind, SpanStatusCode, type Tracer } from '@opentelemetry/api';
 import { maskLogValue } from '@template/shared/logger/maskLogValue';
 import type { BrowserTelemetry } from '@template/shared/telemetry/browserSchema';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 
 let tracer: Tracer | undefined;
 let apiOrigin: string | undefined;
@@ -41,7 +42,7 @@ export const initializeBrowserTelemetry = async (app: BrowserTelemetry['app']): 
       '@opentelemetry/sdk-trace'
     );
     const { makeBrowserSpanExporter } = await import('@template/ui/lib/makeBrowserSpanExporter');
-    apiOrigin = new URL(import.meta.env.VITE_API_URL || 'http://localhost:8000').origin;
+    apiOrigin = new URL(apiBaseUrl()).origin;
     const endpoint = `${apiOrigin}/api/telemetry/browser`;
     const ratio = Number(import.meta.env.VITE_OTEL_SAMPLE_RATIO ?? '1');
     const provider = new TracerProvider({

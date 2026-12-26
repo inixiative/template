@@ -53,12 +53,13 @@ describe('email seeds persist through the app save', () => {
             'welcome',
             'email-verification',
             'password-reset',
+            'account-setup',
             'inquiry-invite-organization-user',
           ],
         },
       },
     });
-    expect(templates).toHaveLength(4);
+    expect(templates).toHaveLength(5);
   });
 
   it('fails the seed run on a template the save refuses', async () => {

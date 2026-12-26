@@ -6,6 +6,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { CommunicationKind } from '@template/db/generated/client/client';
+import { appUrls } from '@template/shared/utils/appUrls';
 
 // A signed capability over the exact (user, contact, kind) intersection — the only thing the link
 // can do is unsubscribe that one contact from that one kind. Stateless: re-derived, never stored.
@@ -28,7 +29,7 @@ export const signUnsubscribe = (claim: UnsubscribeClaim): string => {
 };
 
 export const unsubscribeUrl = (claim: UnsubscribeClaim): string =>
-  `${process.env.API_URL ?? ''}/unsubscribe?token=${signUnsubscribe(claim)}`;
+  appUrls.api('/unsubscribe', { token: signUnsubscribe(claim) });
 
 export const verifyUnsubscribe = (token: string): UnsubscribeClaim | null => {
   const [body, sig] = token.split('.');

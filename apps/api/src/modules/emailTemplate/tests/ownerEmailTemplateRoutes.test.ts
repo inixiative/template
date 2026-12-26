@@ -404,16 +404,16 @@ describe('email template routes at an owner', () => {
     const { data } = await parseSuccessBody<EmailTemplate>(created);
     expect([data.ownerModel, data.userId]).toEqual(['User', admin.id]);
 
-    const meLens = await adminFetch(get(`/api/v1/me/emailTemplate/lens?slug=${emailSlug}`));
+    const meLens = await adminFetch(get(`/api/v1/me/emailTemplate/readLens?slug=${emailSlug}`));
     expect(meLens.status).toBe(200);
     const orgLens = await adminFetch(
-      get(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=${emailSlug}`),
+      get(`/api/v1/organization/${org.id}/emailTemplate/readLens?slug=${emailSlug}`),
     );
     expect(orgLens.status).toBe(200);
     expect(
       (
         await outsiderFetch(
-          get(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=${emailSlug}`),
+          get(`/api/v1/organization/${org.id}/emailTemplate/readLens?slug=${emailSlug}`),
         )
       ).status,
     ).toBe(403);

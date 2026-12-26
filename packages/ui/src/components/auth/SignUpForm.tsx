@@ -72,7 +72,6 @@ export const SignUpForm = ({ onLoginClick }: SignUpFormProps) => {
       await signUp({
         type: 'oauth',
         provider,
-        callbackURL: `${window.location.origin}/auth/callback`,
       });
     } catch (err) {
       const described = describeError(err, 'Sign up failed. Please try again.');

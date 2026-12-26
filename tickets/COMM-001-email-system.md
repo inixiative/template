@@ -67,7 +67,7 @@ narrowing.
 **Authoring backend (2026-12-15, tenant and platform routes).**
 Tenant and platform authoring routes per owner (organization, space, me, admin: list with inherited
 rows tagged by tier, create, preview with located preflight findings including dependent component
-breakage, `GET .../lens`, public `GET /v1/emailTemplate/info`, and `GET`/`PATCH`/`DELETE /emailTemplate/{id}`);
+breakage, `GET .../readLens`, public `GET /v1/emailTemplate/info`, and `GET`/`PATCH`/`DELETE /emailTemplate/{id}`);
 every save held to preflight + `db:EmailComponent` check on inline component writes; the
 `exists`+`notEmpty` presence guard. See COMMUNICATIONS.md § Authoring routes.
 Frontend hooks, headless editor helpers, and UI screens live on `feat/email-builder-ui`.

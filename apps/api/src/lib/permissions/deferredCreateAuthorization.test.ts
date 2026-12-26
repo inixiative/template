@@ -51,8 +51,8 @@ const jwtHeaders = async (user: User): Promise<Record<string, string>> => ({
 });
 
 describe('deferred create authorization', () => {
-  describe('field-scoped entitlements and tenant rules on create, preview, and lens', () => {
-    it('evaluates a slug-prefix create entitlement on EmailTemplate create, preview, and GET lens', async () => {
+  describe('field-scoped entitlements and tenant rules on create, preview, and readLens', () => {
+    it('evaluates a slug-prefix create entitlement on EmailTemplate create, preview, and GET readLens', async () => {
       const { entity: org } = await createOrganization();
       const { context } = await createOrganizationUser(
         {
@@ -118,19 +118,19 @@ describe('deferred create authorization', () => {
       expect(nonMatchingPreview.status).toBe(403);
 
       const matchingLens = await app.request(
-        `/api/v1/organization/${org.id}/emailTemplate/lens?slug=campaign-lens-${seq}`,
+        `/api/v1/organization/${org.id}/emailTemplate/readLens?slug=campaign-lens-${seq}`,
         { headers },
       );
       expect(matchingLens.status).toBe(200);
 
       const nonMatchingLens = await app.request(
-        `/api/v1/organization/${org.id}/emailTemplate/lens?slug=other-lens-${seq}`,
+        `/api/v1/organization/${org.id}/emailTemplate/readLens?slug=other-lens-${seq}`,
         { headers },
       );
       expect(nonMatchingLens.status).toBe(403);
     });
 
-    it('evaluates a slug-prefix tenantPermissionRules create rule on EmailTemplate create and lens', async () => {
+    it('evaluates a slug-prefix tenantPermissionRules create rule on EmailTemplate create and readLens', async () => {
       const { entity: org } = await createOrganization({
         tenantPermissionRules: {
           'db:EmailTemplate': {
@@ -205,19 +205,19 @@ describe('deferred create authorization', () => {
         },
       );
       const spaceLensAllowed = await app.request(
-        `/api/v1/space/${spaceResult.entity.id}/emailTemplate/lens?slug=campaign-space-${seq}`,
+        `/api/v1/space/${spaceResult.entity.id}/emailTemplate/readLens?slug=campaign-space-${seq}`,
         { headers: viewerHeaders },
       );
       expect(spaceLensAllowed.status).toBe(200);
 
       const spaceLensDenied = await app.request(
-        `/api/v1/space/${spaceResult.entity.id}/emailTemplate/lens?slug=other-space-${seq}`,
+        `/api/v1/space/${spaceResult.entity.id}/emailTemplate/readLens?slug=other-space-${seq}`,
         { headers: viewerHeaders },
       );
       expect(spaceLensDenied.status).toBe(403);
     });
 
-    it('applies the Zod default locale ("en") before checking create rules on create, preview, and lens', async () => {
+    it('applies the Zod default locale ("en") before checking create rules on create, preview, and readLens', async () => {
       const { entity: org } = await createOrganization();
       const { context } = await createOrganizationUser(
         {
@@ -315,13 +315,13 @@ describe('deferred create authorization', () => {
       expect(frenchPreview.status).toBe(403);
 
       const omittedLocaleLens = await app.request(
-        `/api/v1/organization/${org.id}/emailTemplate/lens?slug=default-locale-lens-${seq}`,
+        `/api/v1/organization/${org.id}/emailTemplate/readLens?slug=default-locale-lens-${seq}`,
         { headers },
       );
       expect(omittedLocaleLens.status).toBe(200);
 
       const frenchLens = await app.request(
-        `/api/v1/organization/${org.id}/emailTemplate/lens?slug=french-lens-${seq}&locale=fr`,
+        `/api/v1/organization/${org.id}/emailTemplate/readLens?slug=french-lens-${seq}&locale=fr`,
         { headers },
       );
       expect(frenchLens.status).toBe(403);
@@ -706,9 +706,9 @@ describe('deferred create authorization', () => {
       expect((await app.request(post(`/api/v1/organization/${org.id}/tokens`, {}))).status).toBe(
         401,
       );
-      expect((await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens`)).status).toBe(
-        401,
-      );
+      expect(
+        (await app.request(`/api/v1/organization/${org.id}/emailTemplate/readLens`)).status,
+      ).toBe(401);
     });
 
     it('authorizes WS isAuthProbe requests on deferred create routes without running the handler', async () => {
@@ -755,7 +755,7 @@ describe('deferred create authorization', () => {
 
       expect(
         (
-          await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=other`, {
+          await app.request(`/api/v1/organization/${org.id}/emailTemplate/readLens?slug=other`, {
             headers: viewerProbeHeaders,
           })
         ).status,
@@ -772,9 +772,12 @@ describe('deferred create authorization', () => {
 
       expect(
         (
-          await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=campaign-a`, {
-            headers: viewerProbeHeaders,
-          })
+          await app.request(
+            `/api/v1/organization/${org.id}/emailTemplate/readLens?slug=campaign-a`,
+            {
+              headers: viewerProbeHeaders,
+            },
+          )
         ).status,
       ).toBe(204);
 

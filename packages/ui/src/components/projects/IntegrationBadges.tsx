@@ -11,16 +11,19 @@ import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 type IntegrationBadgesProps = {
   provider?: string | null;
   ownerModel?: string | null;
+  ownerName?: string | null;
   projectOwnerModel?: string | null;
 };
 
 export const IntegrationBadges = ({
   provider,
   ownerModel,
+  ownerName,
   projectOwnerModel,
 }: IntegrationBadgesProps) => {
   const providerLabel = integrationProviderLabel(provider);
-  const ownerLabel = ownerModel !== projectOwnerModel ? ownerModelLabel(ownerModel) : null;
+  const ownerLabel =
+    ownerModel !== projectOwnerModel ? (ownerName ?? ownerModelLabel(ownerModel)) : null;
   return (
     <>
       {providerLabel ? (

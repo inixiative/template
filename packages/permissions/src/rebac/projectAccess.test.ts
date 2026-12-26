@@ -171,6 +171,54 @@ const projectOf = (
 };
 
 describe('db:Project access (ReadAccess × OperateAccess)', () => {
+  it('readIntegrations is read, except for whoever reads a project only because it is public', async () => {
+    const strangers = [
+      await principal(),
+      await principal({ userId: uOutsider.id, otherOrganizationRole: Role.owner }),
+      await principal({ otherOrganizationRole: Role.owner, asToken: true }),
+    ];
+    const readsIntegrations = (permix: Permix, record: Record<string, unknown>) =>
+      check(permix, 'project', record as HydratedRecord, 'readIntegrations');
+    for (const ownerModel of [
+      'User',
+      'Organization',
+      'Space',
+      'OrganizationUser',
+      'SpaceUser',
+    ] as const) {
+      const project = projectOf(ownerModel, ReadAccess.public);
+      for (const stranger of strangers) {
+        expect(actionsFor(stranger, project).read).toBe(true);
+        expect(readsIntegrations(stranger, project)).toBe(false);
+      }
+    }
+
+    const viewer = await principal({ userId: uCoworker.id, organizationRole: Role.viewer });
+    const member = await principal({ userId: uMember.id, organizationRole: Role.member });
+    const readBy = (permix: Permix, ownerModel: 'Organization' | 'OrganizationUser') =>
+      Object.values(ReadAccess).filter((readAccess) =>
+        readsIntegrations(permix, projectOf(ownerModel, readAccess)),
+      );
+    expect(readBy(viewer, 'Organization').sort()).toEqual(['public', 'tenant']);
+    expect(readBy(member, 'OrganizationUser').sort()).toEqual(['private', 'public', 'tenant']);
+  });
+
+  it('on a public project, a grant to operate reads its integrations and a grant to read does not', async () => {
+    const project = projectOf('Organization', ReadAccess.public);
+    const listed = async (action: 'read' | 'operate' | 'readIntegrations') => {
+      const resource = 'db:Project' as const;
+      const holder = await principal({
+        entitlements: [
+          { resource, anchor: { resource, id: project.id }, actions: { [action]: true } },
+        ],
+      });
+      return check(holder, 'project', project as HydratedRecord, 'readIntegrations');
+    };
+    expect(await listed('read')).toBe(false);
+    expect(await listed('operate')).toBe(true);
+    expect(await listed('readIntegrations')).toBe(true);
+  });
+
   it('Organization projects support all combinations independently: private, internal read-only, team workspace, member-only, public showcase, and public team workspace', async () => {
     const anon = await principal();
     const outsider = await principal({ userId: uOutsider.id, otherOrganizationRole: Role.owner });

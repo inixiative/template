@@ -756,7 +756,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - 🟣 Notifications (ticket FEAT-012, app-events completion + delivery stack)
 - 🟡 Fiat Billing (ticket FIN-001, [PR #329](https://github.com/inixiative/template/pull/329): billing accounts, a provider-agnostic adapter with Polar.sh first, subscriptions, invoicing, tax)
 - 🟣 Web3 Payments + Wallets (ticket FIN-002, wallet connect, on-chain payments, token-gating)
-- 🟡 Rules builder: `@inixiative/rules-builder` 0.28.0 is installed; application-specific editors and remaining INFRA-002 work are separate
+- 🟡 Rules builder: `RuleBuilder` draws any rule, and the segment and email template lens routes send what their editors offer; the editor pages and remaining INFRA-002 work are separate
 - 🟣 CI/CD baseline hardening (ticket INFRA-003, after platform decisions stabilize)
 - ✅ App-event transport and WebSocket subscription authorization (INFRA-004); persisted notifications remain FEAT-012 work
 - 🟣 Platform baseline finalization (ticket INFRA-005, hosting/observability framework)

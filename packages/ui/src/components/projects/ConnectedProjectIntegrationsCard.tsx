@@ -90,6 +90,7 @@ export const ConnectedProjectIntegrationsCard = ({
           <IntegrationBadges
             provider={integration.provider}
             ownerModel={integration.ownerModel}
+            ownerName={integration.userId === auth.user?.id ? 'You' : integration.user?.name}
             projectOwnerModel={project.ownerModel}
           />
         }

@@ -7,10 +7,10 @@
 
 import { fetchEmailTemplateLens } from '@template/email/registry';
 import { makeController } from '#/lib/utils/makeController';
-import { adminEmailTemplateLensRoute } from '#/modules/emailTemplate/routes/adminEmailTemplateLens';
+import { adminEmailTemplateReadLensRoute } from '#/modules/emailTemplate/routes/adminEmailTemplateReadLens';
 
-export const adminEmailTemplateLensController = makeController(
-  adminEmailTemplateLensRoute,
+export const adminEmailTemplateReadLensController = makeController(
+  adminEmailTemplateReadLensRoute,
   async (c, respond) => {
     const query = c.req.valid('query');
     const data = await fetchEmailTemplateLens(query.slug, {
