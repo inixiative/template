@@ -29,7 +29,7 @@ export const emailTemplateInfoResponseSchema = infoResponseSchema(
       slugs: z
         .array(z.string())
         .describe(
-          'Registered product template slugs. Pass any slug to the authenticated `GET` lens route (`meLensEmailTemplate`, `organizationLensEmailTemplate`, `spaceLensEmailTemplate`, or `adminEmailTemplateLens`) for its narrowed lens and owner-scoped `sourceValues`.',
+          'Registered product template slugs. Pass any slug to the authenticated `GET` lens route (`meReadLensEmailTemplate`, `organizationReadLensEmailTemplate`, `spaceReadLensEmailTemplate`, or `adminEmailTemplateReadLens`) for its narrowed lens and owner-scoped `sourceValues`.',
         ),
       scopeRoots: z
         .array(z.string())

@@ -8,7 +8,7 @@
 import type { SourceValues } from '@inixiative/json-rules';
 import type { Decoration, RuleBuilderSource } from '@inixiative/rules-builder';
 import { useQuery } from '@tanstack/react-query';
-import { adminEmailTemplateLens } from '@template/sdk';
+import { adminEmailTemplateReadLens } from '@template/sdk';
 import { makeAuthenticatedApiFetch } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { useAppStore } from '@template/ui/store';
 
@@ -28,7 +28,7 @@ export const useEmailLens = (slug: string | undefined, locale?: string) =>
       const { spoofUserEmail } = useAppStore.getState().auth;
       const { data } = await makeAuthenticatedApiFetch(
         (requestOptions) =>
-          adminEmailTemplateLens({
+          adminEmailTemplateReadLens({
             ...requestOptions,
             query: { slug: slug ?? '', locale },
             throwOnError: true,
