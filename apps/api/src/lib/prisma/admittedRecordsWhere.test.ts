@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
 import { type AccessorName, db, type HydratedRecord, hydrateMany, Prisma } from '@template/db';
 import {
@@ -27,6 +27,20 @@ import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwner';
 import type { AppEnv } from '#/types/appEnv';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
+
+const restoreFindMany: (() => void)[] = [];
+
+// why: spyOn never sees a Prisma delegate's calls, because the delegate is a proxy
+const watchFindMany = (accessor: AccessorName) => {
+  const delegate = db.delegate(accessor);
+  const { findMany } = delegate;
+  const watched = mock(findMany.bind(delegate));
+  delegate.findMany = watched;
+  restoreFindMany.push(() => {
+    delegate.findMany = findMany;
+  });
+  return watched;
+};
 
 const fakeContext = (permix: Permix): Context<AppEnv> =>
   ({
@@ -79,7 +93,7 @@ const assertDifferentialEquivalence = async (
 
 describe('fetchAdmittedRecordsWhere differential equivalence against check()', () => {
   afterEach(async () => {
-    mock.restore();
+    for (const restore of restoreFindMany.splice(0)) restore();
     await cleanupTouchedTables(db);
   });
 
@@ -758,11 +772,7 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     });
 
     const requestContext = fakeContext(strangerPermix);
-    const tenantReads = [
-      spyOn(db.organization, 'findMany'),
-      spyOn(db.space, 'findMany'),
-      spyOn(db.user, 'findMany'),
-    ];
+    const tenantReads = (['organization', 'space', 'user'] as const).map(watchFindMany);
     const tenantReadCounts = () => tenantReads.map((read) => read.mock.calls.length);
 
     await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read');
