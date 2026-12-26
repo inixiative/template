@@ -5,7 +5,7 @@
 **Priority**: High
 **Created**: 2026-11-22
 **Updated**: 2026-11-23
-**Related**: [FEAT-018](./FEAT-018-transitions.md) (the transitions primitive), [AUTH-004](./AUTH-004-rebac-bridges-schema-layering.md) § Transitions (adoption deferred until a second lifecycle; this is it), [FEAT-028](./FEAT-028-inquiry-lifecycle-as-transitions.md) (Inquiry, later), template #313 (integration resource soft delete and revive)
+**Related**: [FEAT-018](../FEAT-018-transitions.md) (the transitions primitive), [AUTH-004](./AUTH-004-rebac-bridges-schema-layering.md) § Transitions (adoption deferred until a second lifecycle; this is it), [FEAT-028](../FEAT-028-inquiry-lifecycle-as-transitions.md) (Inquiry, later), template #313 (integration resource soft delete and revive)
 
 ---
 
@@ -113,7 +113,7 @@ uniques.
 
 ---
 
-## Tasks
+## Original plan before #327
 
 ### Transitions in template
 

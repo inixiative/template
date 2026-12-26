@@ -2,8 +2,9 @@
  * @atlas
  * @kind component, componentPrimitive
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:shared
  */
+
 import * as Ariakit from '@ariakit/react';
 import { mapGroups } from '@template/shared/utils/mapGroups';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
@@ -57,6 +58,8 @@ export type SearchableSelectProps<TValue extends string = string> =
     className?: string;
     id?: string;
     'aria-label'?: string;
+    'aria-describedby'?: string;
+    'aria-invalid'?: boolean;
   };
 
 const matchesQuery = (option: SearchableSelectOption, query: string) => {
@@ -181,6 +184,8 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
         <Ariakit.Select
           id={id}
           aria-label={ariaLabel}
+          aria-describedby={props['aria-describedby']}
+          aria-invalid={props['aria-invalid']}
           disabled={disabled}
           className={cn(
             'flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-left text-sm ring-offset-background',
@@ -209,6 +214,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <div className="border-b p-1">
             <Ariakit.Combobox
               ref={searchRef}
+              aria-label="Search options"
               autoSelect
               onKeyDownCapture={withholdKeyFromList}
               placeholder={searchPlaceholder}

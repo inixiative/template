@@ -1,10 +1,10 @@
 # DB-001: Transaction identity in mutationLifeCycle — decide transaction-ness at the call boundary
 
-**Status**: 👀 Review
+**Status**: Done. Mutation hooks use the transaction identity established at the call boundary. [Merged code](https://github.com/inixiative/template/commit/f5dca44f74dab6d5b0f72f402eb7b169f6965db6)
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-08-13
-**Updated**: 2026-08-13
+**Updated**: 2026-12-26
 
 > The invariant: nothing downstream of the
 > caller's call boundary *decides* anything from async-local storage. What it needs from the caller

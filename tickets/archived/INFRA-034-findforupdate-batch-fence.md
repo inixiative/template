@@ -1,10 +1,10 @@
 # INFRA-034: `findForUpdate` upserting fence over a batch — one listed field, one lock per key
 
-**Status**: 👀 Review
+**Status**: Done. Upsert locking supports batches with a single list field. [Merged code](https://github.com/inixiative/template/commit/8fa1d07c2923cfcdedaeb94dacb3b27ce4962b6b)
 **Assignee**: Aron
 **Priority**: Medium
 **Created**: 2026-10-02
-**Updated**: 2026-10-02
+**Updated**: 2026-12-26
 
 > Fencing every single-row create on the row's unique keys is not enough when bulk writers (a CSV
 > import, a vendor sync) insert the same rows with `createMany … skipDuplicates` and no fence at all: a

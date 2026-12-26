@@ -67,7 +67,7 @@ Why it has not been needed: permissions walk up, so "some member of some team of
 3. **Bridges** — accept the cross-map degradation (prefetch far ids / `check()`-fallback), since a bridged grant can't be one query. Where exactly does the compiler signal "this hop is not compilable" (like `toSql`'s `sql: null` + `error`)?
 4. **Per-record `permissionRules` overrides** — the row-level additive grants: do they compile (an `OR` with the row's stored rule) or stay eval-only? They're the one part that's data-dependent per row.
 5. **Cycle handling at compile time** vs. the eval's object-identity WeakMap.
-6. **Negation in schema rules.** Settled in permissions 1.5.0: every rule, schema or stored, may exclude literal values beside an `exists` on the same field, and nothing else ([what a rule may exclude](../docs/claude/PERMISSIONS.md#what-a-rule-may-exclude)).
+6. **Negation in schema rules.** Settled in permissions 1.5.0: every rule, schema or stored, may exclude literal values beside an `exists` on the same field, and nothing else ([what a rule may exclude](../../docs/claude/PERMISSIONS.md#what-a-rule-may-exclude)).
 
 ## Not in scope
 

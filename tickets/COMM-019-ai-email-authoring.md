@@ -24,5 +24,5 @@ Authoring MJML emails with `@inixiative/json-rules` conditions and owner-scoped 
 
 ## Related
 
-- [COMM-017](./COMM-017-email-component-crud-and-backend-cleanup.md) (`validateEmailTemplateSave` dry-run seam)
+- [COMM-017](./archived/COMM-017-email-component-crud-and-backend-cleanup.md) (`validateEmailTemplateSave` dry-run seam)
 - [FEAT-004](./FEAT-004-ai-providers.md) (AI provider abstraction stub)

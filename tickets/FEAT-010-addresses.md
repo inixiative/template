@@ -1,10 +1,10 @@
 # FEAT-010: Addresses — its own model; survey the international patterns before designing
 
-**Status**: 🔍 Research
+**Status**: Deferred. Resume with the international address survey below before designing the model.
 **Assignee**: TBD
-**Priority**: Medium (FIN-001 billing and any physical fulfilment need it)
+**Priority**: Deferred
 **Created**: 2026-02-06
-**Updated**: 2026-10-05 (ruling: Address is its own model, not a Contact type; design waits on a survey)
+**Updated**: 2026-12-26
 
 ---
 

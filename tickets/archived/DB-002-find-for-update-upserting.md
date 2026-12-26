@@ -1,10 +1,10 @@
 # DB-002: findForUpdate upserting mode — fence the key, not the row
 
-**Status**: 👀 Review
+**Status**: Done. Upsert locks cover missing rows. Caller migrations are listed under follow-ups. [Merged code](https://github.com/inixiative/template/commit/36bfe1f92fecb4de348da0f8dae0ce22d1b63384)
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-09-24
-**Updated**: 2026-09-24
+**Updated**: 2026-12-26
 
 ---
 

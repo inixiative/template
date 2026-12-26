@@ -1,7 +1,7 @@
 # FEAT-030: ResourceBindings, Lazy Copy (Copy-on-Revoke) & Orphan Sweeper
 
-> **Status:** Open (split from `tickets/FEAT-009-file-management.md`)
-> **Depends on:** `tickets/FEAT-009-file-management.md`, `tickets/FEAT-029-file-storage-and-versioning.md`
+> **Status:** Open (split from `tickets/archived/FEAT-009-file-management.md`)
+> **Depends on:** `tickets/archived/FEAT-009-file-management.md`, `tickets/archived/FEAT-029-file-storage-and-versioning.md`
 
 ## Scope
 

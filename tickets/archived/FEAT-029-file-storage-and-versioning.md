@@ -1,7 +1,7 @@
 # FEAT-029: File Storage, Upload/Download & FileVersion Lifecycle
 
-> **Status:** In Progress (branch `feat/file-storage-and-versioning`)
-> **Depends on:** `tickets/FEAT-009-file-management.md` (Artifact graph & permissions), `tickets/INFRA-011-railway-buckets.md`
+**Status**: Done. Uploads, downloads, version history and reverts shipped in [`a9b5cfc06`](https://github.com/inixiative/template/commit/a9b5cfc06cd550a1759e09ce74000aeedf22aed6).
+> **Depends on:** `tickets/archived/FEAT-009-file-management.md` (Artifact graph & permissions), `tickets/INFRA-011-railway-buckets.md`
 > **Deferred to follow-ups:** Cloudflare public CDN serving & `Cache-Tag` purge (`tickets/INFRA-010-cloudflare-waf-and-asset-serving.md`), multipart/resumable uploads (when a consumer needs >100 MiB resumable uploads), `ResourceBinding` / copy-on-revoke / orphan sweeper (`tickets/FEAT-030-resource-bindings-and-lazy-copy.md`)
 
 ## Scope (Shipped)

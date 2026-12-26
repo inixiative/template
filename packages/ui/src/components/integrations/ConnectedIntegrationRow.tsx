@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+
 import { Icon } from '@iconify/react';
 import type { HydratedRecord } from '@template/db';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
@@ -12,6 +13,7 @@ import { Button, ListRow } from '@template/ui/components/primitives';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import type { LinkedProjectsSummary } from '@template/ui/hooks/useLinkedProjects';
 import { OPTIMISTIC_LIST_ITEM_ID } from '@template/ui/hooks/useOptimisticMutation';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import type { OwnerIntegration } from '@template/ui/lib/ownerIntegrationsQueryOptions';
 import { useAppStore } from '@template/ui/store';
 
@@ -84,7 +86,7 @@ export const ConnectedIntegrationRow = ({
       actions={
         <div className="flex items-center gap-1">
           <span className="mr-1 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
-            {isOptimistic ? 'Saving…' : new Date(integration.createdAt).toLocaleDateString()}
+            {isOptimistic ? 'Saving…' : formatLocalDate(integration.createdAt)}
           </span>
           {integrationFamilyId && !isOptimistic ? (
             <Button

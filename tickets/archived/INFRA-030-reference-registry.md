@@ -1,10 +1,10 @@
 # INFRA-030: Reference registry — the rows a rule names, as edges
 
-**Status**: 👀 Review — built on this branch, then hardened by a 4-agent adversarial pass (races fenced, vocabulary gated, projection keyed); json-rules 2.20.0 `ruleSourceValues` shipped with its own fix round
+**Status**: Done. The reference registry shipped. INFRA-039 superseded the original edge representation. [Merged code](https://github.com/inixiative/template/commit/1abfe5ff2ae1266718aacc129943f6efcee96b60)
 **Assignee**: Aron
 **Priority**: Medium
 **Created**: 2026-08-31
-**Updated**: 2026-09-30
+**Updated**: 2026-12-26
 
 > Per-surface tree scanning doesn't scale: a delete guard can cover two referencing surfaces and miss
 > two more, and a `none` rule over a deleted target is vacuously true for the whole tenant. So the

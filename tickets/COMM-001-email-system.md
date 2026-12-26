@@ -1,88 +1,33 @@
 # COMM-001: Email System
 
-**Status**: 🚧 In Progress — render + send engine built; authoring layer (rules/lens) + tracking/prefs/admin UI pending
+**Status**: In progress. The delivery pipeline, authoring API and email log are in place. The visual email builder is the next priority.
 **Assignee**: TBD
-**Priority**: Medium
+**Priority**: High
 **Created**: 2026-02-06
-**Updated**: 2026-12-01
+**Updated**: 2026-12-26
 
 ---
 
-## Current State
+## Current state
 
-The original scope below imagined React Email + SendGrid/SES. The team actually
-built an **MJML-based engine that is send-capable end to end today** — so this is
-not "not started," and `packages/email` is not a stub. What remains is the
-**authoring layer** (typed, narrowed data surface for composing conditions and
-inserting variables) plus delivery tracking, preferences, and admin UI.
+The next milestone is a complete edit cycle. An author opens an inherited template, changes a component or condition, sees what the change affects, previews it with representative data and saves it. The editor should show the same findings the API returns on save.
 
-**Built and operational (verified in code):**
-- `packages/email/src/client/` — Resend adapter (real batch send) + Console fallback.
-- `packages/email/src/render/` — `compose`/`interpolate`/`expandComponentTagsFromOwnerCascade` MJML pipeline:
-  nested components, cycle detection, owner-cascade lookup (Space → Org →
-  default/admin), and json-rules **conditional blocks** (`evaluateConditions.ts`
-  parses `{{#if rule=<Condition JSON>}}…{{/if}}` → `check(rule, data)`).
-- `packages/email/src/targeting/` — declarative recipient resolution (userIds/emails).
-- `packages/email/src/verification/` — Bouncer deliverability check + noop fallback.
-- `apps/api/src/jobs/handlers/planEmailDeliveries.ts` — wired end to end (resolveTargets →
-  composeTemplate → interpolate → mjml2html → `client.sendBatch`); emails enqueue
-  as BullMQ jobs via the app-event email bridge, not synchronously.
-- **Render issues** (COMM-013 ruling, 2026-09-10) — save refuses everything the lens can
-  decide (rules and tokens, both `mjml` and `subject`, components judged through the
-  template that embeds them, a component save re-validates the same-owner templates that
-  embed it). Render records typed `RenderIssue`s and never ships a literal token. The
-  registry entry's `render: { onIssue, substitute }` decides: `fail` (default) →
-  `EmailRenderError` → BullMQ retries → DLQ; `degrade` → send, issues stored on
-  `CommunicationLog.renderIssues`; `substitute` → a named stable template renders instead.
+| Shipped work | What the editor can use |
+|---|---|
+| [Template authoring](https://github.com/inixiative/template/pull/363) | Owner-scoped templates, lenses, preview and preflight findings |
+| [Component authoring](./archived/COMM-017-email-component-crud-and-backend-cleanup.md) | Hydrated bodies, component CRUD, dependency checks and validation without writing |
+| [Rule renderer](https://github.com/inixiative/template/pull/364) and [presets](https://github.com/inixiative/template/pull/437) | Select conditions from the template lens and reuse the existing rule editor |
+| [Email log](https://github.com/inixiative/template/pull/444) | A read-only superadmin view of queued messages |
 
-**Interpolation** today is three fixed roots `sender` / `recipient` / `data`
-(`VariablePrefix`, HTML-escaped). See `docs/claude/COMMUNICATIONS.md`.
+The [communications guide](../docs/claude/COMMUNICATIONS.md) describes MJML rendering, sender and recipient resolution, delivery and the four lens roots. [#377](https://github.com/inixiative/template/pull/377) closed as a draft. Check any useful editor helpers there against the merged APIs.
 
-## The gap = the authoring layer
+The [loop design](./archived/COMM-010-each-loops-per-block-identifier.md) describes the remaining UI. Inside a loop, the field picker and filter editor need to agree on the item in scope. Test a nested loop with a filter on the inner item and a reference to its parent.
 
-Conditions are currently hand-written `Condition` JSON inside `{{#if rule=…}}`,
-and variables are hand-typed `{{recipient.x}}` tokens. The authoring layer
-replaces the hand-writing with a typed editor over a **narrowed lens**:
+## Further work
 
-1. **Per-actor narrowed lens** over `{ sender, recipient, data }`, per
-   actor-context and template/event type. Space-context authors get a lens
-   narrowed to their space (optionally space + org); org-context wider; superadmin
-   widest. Shipped to the builder as `exposedSurface` (where-stripped); the `where`
-   scope floor is re-applied server-side at send via `applyLens`. Narrowing governs
-   *what data can be referenced and how far up the graph an author may traverse* —
-   not what they must include.
-2. **Authoring UI** — the rules builder (INFRA-002) emitting the exact `Condition`
-   JSON `evaluateConditions` already consumes, plus a **field selector**
-   (FieldSelector, extracted from the builder) emitting the `{{recipient.x}}`
-   tokens `interpolate` already consumes. The builder is the editor for a runtime
-   that already runs; it does not replace it.
-3. The lens also buys safety the hand-written form lacks: author-time narrowing
-   (can't reference off-surface fields) + save-time validation (`describeRule` /
-   `checkRuleAgainstLens`).
-
-For **custom** (no fixed template/payload) emails: the author gets a base lens
-over `{ sender, recipient, data }` for their role — same lens, role-differentiated
-narrowing.
-
-**Authoring backend (2026-12-15, tenant and platform routes).**
-Tenant and platform authoring routes per owner (organization, space, me, admin: list with inherited
-rows tagged by tier, create, preview with located preflight findings including dependent component
-breakage, `GET .../readLens`, public `GET /v1/emailTemplate/info`, and `GET`/`PATCH`/`DELETE /emailTemplate/{id}`);
-every save held to preflight + `db:EmailComponent` check on inline component writes; the
-`exists`+`notEmpty` presence guard. See COMMUNICATIONS.md § Authoring routes.
-Frontend hooks, headless editor helpers, and UI screens live on `feat/email-builder-ui`.
-
-## Remaining (non-authoring)
-
-- Standard template authoring (welcome, password-reset, verification, invitation)
-  — none created yet.
-- Admin UI for template management (editor UI: stacked PR on `feat/email-builder-ui`).
-- Delivery tracking (open/click/bounce) and per-user preferences/opt-out.
-- Per-tenant provider/adapter + template owner/locale resolution (planEmailDeliveries uses
-  the first registered adapter and `{ ownerModel: 'default', locale: 'en' }` today).
-  This is also the seam that activates the render-error policy beyond `fail` — until
-  a send resolves to a non-base owner, `degrade`/`fallback` are unreachable. The
-  policy machinery ships now and threads through the cascade unchanged.
+- Review standard template coverage across verification, password reset, invitations and welcome messages.
+- Track opens, clicks and bounces and expose recipient preferences.
+- Review per-tenant delivery provider selection and locale fallback against the current delivery pipeline.
 
 ## Deferred — documented, not built
 
@@ -90,11 +35,7 @@ Frontend hooks, headless editor helpers, and UI screens live on `feat/email-buil
   the locked/required component slugs), enforced server-side: on `locked`,
   `fetchComponentsThroughOwnerCascade` stops letting a Space override the locked slugs, and save/render
   requires or auto-injects them. The *mechanism* (org component + `inheritToSpaces`
-  + cascade) already exists; only the lock/enforcement is missing. **No settings
-  table exists** (searched: no `Setting`/`Preference`/`Config`/`Policy` model or
-  `settings`/`config` column in the schema) — this lands on the `Organization`
-  model's app-fields fence as a typed enum, not a generic settings bag, unless a
-  real settings table is introduced first.
+  + cascade) already exists; only the lock/enforcement is missing. The [settings primitive](./archived/FEAT-026-settings-primitive.md) now exists. Revisit how an organization specifies its policy when this work resumes.
 - **Feature-flag-gated additive lens grants.** Entitlement/module ownership
   stitches extra `data` fields into the lens (FF is the gating mechanism). The
   base lens stays static + superadmin-authored; grants layer on later.
@@ -103,13 +44,7 @@ Frontend hooks, headless editor helpers, and UI screens live on `feat/email-buil
   Content variation belongs in the conditional blocks (which already exist), not
   in surface composition.
 
-Market note: static-per-actor/event-type surface + rich template conditionals is
-the dominant pattern (Customer.io, Braze, SendGrid, Mailchimp) and matches the
-existing `{sender,recipient,data}` + `{{#if rule=}}` split — confirming the
-deferrals above.
+## Related tickets
 
-## Related Tickets
-
-- **Blocked by**: INFRA-002 (rules builder), INFRA-017 (builder surface) — for the authoring layer only; core send works today.
-- **Benefits from** (not blocking): INFRA-016 (lens serialization), INFRA-018 (lens builder)
-- **Blocks**: FEAT-001 (Inquiry system — needs invite emails)
+- [Rule builder](./INFRA-002-rules-builder.md) and [builder surface](./INFRA-017-builder-surface.md)
+- [Email validation](./COMM-002-email-validation.md) and [notifications](./FEAT-012-notifications.md)

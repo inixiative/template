@@ -1,10 +1,10 @@
 # COMM-010: {{#each}} loops with per-block `as=` identifier + json-rules filter= predicate
 
-**Status**: 🟡 Designed — ready to build
+**Status**: Done. Email loops with per-block aliases, indexes and filters shipped in [`9713aacd0`](https://github.com/inixiative/template/commit/9713aacd0a0fbbf973eb36280017c725fd5bd23c).
 **Assignee**: Unassigned
 **Priority**: Medium
 **Created**: 2026-07-08
-**Updated**: 2026-08-25
+**Updated**: 2026-12-26
 
 ---
 

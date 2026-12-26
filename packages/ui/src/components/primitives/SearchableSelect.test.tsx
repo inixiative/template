@@ -42,7 +42,11 @@ const Harness = ({
 
 const openPopover = async () => {
   fireEvent.click(screen.getByRole('combobox', { name: 'Person' }));
-  return waitFor(() => screen.getByPlaceholderText('Search…'));
+  return waitFor(() => {
+    const search = screen.getByPlaceholderText('Search…');
+    expect(search.getAttribute('aria-label')).toBe('Search options');
+    return search;
+  });
 };
 
 afterEach(cleanup);

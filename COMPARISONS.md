@@ -680,12 +680,12 @@ The shadcn dependency on Radix primitives has a noted risk — Radix was recentl
 | Area | Current state | Path forward |
 |------|---------------|--------------|
 | Logging | Consola (DX-focused, not high-throughput) | Migrate to Pino for production scale |
-| MFA | Not implemented | BetterAuth has MFA plugins |
+| MFA | Authenticator codes and backup codes | Verify recovery and enrollment flows across apps |
 | Self-serve SSO portal | Not implemented | WorkOS-style customer admin portal |
 | E2E tests | Not implemented | Playwright |
 | Webhook signing | RSA-SHA256 | Standard Webhooks spec (HMAC-SHA256) |
-| Email delivery | Resend client exists, pipeline not fully wired | Complete integration |
-| File management | Pre-signed URL service exists | Upload pipeline + storage management |
-| Payments | Stripe client exists | Subscription billing flow |
+| Email delivery | MJML delivery, preflight and component APIs | [Visual email builder](./tickets/COMM-001-email-system.md) |
+| File management | Uploads, downloads, versioning and sharing APIs | [File browser](./tickets/FEAT-032-file-browser-ui.md) and resource bindings |
+| Payments | [Billing infrastructure in review](https://github.com/inixiative/template/pull/329) | Customer subscription and account management |
 | Event persistence | In-memory only | Durable event store for audit/replay |
 | Frontend error boundary | Basic implementation | Route-level boundaries with recovery UI |

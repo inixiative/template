@@ -1,11 +1,11 @@
 # FEAT-028: Inquiry Lifecycle as Transitions
 
-**Status**: 🆕 Not Started
+**Status**: Open. [#375](https://github.com/inixiative/template/pull/375) centralized writes and events in `commitInquiryTransition`. Send, resolve and cancel still call [handwritten validators](../apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts). The proposed migration to `@inixiative/transitions` remains deferred.
 **Assignee**: Unassigned
 **Priority**: Low
 **Created**: 2026-11-22
-**Updated**: 2026-11-22
-**Related**: [FEAT-027](./FEAT-027-status-changes-as-transitions.md) (first transitions consumer), [FEAT-018](./FEAT-018-transitions.md), [AUTH-004](./AUTH-004-rebac-bridges-schema-layering.md) § Transitions (names Inquiry the first adopter), [FEAT-023](./FEAT-023-typed-inquiry-actions.md)
+**Updated**: 2026-12-26
+**Related**: [FEAT-027](./archived/FEAT-027-status-changes-as-transitions.md) (first transitions consumer), [FEAT-018](./FEAT-018-transitions.md), [AUTH-004](./archived/AUTH-004-rebac-bridges-schema-layering.md) § Transitions (names Inquiry the first adopter), [FEAT-023](./FEAT-023-typed-inquiry-actions.md)
 
 ---
 
@@ -16,7 +16,7 @@ denied, canceled}`), checked by hand in
 `apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts` and
 `apps/api/src/modules/inquiry/services/resolveInquiry.ts`, with per-type handlers under
 `services/{changeEntitlements,createSpace,inviteOrganizationUser,transferSpace,updateSpace}/`.
-Once FEAT-027 has template on `@inixiative/transitions`, describe it there too.
+FEAT-027 introduced the transition library for other resources. This ticket covers applying it to inquiries.
 
 Held on purpose. Aron, 2026-11-22: "Inquiry has its own lifecycle, right? We could
 potentially describe it in transitions, but you could also just write a ticket for that one.
