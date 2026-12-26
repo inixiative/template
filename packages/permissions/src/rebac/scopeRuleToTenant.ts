@@ -19,8 +19,8 @@ import {
   axesOtherThanOwnerOf,
   relationToKindOnAxis,
 } from '@template/db/utils/polymorphicAxesOtherThanOwner';
-import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
-import { ownSideRelationsOf } from '@template/permissions/rebac/ownSideCheck';
+import { relationsToTenantOnParties } from '@template/db/utils/tenantRowsAbove';
+import { ownPartyRelationsOf } from '@template/permissions/rebac/ownPartyCheck';
 import { isNull, kindRules, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 
 const allowedKindsByTenantModel: Record<BindableOwnerModel, readonly BindableOwnerModel[]> = {
@@ -44,38 +44,38 @@ const axisKindGuard = (
   return kindRules.ruleKindIsOneOf(resource, axis.field, matched);
 };
 
-const scopeRuleToTenantOnSide = (
+const scopeRuleToTenantOnParty = (
   tenantModel: BindableOwnerModel,
   tenantId: string,
   resource: string,
   model: ModelName,
   rule: ActionRule,
 ): ActionRule => {
-  const sideRelations = ownSideRelationsOf(tenantModel, resource, rule);
-  if (!sideRelations.length) {
+  const partyRelations = ownPartyRelationsOf(tenantModel, resource, rule);
+  if (!partyRelations.length) {
     throw new Error(
-      `cannot scope ${tenantModel}:${tenantId} rule for ${resource}: missing own-side check`,
+      `cannot scope ${tenantModel}:${tenantId} rule for ${resource}: missing own-party check`,
     );
   }
   const allowedKinds = allowedKindsByTenantModel[tenantModel];
   const axes = axesOtherThanOwnerOf(model);
-  const sideGuards: ActionRule[] = sideRelations.map((sideRelation) => {
+  const partyGuards: ActionRule[] = partyRelations.map((partyRelation) => {
     const axis = axes.find(
-      (entry) => relationToKindOnAxis(model, entry, tenantModel) === sideRelation,
+      (entry) => relationToKindOnAxis(model, entry, tenantModel) === partyRelation,
     );
     if (!axis) {
       throw new Error(
-        `cannot scope ${tenantModel}:${tenantId} rule for ${resource}: no axis for side relation \`${sideRelation}\``,
+        `cannot scope ${tenantModel}:${tenantId} rule for ${resource}: no axis for party relation \`${partyRelation}\``,
       );
     }
     return {
       all: [
         axisKindGuard(resource, axis, allowedKinds),
-        ruleFieldEqualsValue(`${sideRelation}.id`, tenantId),
+        ruleFieldEqualsValue(`${partyRelation}.id`, tenantId),
       ],
     };
   });
-  return { all: [orActionRules(sideGuards), rule] };
+  return { all: [orActionRules(partyGuards), rule] };
 };
 
 type AboveGuardContext = {
@@ -160,7 +160,7 @@ export const scopeRuleToTenant = (
   rule: ActionRule,
 ): ActionRule => {
   const model = modelOfResource(resource);
-  return relationsToTenantOnSides(model, tenantModel).length > 0
-    ? scopeRuleToTenantOnSide(tenantModel, tenantId, resource, model, rule)
+  return relationsToTenantOnParties(model, tenantModel).length > 0
+    ? scopeRuleToTenantOnParty(tenantModel, tenantId, resource, model, rule)
     : scopeRuleToTenantAbove(tenantModel, tenantId, resource, model, rule);
 };

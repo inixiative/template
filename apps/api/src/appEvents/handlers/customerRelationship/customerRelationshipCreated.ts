@@ -6,7 +6,7 @@
  */
 import type { CustomerRelationship } from '@template/db/generated/client/client';
 import { makeAppEvent } from '#/appEvents/makeAppEvent';
-import { customerSideOfRow } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import { customerPartyOfRow } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { enqueueSegmentReconcileForCustomers } from '#/modules/segment/lib/enqueueSegmentReconcileForCustomers';
 
 export type CustomerRelationshipCreatedPayload = { customerRelationship: CustomerRelationship };
@@ -15,7 +15,7 @@ export const customerRelationshipCreated = makeAppEvent<CustomerRelationshipCrea
   cb: [
     ({ customerRelationship }) =>
       enqueueSegmentReconcileForCustomers([
-        customerSideOfRow(
+        customerPartyOfRow(
           { model: 'CustomerRelationship', axis: 'customerModel' },
           customerRelationship,
         ),

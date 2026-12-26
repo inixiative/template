@@ -7,8 +7,8 @@
 import { type Condition, Operator } from '@inixiative/json-rules';
 import {
   type PolymorphicAxis,
+  partyKeyColumns,
   polymorphicAxis,
-  sideKeyColumns,
 } from '@template/db/registries/falsePolymorphism';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { polymorphicArmColumns } from '@template/db/utils/polymorphicArmKeys';
@@ -209,7 +209,7 @@ export const conditionPolymorphicAxisPointsAtBoundRow = (
     }
   }
   return {
-    any: sideKeyColumns(polymorphicAxis(model, axisField)).flatMap((column) => {
+    any: partyKeyColumns(polymorphicAxis(model, axisField)).flatMap((column) => {
       const kind = kindWhoseRowTheColumnNames(model, axisField, column);
       if (!kind) return [];
       const values = entries

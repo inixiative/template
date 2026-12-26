@@ -13,7 +13,7 @@ import {
 import type { ModelName } from '@template/db/utils/modelNames';
 import { polymorphicArmRelation } from '@template/db/utils/polymorphicArmKeys';
 
-/** Every polymorphic axis of a model but its owner: an inquiry's two sides (`sourceModel`, `targetModel`), a tag attachment's `resourceModel`. */
+/** Every polymorphic axis of a model but its owner: an inquiry's two parties (`sourceModel`, `targetModel`), a tag attachment's `resourceModel`. */
 export const axesOtherThanOwnerOf = (model: ModelName): readonly PolymorphicAxis[] =>
   (polymorphismConfigForModel(model)?.axes ?? []).filter(({ field }) => field !== ownerAxisField);
 

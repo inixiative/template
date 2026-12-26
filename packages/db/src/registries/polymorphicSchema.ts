@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { polymorphicAxis, sideKeyColumns } from '@template/db/registries/falsePolymorphism';
+import { partyKeyColumns, polymorphicAxis } from '@template/db/registries/falsePolymorphism';
 import type {
   PolymorphicAxisField,
   PolymorphicAxisValue,
@@ -38,7 +38,7 @@ export const polymorphicSchema = <
   }
   const axisColumns = new Set([
     discriminator,
-    ...sideKeyColumns(polymorphicAxis(model, axisField)),
+    ...partyKeyColumns(polymorphicAxis(model, axisField)),
   ]);
   const collision = findKey(options.extend ?? {}, (_schema, key) => axisColumns.has(key));
   if (collision) throw new Error(`${model}.${axisField}: extend cannot redefine ${collision}`);

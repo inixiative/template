@@ -6,7 +6,7 @@
  */
 import {
   type AccessorName,
-  emptySideKeyColumns,
+  emptyPartyKeyColumns,
   isAccessorName,
   polymorphicAxis,
   relationToOwner,
@@ -45,7 +45,7 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
 
   const emptyOwnerKeys = axisField
-    ? emptySideKeyColumns(polymorphicAxis(submodelName, axisField))
+    ? emptyPartyKeyColumns(polymorphicAxis(submodelName, axisField))
     : {};
 
   return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord } };

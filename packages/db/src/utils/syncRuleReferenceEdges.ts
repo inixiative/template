@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db/client';
 import type { Prisma } from '@template/db/generated/client/client';
-import { wherePolymorphicSideIsOneOf } from '@template/db/registries/wherePolymorphicSideIsOneOf';
+import { wherePolymorphicPartyIsOneOf } from '@template/db/registries/wherePolymorphicPartyIsOneOf';
 import {
   fetchRuleReferenceTargetsDeletedAtForUpdate,
   type RuleReferenceTargetDeletedState,
@@ -50,7 +50,7 @@ export const syncRuleReferenceEdges = async (
   references: RuleReference[],
 ): Promise<void> => {
   const existing = (await db.ruleReference.findMany({
-    where: wherePolymorphicSideIsOneOf('RuleReference', 'sourceModel', [
+    where: wherePolymorphicPartyIsOneOf('RuleReference', 'sourceModel', [
       source,
     ]) as Prisma.RuleReferenceWhereInput,
   })) as Edge[];

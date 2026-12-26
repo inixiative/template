@@ -4,7 +4,7 @@ import { validateActionRule } from '@inixiative/permissions';
 import type { HydratedRecord } from '@template/db';
 import { BINDABLE_OWNER_MODELS } from '@template/db/registries/polymorphicAxisPointsAt';
 import { modelNames, resourceOfModel } from '@template/db/utils/modelNames';
-import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
+import { relationsToTenantOnParties } from '@template/db/utils/tenantRowsAbove';
 import {
   ActorModel,
   applyPermissions,
@@ -262,7 +262,7 @@ describe('admittedRecords & admittedActors wrappers', () => {
         const resource = resourceOfModel(modelName);
         const [firstExtendableAction] = actionsTenantMayExtend(tenantModel, resource);
         if (!firstExtendableAction) continue;
-        const ownSides = relationsToTenantOnSides(modelName, tenantModel);
+        const ownSides = relationsToTenantOnParties(modelName, tenantModel);
         const sampleRule = ownSides[0] ? { rel: ownSides[0], action: 'read' } : true;
         const scopedRule = scopeRuleToTenant(tenantModel, 't1', resource, sampleRule);
         expect(

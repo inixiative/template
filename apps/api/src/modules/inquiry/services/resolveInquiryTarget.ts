@@ -4,13 +4,13 @@
  * @partOf feature:inquiry
  * @uses infrastructure:prisma, feature:tenancy, feature:users
  */
-import { db, emptySideKeyColumns, polymorphicAxis } from '@template/db';
+import { db, emptyPartyKeyColumns, polymorphicAxis } from '@template/db';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import { type ValidatedContext, validatedBody } from '#/lib/context/validatedRequestData';
 import { makeError } from '#/lib/errors';
 import { findUserOrCreateGuest } from '#/modules/user/services/findOrCreateGuest';
 
-const nullTargetFields = emptySideKeyColumns(polymorphicAxis('Inquiry', 'targetModel'));
+const nullTargetFields = emptyPartyKeyColumns(polymorphicAxis('Inquiry', 'targetModel'));
 export type InquiryTargetBody = {
   targetModel: InquiryResourceModel;
   targetUserId?: string;

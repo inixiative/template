@@ -9,7 +9,7 @@ import {
   type HookOptions,
   HookTiming,
   registerDbHook,
-  wherePolymorphicSideIsOneOf,
+  wherePolymorphicPartyIsOneOf,
 } from '@template/db';
 import type { Entitlement, Inquiry, Prisma } from '@template/db/generated/client/client';
 import { InquiryType } from '@template/db/generated/client/enums';
@@ -56,7 +56,7 @@ const fetchOpenChangeRequests = async (
         where: {
           type: InquiryType.changeEntitlements,
           status: { notIn: inquiryTerminalStatuses },
-          ...wherePolymorphicSideIsOneOf('Inquiry', 'targetModel', holderChunk),
+          ...wherePolymorphicPartyIsOneOf('Inquiry', 'targetModel', holderChunk),
           ...(resolving ? { id: { not: resolving } } : {}),
         },
       })),

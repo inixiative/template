@@ -6,9 +6,9 @@
  */
 import { customerRelationshipSegmentMembershipRefetchHandoffs } from '#/appEvents/handlers/customerRelationship/customerRelationshipSegmentMembershipRefetchHandoffs';
 import { makeAppEvent } from '#/appEvents/makeAppEvent';
-import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import type { CustomerParty } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 
-export type CustomerRelationshipSegmentsRemovedPayload = CustomerSide & {
+export type CustomerRelationshipSegmentsRemovedPayload = CustomerParty & {
   customerRelationshipId: string;
   segmentIds: string[];
 };

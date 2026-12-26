@@ -23,20 +23,20 @@ export type InquiryPartyModel = Exclude<InquiryResourceModel, 'admin'>;
 // inquiryResourcePermission.test.ts checks every relation, action and field either form names exists.
 export type PartyLevel = string | Exclude<ActionRule, string>;
 
-export type InquiryParty =
+export type InquiryPartySpec =
   | { model: InquiryPartyModel; send?: PartyLevel; resolve?: PartyLevel }
   | { model: 'admin' };
 
 export type InquiryTypeParties = {
-  sources: readonly InquiryParty[];
-  targets: readonly InquiryParty[];
+  sources: readonly InquiryPartySpec[];
+  targets: readonly InquiryPartySpec[];
 };
 
 // Reading an inquiry is party-wide, whatever its type, and each party reads its own ownership
-// channel only: a person reads the sides that name them (their own, their memberships', and what
-// those hold); an organization reads, with manage, the sides on the organization alone (no space,
-// no person); a space the sides on the space with no person (Aron, 2026-11-16). `clear` lists the
-// side keys that must be empty. Sending and resolving are per type, below.
+// channel only: a person reads the parties that name them (their own, their memberships', and what
+// those hold); an organization reads, with manage, the parties on the organization alone (no space,
+// no person); a space the parties on the space with no person (Aron, 2026-11-16). `clear` lists the
+// party keys that must be empty. Sending and resolving are per type, below.
 export const INQUIRY_READ_LEVELS: Partial<
   Record<InquiryPartyModel, { action: string; clear: readonly string[] }>
 > = {
@@ -49,7 +49,7 @@ const role = (operator: Operator, value: string[]): ActionRule => ({
   rule: { field: 'content.role', operator, value },
 });
 
-// Who may stand on each side of each inquiry type, and the level each needs to send (source) or
+// Who may stand as each party of each inquiry type, and the level each needs to send (source) or
 // resolve (target). `db:Inquiry` is built from this, and the API validates parties against it.
 export const INQUIRY_TYPES = {
   inviteOrganizationUser: {

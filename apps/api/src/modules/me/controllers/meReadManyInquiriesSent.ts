@@ -3,7 +3,7 @@
  * @kind controller
  * @partOf feature:users
  */
-import { db, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicPartyIsOneOf } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
 import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -15,7 +15,7 @@ export const meReadManyInquiriesSentController = makeController(
   async (c, respond) => {
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
-        ...wherePolymorphicSideIsOneOf('Inquiry', 'sourceModel', [
+        ...wherePolymorphicPartyIsOneOf('Inquiry', 'sourceModel', [
           { ownerKeys: { User: actingUser(c)!.id } },
         ]),
       },

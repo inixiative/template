@@ -3,7 +3,7 @@
  * @kind controller
  * @partOf feature:users
  */
-import { db, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicPartyIsOneOf } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { actingUser } from '#/lib/context/actingUser';
 import { paginate } from '#/lib/paginate';
@@ -16,7 +16,7 @@ export const meReadManyInquiriesReceivedController = makeController(
   async (c, respond) => {
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
-        ...wherePolymorphicSideIsOneOf('Inquiry', 'targetModel', [
+        ...wherePolymorphicPartyIsOneOf('Inquiry', 'targetModel', [
           { ownerKeys: { User: actingUser(c)!.id } },
         ]),
         status: { notIn: [InquiryStatus.draft, InquiryStatus.canceled] },
