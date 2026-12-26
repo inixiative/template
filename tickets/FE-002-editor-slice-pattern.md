@@ -14,8 +14,8 @@ Implemented in `packages/ui/src/store/slices/editors.ts` (`makeEditorSlice`, `ed
 
 - **Deterministic composite key:** `editorKey({ ownerId, id: string | typeof EDITOR_DRAFT, side? })` replaces bare `'new'` / UUID keys so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and polymorphic sides/parties without colliding with record IDs.
 - **Undo/redo + derived `isDirty`:** Each `EditorEntry<T>` stores `{ key, baseline, past, present, future, isDirty }` (`isDirty` derived via `isEqualValue(present, baseline)` from `@inixiative/json-rules`, no `lodash`). Actions: `open`, `update` (with optional `{ replace: true }` typing coalescing), `undo`, `redo`, `reset`, `markSaved` (reconciling concurrent in-flight edits when `submitted` is passed), `remove`, `clear`.
-- **Session clearing:** `fetchAndHydrateMe` atomically clears `editors` on user/spoof changes and prunes revoked owner memberships on same-user refreshes; `AuthSlice.logout` clears all editor state synchronously. Tenant switches preserve owner-scoped drafts.
-- **First namespace:** `emailTemplate` (consumers wired in the follow-up email editor PR).
+- **Session clearing:** `AuthSlice` calls `editors.clearAll()` right beside `clearAuthenticatedQueries` on logout, user switch, and spoof changes (`fetchAndHydrateMe` untouched). Tenant switches preserve owner-scoped drafts.
+- **Composed namespaces:** `emailTemplate`, `emailComponent`, and `segment` (typed from `@template/sdk` create bodies + `@inixiative/json-rules` `Condition`). Optional schema/Zod validation hook on `makeEditorSlice` deferred until a consumer needs store-level validation.
 
 ---
 

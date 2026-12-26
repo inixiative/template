@@ -55,7 +55,7 @@ const requestUrlOf = (input: RequestInfo | URL) => {
 };
 
 let requests: Array<{ path: string; authorization: string | null }>;
-let respond: (path: string, body?: BodyInit | null) => Response | Promise<Response>;
+let respond: (path: string, body?: BodyInit | null) => Response;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let store: ReturnType<typeof createTestStore>;
 let authenticate: ReturnType<typeof mock>;
@@ -469,7 +469,7 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
       .getState()
       .editors.emailTemplate.open(
         { ownerId: 'org-1', id: EDITOR_DRAFT },
-        { subject: 'Draft', mjml: '' },
+        { slug: 'welcome', name: 'Welcome', subject: 'Draft', mjml: '' },
       );
   };
 
@@ -496,122 +496,4 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
   expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
   expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
   expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
-});
-
-test('setSpoof preserves drafts on failure and clears drafts opened while /me is in flight', async () => {
-  const { entity: adminEntity } = await buildUser({
-    email: 'admin@example.test',
-    emailVerified: true,
-    platformRole: 'superadmin',
-  });
-  const { entity: targetEntity } = await buildUser({
-    email: 'victim@example.test',
-    emailVerified: true,
-  });
-  const adminUser = adminEntity.__serialize();
-  const targetUser = targetEntity.__serialize();
-  setToken(token, new Date(Date.now() + 60_000));
-  respond = () =>
-    Response.json({
-      data: { ...adminUser, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
-    });
-  await store.getState().auth.refreshMe();
-
-  const draftKey = { ownerId: adminUser.id, id: EDITOR_DRAFT } as const;
-  store.getState().editors.emailTemplate.open(draftKey, { subject: 'Unsaved', mjml: '' });
-
-  // Failed spoof leaves spoofUserEmail and editor drafts intact
-  respond = () => Response.json({ message: 'Not found' }, { status: 404 });
-  await expect(store.getState().auth.setSpoof('missing@example.test')).rejects.toThrow();
-  expect(store.getState().auth.spoofUserEmail).toBeNull();
-  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(1);
-
-  // In-flight spoof clears drafts even if an already-mounted editor reopens one before /me resolves
-  const deferred = Promise.withResolvers<Response>();
-  respond = () => deferred.promise;
-  const spoofPromise = store.getState().auth.setSpoof(targetUser.email);
-  store.getState().editors.emailTemplate.update(draftKey, { subject: 'Typed during spoof' });
-  deferred.resolve(
-    Response.json({
-      data: { ...targetUser, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
-    }),
-  );
-  await spoofPromise;
-  expect(store.getState().auth.user?.id).toBe(targetUser.id);
-  expect(store.getState().auth.spoofUserEmail).toBe(targetUser.email);
-  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
-});
-
-test('refreshMe clears drafts atomically on user switch and prunes revoked owners on same-user refresh', async () => {
-  const { entity: userAEntity } = await buildUser({
-    email: 'user-a@example.test',
-    emailVerified: true,
-  });
-  const { entity: userBEntity } = await buildUser({
-    email: 'user-b@example.test',
-    emailVerified: true,
-  });
-  const userA = userAEntity.__serialize();
-  const userB = userBEntity.__serialize();
-  const organizationAId = '01950000-0000-7000-8000-000000000101';
-  const organizationBId = '01950000-0000-7000-8000-000000000102';
-  setToken(token, new Date(Date.now() + 60_000));
-
-  respond = () =>
-    Response.json({
-      data: {
-        ...userA,
-        organizations: [
-          { id: organizationAId, name: 'Org A', slug: 'org-a' },
-          { id: organizationBId, name: 'Org B', slug: 'org-b' },
-        ],
-        organizationUsers: [],
-        spaces: [],
-        spaceUsers: [],
-      },
-    });
-  await store.getState().auth.refreshMe();
-
-  const orgADraft = { ownerId: organizationAId, id: EDITOR_DRAFT } as const;
-  const orgBDraft = { ownerId: organizationBId, id: EDITOR_DRAFT } as const;
-  store.getState().editors.emailTemplate.open(orgADraft, { subject: 'Org A', mjml: '' });
-  store.getState().editors.emailTemplate.open(orgBDraft, { subject: 'Org B', mjml: '' });
-
-  // Same-user refresh drops org A membership -> prunes org A draft, keeps org B draft
-  respond = () =>
-    Response.json({
-      data: {
-        ...userA,
-        organizations: [{ id: organizationBId, name: 'Org B', slug: 'org-b' }],
-        organizationUsers: [],
-        spaces: [],
-        spaceUsers: [],
-      },
-    });
-  await store.getState().auth.refreshMe();
-  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(1);
-  expect(Object.values(store.getState().editors.emailTemplate.records)[0]?.key.ownerId).toBe(
-    organizationBId,
-  );
-
-  // User switch clears editors atomically before installPermissionsForUser runs
-  let editorCountDuringPermissionInstall = -1;
-  const originalInstall = store.getState().permissions.installPermissionsForUser;
-  store.setState((state) => ({
-    permissions: {
-      ...state.permissions,
-      installPermissionsForUser: async (me) => {
-        editorCountDuringPermissionInstall = Object.keys(
-          store.getState().editors.emailTemplate.records,
-        ).length;
-        await originalInstall(me);
-      },
-    },
-  }));
-  respond = () =>
-    Response.json({
-      data: { ...userB, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
-    });
-  await store.getState().auth.refreshMe();
-  expect(editorCountDuringPermissionInstall).toBe(0);
 });

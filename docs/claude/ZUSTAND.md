@@ -451,7 +451,9 @@ Each model namespace (built with `makeEditorSlice(name, set, get)`) stores `reco
 - `reset(key)` — reverts `present` to `baseline` and clears history.
 - `markSaved(key, saved, submitted?)` — updates `baseline` and clears history, or preserves concurrent edits made while the save was in flight when `submitted` is passed.
 - `remove(key)` / `clear()` — drops one entry or the namespace.
-- `editors.clearAll()` / `editors.pruneOwners(ownerIds)` — cleared atomically in `fetchAndHydrateMe` on identity/spoof change (and in `AuthSlice` on logout) and pruned when a same-user `/me` refresh drops an owner membership.
+- `editors.clearAll()` — called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, user switch, and spoof changes. Tenant switches keep owner-keyed drafts intact.
+
+Composed namespaces (`EditorsNamespaces`): `emailTemplate`, `emailComponent`, and `segment` (typed directly from `@template/sdk` create bodies + `@inixiative/json-rules` `Condition`).
 
 ---
 

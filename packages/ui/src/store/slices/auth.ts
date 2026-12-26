@@ -27,6 +27,11 @@ const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
   queryClient?.removeQueries({ predicate: (query) => query.meta?.public !== true });
 };
 
+const clearAuthenticatedSessionState = (get: () => AppStore): void => {
+  clearAuthenticatedQueries(get().queryClient);
+  get().editors.clearAll();
+};
+
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
   const client = createAuthClient({
     baseURL: apiBaseUrl(),
@@ -65,8 +70,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
     }));
     get().permissions.clear();
     get().tenant.switchToPublicContext();
-    clearAuthenticatedQueries(get().queryClient);
-    get().editors.clearAll();
+    clearAuthenticatedSessionState(get);
   };
 
   return {
@@ -104,7 +108,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         const previousUserId = get().auth.user?.id ?? null;
         const user = await fetchAndHydrateMe(set, get);
         if (previousUserId && previousUserId !== user.id) {
-          clearAuthenticatedQueries(get().queryClient);
+          clearAuthenticatedSessionState(get);
         }
         syncWsAuth();
       },
@@ -112,8 +116,8 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       signIn: async (method: AuthMethod) => {
         const result = await signInFn(client, method);
         if (result.status === 'authenticated') {
-          clearAuthenticatedQueries(get().queryClient);
-          await fetchAndHydrateMe(set, get, { clearEditors: true });
+          clearAuthenticatedSessionState(get);
+          await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
         return result;
@@ -121,8 +125,8 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
 
       completeOAuthSignIn: async (oneTimeToken: string) => {
         await signInWithOneTimeToken(client, oneTimeToken);
-        clearAuthenticatedQueries(get().queryClient);
-        await fetchAndHydrateMe(set, get, { clearEditors: true });
+        clearAuthenticatedSessionState(get);
+        await fetchAndHydrateMe(set, get);
         syncWsAuth();
       },
 
@@ -143,8 +147,8 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         const result = await signUpFn(client, method);
         if (result.status === 'verification-pending') clearLocalAuth();
         if (result.status === 'authenticated') {
-          clearAuthenticatedQueries(get().queryClient);
-          await fetchAndHydrateMe(set, get, { clearEditors: true });
+          clearAuthenticatedSessionState(get);
+          await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
         return result;
@@ -160,8 +164,9 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         })),
 
       setSpoof: async (email: string | null) => {
-        await fetchAndHydrateMe(set, get, { spoofUserEmail: email, clearEditors: true });
-        clearAuthenticatedQueries(get().queryClient);
+        clearAuthenticatedSessionState(get);
+        set((state: AppStore) => ({ auth: { ...state.auth, spoofUserEmail: email } }));
+        await fetchAndHydrateMe(set, get);
         const token = fetchStoredTokenAndClearIfExpired();
         if (token) {
           if (email) get().websocket.spoof(token, email);

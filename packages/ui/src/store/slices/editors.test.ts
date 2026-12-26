@@ -6,12 +6,23 @@
  */
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
+import type { EmailTemplateEditorDraft } from '@template/ui/store/types/editors';
 import { createTestStore } from '@template/ui/test';
 
 const ORGANIZATION_A = '01950000-0000-7000-8000-000000000001';
 const ORGANIZATION_B = '01950000-0000-7000-8000-000000000002';
 const ORGANIZATION_A_MEMBER = '01950000-0000-7000-8000-000000000003';
 const TEMPLATE_1 = '01950000-0000-7000-8000-000000000011';
+
+const templateDraft = (
+  overrides?: Partial<EmailTemplateEditorDraft>,
+): EmailTemplateEditorDraft => ({
+  slug: 'welcome',
+  name: 'Welcome',
+  subject: 'Hello',
+  mjml: '<mjml />',
+  ...overrides,
+});
 
 describe('editorKey', () => {
   it('produces deterministic composite keys for drafts, records, owners, and sides', () => {
@@ -57,29 +68,29 @@ describe('editors slice', () => {
 
   it('opens clean entries, refreshes clean baselines, and preserves dirty edits on reopen', () => {
     const { open, update } = store.getState().editors.emailTemplate;
-    open(recordKey, { subject: 'Hello', mjml: '<mjml />' });
+    open(recordKey, templateDraft());
     const opened = entryFor(recordKey);
     expect(opened?.isDirty).toBe(false);
-    expect(opened?.present).toEqual({ subject: 'Hello', mjml: '<mjml />' });
+    expect(opened?.present).toEqual(templateDraft());
 
     // Reopening with identical baseline is a no-op (keeps object reference)
-    open(recordKey, { subject: 'Hello', mjml: '<mjml />' });
+    open(recordKey, templateDraft());
     expect(entryFor(recordKey)).toBe(opened);
 
     // Clean entry adopts a newer server baseline
-    open(recordKey, { subject: 'Updated on server', mjml: '<mjml />' });
+    open(recordKey, templateDraft({ subject: 'Updated on server' }));
     expect(entryFor(recordKey)?.present.subject).toBe('Updated on server');
     expect(entryFor(recordKey)?.isDirty).toBe(false);
 
     // Dirty entry keeps unsaved edits when server baseline refreshes
     update(recordKey, { subject: 'Local edit' });
-    open(recordKey, { subject: 'Server refresh', mjml: '<mjml />' });
+    open(recordKey, templateDraft({ subject: 'Server refresh' }));
     expect(entryFor(recordKey)?.present.subject).toBe('Local edit');
     expect(entryFor(recordKey)?.baseline.subject).toBe('Server refresh');
     expect(entryFor(recordKey)?.isDirty).toBe(true);
 
     // If the server baseline converges to the user's edits, isDirty clears
-    open(recordKey, { subject: 'Local edit', mjml: '<mjml />' });
+    open(recordKey, templateDraft({ subject: 'Local edit' }));
     expect(entryFor(recordKey)?.isDirty).toBe(false);
   });
 
@@ -87,7 +98,7 @@ describe('editors slice', () => {
     const { open, update, undo, redo } = store.getState().editors.emailTemplate;
     expect(() => update(recordKey, { subject: 'No open' })).toThrow(/before calling open/);
 
-    open(recordKey, { subject: 'v0', mjml: 'body0' });
+    open(recordKey, templateDraft({ subject: 'v0', mjml: 'body0' }));
     update(recordKey, { subject: 'v0' }); // identical value is a no-op
     expect(entryFor(recordKey)?.past).toHaveLength(0);
 
@@ -125,14 +136,15 @@ describe('editors slice', () => {
 
   it('coalesces typing with replace: true, pops duplicate top-of-past, and preserves undone states', () => {
     const { open, update, undo, redo } = store.getState().editors.emailTemplate;
-    open(draftKey, { subject: '', mjml: '' });
+    const empty = templateDraft({ subject: '', mjml: '' });
+    open(draftKey, empty);
 
     // Start a burst with a normal update, then coalesce follow-up keystrokes with replace: true
     update(draftKey, { subject: 'H' });
     update(draftKey, { subject: 'He' }, { replace: true });
     update(draftKey, { subject: 'Hello' }, { replace: true });
 
-    expect(entryFor(draftKey)?.past).toEqual([{ subject: '', mjml: '' }]);
+    expect(entryFor(draftKey)?.past).toEqual([empty]);
     expect(entryFor(draftKey)?.present.subject).toBe('Hello');
 
     // Backspacing back to the pre-burst snapshot pops the duplicate top of past (no no-op undo)
@@ -147,10 +159,7 @@ describe('editors slice', () => {
     undo(draftKey);
     expect(entryFor(draftKey)?.present.subject).toBe('A');
     update(draftKey, { subject: 'C' }, { replace: true });
-    expect(entryFor(draftKey)?.past).toEqual([
-      { subject: '', mjml: '' },
-      { subject: 'A', mjml: '' },
-    ]);
+    expect(entryFor(draftKey)?.past).toEqual([empty, { ...empty, subject: 'A' }]);
     undo(draftKey);
     expect(entryFor(draftKey)?.present.subject).toBe('A');
     redo(draftKey);
@@ -159,71 +168,82 @@ describe('editors slice', () => {
 
   it('resets edits to baseline and reconciles markSaved with concurrent edits and optional fields', () => {
     const { open, update, reset, markSaved, undo } = store.getState().editors.emailTemplate;
-    open(recordKey, { subject: 'v0', mjml: 'b0' });
+    const initial = templateDraft({ subject: 'v0', mjml: 'b0' });
+    open(recordKey, initial);
     update(recordKey, { subject: 'v1' });
     reset(recordKey);
-    expect(entryFor(recordKey)?.present).toEqual({ subject: 'v0', mjml: 'b0' });
+    expect(entryFor(recordKey)?.present).toEqual(initial);
     expect(entryFor(recordKey)?.past).toHaveLength(0);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
 
-    // Save with concurrent typing: user edits subject while save of { subject: 'v1', mjml: 'b1' } is in flight
+    // Save with concurrent typing: user edits subject while save is in flight
     update(recordKey, { subject: 'v1', mjml: 'b1' });
     const submitted = entryFor(recordKey)?.present;
     update(recordKey, { subject: 'v2-while-saving' });
 
-    markSaved(recordKey, { subject: 'v1', mjml: 'b1-normalized' }, submitted);
-    expect(entryFor(recordKey)?.baseline).toEqual({ subject: 'v1', mjml: 'b1-normalized' });
+    const saved = templateDraft({ subject: 'v1', mjml: 'b1-normalized' });
+    markSaved(recordKey, saved, submitted);
+    expect(entryFor(recordKey)?.baseline).toEqual(saved);
     expect(entryFor(recordKey)?.present).toEqual({
+      ...saved,
       subject: 'v2-while-saving',
-      mjml: 'b1-normalized',
     });
     expect(entryFor(recordKey)?.isDirty).toBe(true);
 
     // Undo after reconciled save steps back to the saved server snapshot
     undo(recordKey);
-    expect(entryFor(recordKey)?.present).toEqual({ subject: 'v1', mjml: 'b1-normalized' });
+    expect(entryFor(recordKey)?.present).toEqual(saved);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
 
-    // Undoing an optional field while saving must omit the key rather than leaving previewText: undefined
-    update(recordKey, { previewText: 'Teaser' });
+    // Undoing an optional field while saving omits the key rather than leaving locale: undefined
+    update(recordKey, { locale: 'en' });
     const withOptional = entryFor(recordKey)?.present;
     undo(recordKey);
-    markSaved(recordKey, { subject: 'v1', mjml: 'b1-normalized' }, withOptional);
-    expect(Object.hasOwn(entryFor(recordKey)?.present ?? {}, 'previewText')).toBe(false);
+    markSaved(recordKey, saved, withOptional);
+    expect(Object.hasOwn(entryFor(recordKey)?.present ?? {}, 'locale')).toBe(false);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
   });
 
   it('ignores markSaved after an entry was removed or cleared', () => {
     const { open, update, remove, markSaved } = store.getState().editors.emailTemplate;
-    open(recordKey, { subject: 'v0', mjml: 'b0' });
+    open(recordKey, templateDraft({ subject: 'v0', mjml: 'b0' }));
     update(recordKey, { subject: 'v1' });
     remove(recordKey);
 
-    markSaved(recordKey, { subject: 'v1', mjml: 'b0' });
+    markSaved(recordKey, templateDraft({ subject: 'v1', mjml: 'b0' }));
     expect(entryFor(recordKey)).toBeUndefined();
   });
 
-  it('keeps drafts isolated per owner across tenant switches, prunes revoked owners, and clears on logout', async () => {
+  it('supports emailTemplate, emailComponent, and segment namespaces and clears all atomically on logout', async () => {
     const draftOrganizationB: EditorKey = { ownerId: ORGANIZATION_B, id: EDITOR_DRAFT };
-    const { open, update } = store.getState().editors.emailTemplate;
+    const { emailTemplate, emailComponent, segment } = store.getState().editors;
 
-    open(draftKey, { subject: '', mjml: '' });
-    update(draftKey, { subject: 'Organization A draft' });
-    open(draftOrganizationB, { subject: '', mjml: '' });
-    update(draftOrganizationB, { subject: 'Organization B draft' });
+    emailTemplate.open(draftKey, templateDraft({ subject: '', mjml: '' }));
+    emailTemplate.update(draftKey, { subject: 'Organization A draft' });
+    emailTemplate.open(draftOrganizationB, templateDraft({ subject: '', mjml: '' }));
+    emailTemplate.update(draftOrganizationB, { subject: 'Organization B draft' });
 
-    // Switching tenant context preserves owner-keyed drafts
+    emailComponent.open(draftKey, { slug: 'header', mjml: '<mj-section />' });
+    emailComponent.update(draftKey, { mjml: '<mj-section><mj-column /></mj-section>' });
+
+    segment.open(draftKey, { name: 'VIP', type: 'dynamic', conditions: { all: [] } });
+    segment.update(draftKey, { name: 'VIP Customers' });
+
+    // Switching tenant context preserves owner-keyed drafts across every namespace
     store.getState().tenant.switchToUserContext();
     expect(entryFor(draftKey)?.present.subject).toBe('Organization A draft');
     expect(entryFor(draftOrganizationB)?.present.subject).toBe('Organization B draft');
+    expect(store.getState().editors.emailComponent.records[editorKey(draftKey)]?.isDirty).toBe(
+      true,
+    );
+    expect(store.getState().editors.segment.records[editorKey(draftKey)]?.present.name).toBe(
+      'VIP Customers',
+    );
 
-    // Pruning a revoked owner drops only that owner's entries
-    store.getState().editors.pruneOwners(new Set([ORGANIZATION_A]));
-    expect(entryFor(draftKey)).toBeUndefined();
-    expect(entryFor(draftOrganizationB)?.present.subject).toBe('Organization B draft');
-
-    // Logout clears all editor state
+    // Logout clears all editor namespaces in one step
     await store.getState().auth.logout();
     expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
+    expect(Object.keys(store.getState().editors.emailComponent.records)).toHaveLength(0);
+    expect(Object.keys(store.getState().editors.segment.records)).toHaveLength(0);
   });
 });

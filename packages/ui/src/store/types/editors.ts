@@ -2,8 +2,14 @@
  * @atlas
  * @kind type, store
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:sdk
  */
+import type { Condition } from '@inixiative/json-rules';
+import type {
+  MeCreateEmailComponentData,
+  MeCreateEmailTemplateData,
+  MeCreateSegmentData,
+} from '@template/sdk';
 import type { EditorKey } from '@template/ui/store/editors/editorKey';
 
 export type { EditorKey };
@@ -33,19 +39,20 @@ export type EditorNamespace<T extends object> = {
   clear: () => void;
 };
 
-export type EmailTemplateEditorDraft = {
-  subject: string;
-  mjml: string;
-  previewText?: string;
+export type EmailTemplateEditorDraft = MeCreateEmailTemplateData['body'];
+export type EmailComponentEditorDraft = MeCreateEmailComponentData['body'];
+export type SegmentEditorDraft = Omit<MeCreateSegmentData['body'], 'conditions'> & {
+  conditions: Condition;
 };
 
 export type EditorsNamespaces = {
   emailTemplate: EditorNamespace<EmailTemplateEditorDraft>;
+  emailComponent: EditorNamespace<EmailComponentEditorDraft>;
+  segment: EditorNamespace<SegmentEditorDraft>;
 };
 
 export type EditorsSlice = {
   editors: EditorsNamespaces & {
     clearAll: () => void;
-    pruneOwners: (ownerIds: ReadonlySet<string>) => void;
   };
 };
