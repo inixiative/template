@@ -5,6 +5,7 @@
  * @uses none
  */
 import type { QueryClient } from '@tanstack/react-query';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
@@ -170,7 +171,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
 
       logout: async () => {
         clearLocalAuth();
-        get().navigation.navigate?.({ to: '/login' });
+        get().navigation.navigate?.({ to: AUTH_PATHS.login });
       },
     },
   };

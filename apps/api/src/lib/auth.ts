@@ -12,10 +12,10 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
-import { deleteUnverifiedPassword } from '#/lib/auth/deleteUnverifiedPassword';
+import { deletePasswordOfUnverifiedUser } from '#/lib/auth/deletePasswordOfUnverifiedUser';
 import { fetchUserHasLogin } from '#/lib/auth/queries/fetchUserHasLogin';
 import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
-import { sendAccountSetupLink } from '#/lib/auth/sendAccountSetupLink';
+import { sendPasswordResetLink } from '#/lib/auth/sendPasswordResetLink';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
@@ -28,7 +28,7 @@ export const auth = betterAuth({
   }),
 
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: appUrls.origins.api,
+  baseURL: appUrls.baseUrls.api,
 
   emailAndPassword: {
     enabled: true,
@@ -36,10 +36,10 @@ export const auth = betterAuth({
     minPasswordLength: passwordLength.min,
     maxPasswordLength: passwordLength.max,
     resetPasswordTokenExpiresIn: 60 * 60,
-    // why: until the email is verified, only the inbox owner may choose the password.
+    // why: after the first sign-up, only the inbox owner may choose the password until the email is verified.
     onExistingUserSignUp: async ({ user }) => {
-      await deleteUnverifiedPassword(user.id);
-      if (!(await fetchUserHasLogin(user.id))) await sendAccountSetupLink(user.email);
+      await deletePasswordOfUnverifiedUser(user.id);
+      if (!(await fetchUserHasLogin(user.id))) await sendPasswordResetLink(user.email);
     },
     sendResetPassword: async ({ user, url }) => {
       await emitAppEvent('user.passwordResetRequested', {
@@ -155,14 +155,17 @@ export const auth = betterAuth({
     '/get-access-token',
     '/refresh-token',
     '/one-time-token/generate',
-    // why: only the first sign-up sends a verification link; asking again sends the account setup link.
+    // why: only the first sign-up sends a verification link; asking again sends a password reset link.
     '/send-verification-email',
   ],
 
   trustedOrigins: allowedCorsOrigins(),
 
-  // Failures before the flow's own errorCallbackURL is known (e.g. state_mismatch) land on web login, not the API.
-  onAPIError: appUrls.origins.web ? { errorURL: appUrls.web(AUTH_PATHS.login) } : undefined,
+  // Failures before the flow's own errorCallbackURL is known (e.g. state_mismatch) land on login, not the API.
+  onAPIError:
+    appUrls.frontendBaseUrls().length > 0
+      ? { errorURL: appUrls.primaryFrontend(AUTH_PATHS.login) }
+      : undefined,
 
   secondaryStorage: {
     get: async (key) => {

@@ -76,13 +76,13 @@ Located in `apps/api/src/lib/auth.ts`. BetterAuth runs sign-up, sign-in, email v
 export const auth = betterAuth({
   database: prismaAdapter(dbAcceptingCreateManyAndUpdateMany, { provider: 'postgresql' }),
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.API_URL,
+  baseURL: appUrls.baseUrls.api,
 
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
     resetPasswordTokenExpiresIn: 60 * 60,
-    onExistingUserSignUp: /* delete an unverified password, then send a link to a user with no login */,
+    onExistingUserSignUp: /* delete an unverified user's password, then send a link to a user with no login */,
     sendResetPassword: async ({ user, url }) =>
       emitAppEvent('user.passwordResetRequested', { userId: user.id, emailVerified: …, passwordResetUrl: url }),
     onPasswordReset: /* rotateUserJwts, and verify the email if it was not verified */,
@@ -124,8 +124,8 @@ The plugin list lives in `apps/api/src/lib/auth/authPlugins.ts`. Its order matte
 - **Why 30 days and no refresh token:** revocation is the control, not short expiry. A refresh token would be a second long-lived credential to store, rotate and revoke; incrementing `User.jwtVersion` already ends every JWT a user holds.
 - **Email verification is required** for email/password sign-up; the verification email goes out through the `user.verificationRequested` app event. Verifying does not sign the user in; they sign in afterwards.
 - **Password reset** goes out through the `user.passwordResetRequested` app event (`password-reset` template, or `account-setup` while the email is unverified). The link is BetterAuth's own `url`, `<API>/api/auth/reset-password/<token>?callbackURL=<reset page URL>`: the requesting app passes its reset page URL (its own origin + `/resetPassword`, BetterAuth's `redirectTo`, checked against `trustedOrigins`), and BetterAuth redirects the click to `<reset page URL>?token=<token>`, or `?error=INVALID_TOKEN` when the token is used or expired. That page posts the token and the new password to `/api/auth/reset-password`. So each app's users land back on the app they asked from. The token is valid one hour and single use and lives in Redis (`secondaryStorage`). `passwordResetUrl` is in `SENSITIVE_FIELD_NAMES`, so the recorded app event stores `[MASKED]`; the `CommunicationLog` row (`variables`, `evaluatedMjml`) and the email jobs' data still hold the link in plaintext, as they do the verification link. An unknown address sends nothing.
-- **Until an email is verified, only its inbox chooses the password.** The first sign-up saves the typed password and sends the one verification link, which lives an hour. After that, signing up again and "Send a new link" both send the account setup link: a password reset link in the `account-setup` email.
-  - *Signing up again:* `onExistingUserSignUp` deletes an unverified user's password (`deleteUnverifiedPassword`), then sends the link to a user with no login, meaning no `Account` row (`fetchUserHasLogin`). Someone who then opens the first verification link is verified with no login, so signing up again still sends them a link. The link always points at `WEB_URL`; nothing in it comes from the request. The password typed the second time is never saved.
+- **Until an email is verified, only its inbox chooses the password.** The first sign-up saves the typed password and sends the one verification link, which lives an hour. After that, signing up again and "Send a new link" both send a password reset link (in the `account-setup` email while unverified).
+  - *Signing up again:* `onExistingUserSignUp` deletes an unverified user's password (`deletePasswordOfUnverifiedUser`), then sends a password reset link (`sendPasswordResetLink`) to a user with no login, meaning no `Account` row (`fetchUserHasLogin`). Someone who then opens the first verification link is verified with no login, so signing up again still sends them a link. The link always points at the primary configured frontend (`appUrls.primaryFrontend`); nothing in it comes from the request. The password typed the second time is never saved.
   - *An invited person* already has a `User` (`findUserOrCreateGuest` made it) and no login, so their first sign-up is already "again" and gets the same link.
   - *"Send a new link"* on the sign-up and login pages is `requestPasswordReset`.
   - *Google:* BetterAuth never links a provider to a user whose email is unverified (`account_not_linked`), and we keep that rule. The login page tells the person to choose a password from their inbox first (`/forgotPassword`); that verifies the email, and Google links on the next try.

@@ -4,9 +4,11 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { exactHttpOrigin } from '@template/shared/utils/exactHttpOrigin';
 import { isAppPath } from '@template/shared/utils/isAppPath';
+import { compact } from 'es-toolkit';
 
-export type AppUrlParams = Record<string, string>;
+type AppUrlParams = Record<string, string>;
 
 type RuntimeProcess = {
   env?: Record<string, string | undefined>;
@@ -14,69 +16,72 @@ type RuntimeProcess = {
 };
 
 // why: read process via globalThis so Vite does not inject a node-polyfill shim into packages/shared.
-const runtimeProcess = (): RuntimeProcess | undefined =>
+const currentProcess = (): RuntimeProcess | undefined =>
   (globalThis as { process?: RuntimeProcess }).process;
 
-const readEnvUrl = (
+const configuredBaseUrl = (
   serverKey: 'API_URL' | 'WEB_URL' | 'ADMIN_URL' | 'SUPERADMIN_URL',
-  viteKey: 'VITE_API_URL' | 'VITE_WEB_URL' | 'VITE_ADMIN_URL' | 'VITE_SUPERADMIN_URL',
-  viteStatic: () => string | undefined,
+  viteBuildValue: () => string | undefined,
 ): string | undefined => {
-  const proc = runtimeProcess();
-  if (proc?.versions?.bun) {
-    return proc.env?.[serverKey] || proc.env?.[viteKey] || undefined;
-  }
-  const viteValue = typeof import.meta.env === 'object' ? viteStatic() : undefined;
-  return proc?.env?.[serverKey] || proc?.env?.[viteKey] || viteValue || undefined;
+  const proc = currentProcess();
+  if (proc?.versions?.bun) return proc.env?.[serverKey] || undefined;
+  return viteBuildValue() || undefined;
 };
 
 const buildAppUrl = (
-  origin: string | undefined,
+  baseUrl: string | undefined,
   app: string,
   path?: string,
   params: AppUrlParams = {},
 ): string => {
-  if (!origin) throw new Error(`${app} URL is not configured`);
+  if (!baseUrl) throw new Error(`${app} URL is not configured`);
   if (path !== undefined && !isAppPath(path)) {
     throw new Error(`Expected an app path starting with /, received "${path}"`);
   }
-  if (!path && Object.keys(params).length === 0) return origin;
-  const url = new URL(path ?? '', origin);
+  if (!path && Object.keys(params).length === 0) return baseUrl;
+  const base = new URL(baseUrl);
+  const parsedPath = path ? new URL(path, 'https://app.invalid') : undefined;
+  const pathname = parsedPath
+    ? `${base.pathname.replace(/\/$/, '')}${parsedPath.pathname}`
+    : base.pathname;
+  const url = new URL(
+    `${pathname}${parsedPath?.search ?? ''}${parsedPath?.hash ?? ''}`,
+    base.origin,
+  );
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return url.toString();
 };
 
-const origins = {
+const baseUrls = {
   get api(): string | undefined {
-    return readEnvUrl('API_URL', 'VITE_API_URL', () => import.meta.env.VITE_API_URL);
+    return configuredBaseUrl('API_URL', () => import.meta.env.VITE_API_URL);
   },
   get web(): string | undefined {
-    return readEnvUrl('WEB_URL', 'VITE_WEB_URL', () => import.meta.env.VITE_WEB_URL);
+    return configuredBaseUrl('WEB_URL', () => import.meta.env.VITE_WEB_URL);
   },
   get admin(): string | undefined {
-    return readEnvUrl('ADMIN_URL', 'VITE_ADMIN_URL', () => import.meta.env.VITE_ADMIN_URL);
+    return configuredBaseUrl('ADMIN_URL', () => import.meta.env.VITE_ADMIN_URL);
   },
   get superadmin(): string | undefined {
-    return readEnvUrl(
-      'SUPERADMIN_URL',
-      'VITE_SUPERADMIN_URL',
-      () => import.meta.env.VITE_SUPERADMIN_URL,
-    );
+    return configuredBaseUrl('SUPERADMIN_URL', () => import.meta.env.VITE_SUPERADMIN_URL);
   },
 };
 
+const frontendBaseUrls = (): string[] =>
+  compact([baseUrls.web, baseUrls.admin, baseUrls.superadmin]);
+
 export const appUrls = {
-  origins,
-  frontendOrigins: (): string[] =>
-    [origins.web, origins.admin, origins.superadmin].filter((value): value is string =>
-      Boolean(value),
-    ),
+  baseUrls,
+  frontendBaseUrls,
+  frontendOrigins: (): string[] => compact(frontendBaseUrls().map(exactHttpOrigin)),
+  primaryFrontend: (path?: string, params?: AppUrlParams): string =>
+    buildAppUrl(frontendBaseUrls()[0], 'Frontend', path, params),
   api: (path?: string, params?: AppUrlParams): string =>
-    buildAppUrl(origins.api, 'API', path, params),
+    buildAppUrl(baseUrls.api, 'API', path, params),
   web: (path?: string, params?: AppUrlParams): string =>
-    buildAppUrl(origins.web, 'Web', path, params),
+    buildAppUrl(baseUrls.web, 'Web', path, params),
   admin: (path?: string, params?: AppUrlParams): string =>
-    buildAppUrl(origins.admin, 'Admin', path, params),
+    buildAppUrl(baseUrls.admin, 'Admin', path, params),
   superadmin: (path?: string, params?: AppUrlParams): string =>
-    buildAppUrl(origins.superadmin, 'Superadmin', path, params),
+    buildAppUrl(baseUrls.superadmin, 'Superadmin', path, params),
 };

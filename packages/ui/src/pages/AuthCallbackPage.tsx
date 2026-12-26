@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useNavigate } from '@tanstack/react-router';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { AuthPageShell } from '@template/ui/components/auth/AuthPageShell';
 import { describeError } from '@template/ui/lib/describeError';
 import { log } from '@template/ui/lib/logger';
@@ -42,7 +43,7 @@ export const AuthCallbackPage = () => {
       } catch (error) {
         log.error('OAuth callback failed:', error);
         navigate({
-          to: '/login',
+          to: AUTH_PATHS.login,
           search: { error: describeError(error).message },
         });
       }

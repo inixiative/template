@@ -5,18 +5,18 @@ import { installEnvOverrideProxy, withEnv } from '@template/shared/utils/envOver
 installEnvOverrideProxy();
 
 describe('appUrls', () => {
-  it('builds URLs with paths and query parameters for each app surface', async () => {
+  it('builds URLs with paths, query parameters, and preserved base paths for each app surface', async () => {
     await withEnv(
       {
-        API_URL: 'https://api.example.test/',
+        API_URL: 'https://api.example.test/base/',
         WEB_URL: 'https://web.example.test',
         ADMIN_URL: 'https://admin.example.test',
         SUPERADMIN_URL: 'https://superadmin.example.test',
       },
       () => {
-        expect(appUrls.api()).toBe('https://api.example.test/');
+        expect(appUrls.api()).toBe('https://api.example.test/base/');
         expect(appUrls.api('/unsubscribe', { token: 'abc=123' })).toBe(
-          'https://api.example.test/unsubscribe?token=abc%3D123',
+          'https://api.example.test/base/unsubscribe?token=abc%3D123',
         );
         expect(appUrls.web('/resetPassword')).toBe('https://web.example.test/resetPassword');
         expect(appUrls.admin('/login', { next: '/users' })).toBe(
@@ -29,40 +29,40 @@ describe('appUrls', () => {
     );
   });
 
-  it('reads VITE_* origins when server env vars are unset', async () => {
+  it('normalizes frontendOrigins and never falls back to VITE_* on the server', async () => {
     await withEnv(
       {
-        API_URL: undefined,
         WEB_URL: undefined,
-        ADMIN_URL: undefined,
-        SUPERADMIN_URL: undefined,
-        VITE_API_URL: 'https://vite-api.example.test',
+        ADMIN_URL: 'https://admin.example.test/dashboard/',
+        SUPERADMIN_URL: 'file:///admin',
         VITE_WEB_URL: 'https://vite-web.example.test',
-        VITE_ADMIN_URL: undefined,
-        VITE_SUPERADMIN_URL: 'https://vite-superadmin.example.test',
+        VITE_ADMIN_URL: 'https://vite-admin.example.test',
       },
       () => {
-        expect(appUrls.origins.api).toBe('https://vite-api.example.test');
-        expect(appUrls.origins.web).toBe('https://vite-web.example.test');
-        expect(appUrls.origins.admin).toBeUndefined();
-        expect(appUrls.origins.superadmin).toBe('https://vite-superadmin.example.test');
-        expect(appUrls.frontendOrigins()).toEqual([
-          'https://vite-web.example.test',
-          'https://vite-superadmin.example.test',
+        expect(appUrls.baseUrls.web).toBeUndefined();
+        expect(appUrls.frontendBaseUrls()).toEqual([
+          'https://admin.example.test/dashboard/',
+          'file:///admin',
         ]);
+        expect(appUrls.frontendOrigins()).toEqual(['https://admin.example.test']);
+        expect(appUrls.primaryFrontend('/resetPassword')).toBe(
+          'https://admin.example.test/dashboard/resetPassword',
+        );
       },
     );
   });
 
-  it('throws when the target app origin is missing or the path escapes the app', async () => {
+  it('throws when the target app base URL is missing or the path escapes the app', async () => {
     await withEnv(
       {
         WEB_URL: undefined,
-        VITE_WEB_URL: undefined,
+        ADMIN_URL: undefined,
+        SUPERADMIN_URL: undefined,
         API_URL: 'https://api.example.test',
       },
       () => {
         expect(() => appUrls.web('/login')).toThrow('Web URL is not configured');
+        expect(() => appUrls.primaryFrontend('/login')).toThrow('Frontend URL is not configured');
         expect(() => appUrls.api('https://evil.example.test/steal')).toThrow(
           'Expected an app path starting with /',
         );

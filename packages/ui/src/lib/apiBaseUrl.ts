@@ -8,4 +8,4 @@ import { appUrls } from '@template/shared/utils/appUrls';
 
 const DEFAULT_LOCAL_API_URL = 'http://localhost:8000';
 
-export const apiBaseUrl = (): string => appUrls.origins.api ?? DEFAULT_LOCAL_API_URL;
+export const apiBaseUrl = (): string => appUrls.baseUrls.api ?? DEFAULT_LOCAL_API_URL;

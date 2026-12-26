@@ -4,6 +4,7 @@
  * @uses primitive:ui
  */
 import { createFileRoute, Link, Outlet } from '@tanstack/react-router';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { appUrls } from '@template/shared/utils/appUrls';
 import { ErrorBoundary, RouteError } from '@template/ui/components';
 import { useAppStore } from '@template/ui/store';
@@ -11,7 +12,7 @@ import { useAppStore } from '@template/ui/store';
 const PublicLayout = () => {
   const appName = useAppStore((state) => state.ui.appName);
   const projectName = useAppStore((state) => state.ui.projectName);
-  const adminUrl = appUrls.origins.admin;
+  const adminUrl = appUrls.baseUrls.admin;
 
   return (
     <div className="h-screen bg-background flex flex-col">
@@ -31,13 +32,13 @@ const PublicLayout = () => {
                 </a>
               )}
               <Link
-                to="/signup"
+                to={AUTH_PATHS.signUp}
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 Sign Up
               </Link>
               <Link
-                to="/login"
+                to={AUTH_PATHS.login}
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 Log In

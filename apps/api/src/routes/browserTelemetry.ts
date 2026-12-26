@@ -28,15 +28,7 @@ browserTelemetryRouter.post('/', async (c) => {
   const config = telemetryConfigFromEnv('api');
   if (!config) return c.body(null, 404);
   const origin = c.req.header('origin');
-  const allowedOrigins = appUrls.frontendOrigins().flatMap((value) => {
-    try {
-      const url = new URL(value);
-      return ['http:', 'https:'].includes(url.protocol) ? [url.origin] : [];
-    } catch {
-      return [];
-    }
-  });
-  if (!origin || !allowedOrigins.includes(origin)) return c.body(null, 403);
+  if (!origin || !appUrls.frontendOrigins().includes(origin)) return c.body(null, 403);
   const parsed = browserTelemetrySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.body(null, 400);
   if (parsed.data.spans.some((span) => Math.abs(Date.now() - span.startTimeMs) > 3_600_000))

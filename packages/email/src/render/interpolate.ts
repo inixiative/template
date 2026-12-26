@@ -40,14 +40,14 @@ const SYSTEM_TOKEN_RESOLVERS: Record<SystemTokenName, (now: Date, locale?: strin
   },
   year: (now) => String(now.getUTCFullYear()),
   platformName,
-  webUrl: () => appUrls.origins.web ?? '',
+  webUrl: () => appUrls.baseUrls.web ?? '',
 };
 
 const reservedSystemValues = (now: Date): Record<SystemTokenName, unknown> => ({
   now,
   year: now.getUTCFullYear(),
   platformName: platformName(),
-  webUrl: appUrls.origins.web ?? '',
+  webUrl: appUrls.baseUrls.web ?? '',
 });
 
 const isSystemTokenName = (name: string): name is SystemTokenName =>

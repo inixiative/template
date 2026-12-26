@@ -371,7 +371,7 @@ test.each([
   ],
   [
     'error=account_not_linked',
-    'You can’t log in that way yet. Choose “Forgot password?” and we’ll email you a link to set a password. After that, both ways work.',
+    'You can’t log in that way yet. Choose “Forgot password?” and we’ll email you a link to choose your password. After that, both ways work.',
   ],
   ['error=access_denied', 'Log in failed. Please try again.access_denied'],
 ])('returning to login with %s says what went wrong', async (query, message) => {

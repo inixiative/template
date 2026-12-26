@@ -8,8 +8,8 @@ import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { appUrls } from '@template/shared/utils/appUrls';
 import { auth } from '#/lib/auth';
 
-export const sendAccountSetupLink = async (email: string): Promise<void> => {
+export const sendPasswordResetLink = async (email: string): Promise<void> => {
   await auth.api.requestPasswordReset({
-    body: { email, redirectTo: appUrls.web(AUTH_PATHS.resetPassword) },
+    body: { email, redirectTo: appUrls.primaryFrontend(AUTH_PATHS.resetPassword) },
   });
 };

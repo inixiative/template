@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import type {
@@ -36,12 +37,12 @@ const signInWithOAuth = async (
   client: BetterAuthClient,
   method: OAuthAuthMethod,
 ): Promise<{ status: 'redirecting' }> => {
-  const callbackURL = method.callbackURL || `${window.location.origin}/auth/callback`;
+  const callbackURL = method.callbackURL || `${window.location.origin}${AUTH_PATHS.authCallback}`;
 
   const { error } = await client.signIn.social({
     provider: method.provider,
     callbackURL,
-    errorCallbackURL: `${window.location.origin}/login`,
+    errorCallbackURL: `${window.location.origin}${AUTH_PATHS.login}`,
   });
   if (error) throwBetterAuthError(error);
   return { status: 'redirecting' };
