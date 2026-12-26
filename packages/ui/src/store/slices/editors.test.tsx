@@ -5,8 +5,9 @@
  * @uses none
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Checkbox, Input, PasswordInput, Select } from '@template/ui/components/primitives';
 import { useEditor } from '@template/ui/hooks/useEditor';
-import { useAppStore } from '@template/ui/store';
+import { EDITOR_REGISTRY, type EditorName, useAppStore } from '@template/ui/store';
 import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
 import {
   DEFAULT_EDITOR_COALESCE_MS,
@@ -64,10 +65,10 @@ describe('editorKey', () => {
 
 describe('editors slice', () => {
   let store: ReturnType<typeof createTestStore>;
-  const recordKey: EditorKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
-  const draftKey: EditorKey = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
+  const recordKey: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
+  const draftKey: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
 
-  const entryFor = (key: EditorKey) =>
+  const entryFor = (key: EditorKey<'owner'>) =>
     store.getState().editors.emailTemplate.records[editorKey(key)];
 
   beforeEach(() => {
@@ -304,30 +305,73 @@ describe('editors slice', () => {
     expect(entry?.isDirty).toBe(false);
   });
 
-  it('supports emailTemplate, emailComponent, and segment namespaces and clears all atomically on logout', async () => {
-    const draftOrganizationB: EditorKey = { ownerId: ORGANIZATION_B, id: EDITOR_DRAFT };
-    const { emailTemplate, emailComponent, segment } = store.getState().editors;
+  it('registers every EDITOR_REGISTRY namespace, isolates inquiry parties, and clears all atomically on logout', async () => {
+    const draftOrganizationB: EditorKey<'owner'> = { ownerId: ORGANIZATION_B, id: EDITOR_DRAFT };
+    const { editors } = store.getState();
 
-    emailTemplate.update(
+    // Every registered namespace exists on the slice
+    for (const name of Object.keys(EDITOR_REGISTRY) as EditorName[]) {
+      expect(editors[name]).toBeDefined();
+    }
+
+    editors.emailTemplate.update(
       draftKey,
       { subject: 'Organization A draft' },
       { baseline: templateDraft({ subject: '', mjml: '' }), now: 1 },
     );
-    emailTemplate.update(
+    editors.emailTemplate.update(
       draftOrganizationB,
       { subject: 'Organization B draft' },
       { baseline: templateDraft({ subject: '', mjml: '' }), now: 1 },
     );
-    emailComponent.update(
+    editors.emailComponent.update(
       draftKey,
       { mjml: '<mj-section><mj-column /></mj-section>' },
       { baseline: { slug: 'header', mjml: '<mj-section />' }, now: 1 },
     );
-    segment.update(
+    editors.segment.update(
       draftKey,
       { name: 'VIP Customers' },
       { baseline: { name: 'VIP', type: 'dynamic', conditions: { all: [] } }, now: 1 },
     );
+    editors.project.update(draftKey, { name: 'Launch' }, { baseline: { name: '' }, now: 1 });
+    editors.token.update(
+      draftKey,
+      { name: 'CI token', full: false },
+      { baseline: { name: '' }, now: 1 },
+    );
+
+    // Inquiry drafts isolate source vs target parties under the same ownerId and inquiry id
+    const sourceInquiryKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1, party: 'source' as const };
+    const targetInquiryKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1, party: 'target' as const };
+    editors.inquiry.update(
+      sourceInquiryKey,
+      { status: 'sent' },
+      {
+        baseline: { type: 'inviteOrganizationUser', targetModel: 'User', status: 'draft' },
+        now: 1,
+      },
+    );
+    editors.inquiryResolution.update(
+      targetInquiryKey,
+      { explanation: 'Approved with note' },
+      { baseline: { expectedUpdatedAt: null, status: 'approved' }, now: 1 },
+    );
+    expect(store.getState().editors.inquiry.records[editorKey(sourceInquiryKey)]?.isDirty).toBe(
+      true,
+    );
+    expect(
+      store.getState().editors.inquiryResolution.records[editorKey(targetInquiryKey)]?.isDirty,
+    ).toBe(true);
+    // Invalid inquiry party name fails compile-time check
+    const checkInvalidParty = () =>
+      store.getState().editors.inquiry.undo({
+        ownerId: ORGANIZATION_A,
+        id: TEMPLATE_1,
+        // @ts-expect-error 'sender' is not in PolymorphicPartyOf<'Inquiry'> ('source' | 'target')
+        party: 'sender',
+      });
+    expect(typeof checkInvalidParty).toBe('function');
 
     // Switching tenant context preserves owner-keyed drafts across every namespace
     store.getState().tenant.switchToUserContext();
@@ -339,11 +383,101 @@ describe('editors slice', () => {
     const segmentEntry = store.getState().editors.segment.records[editorKey(draftKey)];
     expect(segmentEntry?.versions[segmentEntry.index]?.name).toBe('VIP Customers');
 
-    // Logout clears all editor namespaces in one step
+    // Logout clears every registered editor namespace in one step
     await store.getState().auth.logout();
-    expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
-    expect(Object.keys(store.getState().editors.emailComponent.records)).toHaveLength(0);
-    expect(Object.keys(store.getState().editors.segment.records)).toHaveLength(0);
+    for (const name of Object.keys(EDITOR_REGISTRY) as EditorName[]) {
+      expect(Object.keys(store.getState().editors[name].records)).toHaveLength(0);
+    }
+  });
+
+  it('rejects secret/sensitive fields recursively on update and markSaved', () => {
+    const { integration, token } = store.getState().editors;
+    const integrationKey: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
+
+    // Nested secret inside integration.configuration is rejected
+    expect(() =>
+      integration.update(
+        integrationKey,
+        { configuration: { endpoint: 'https://example.test', apiKey: 'sk-secret' } },
+        { baseline: { name: 'OpenAI' } },
+      ),
+    ).toThrow(/configuration\.apiKey.*secret\/sensitive/);
+
+    // Secret inside an array element is rejected
+    expect(() =>
+      integration.update(
+        integrationKey,
+        { configuration: { entries: [{ clientSecret: 's3cr3t' }] } },
+        { baseline: { name: 'OAuth' } },
+      ),
+    ).toThrow(/configuration\.entries\[0\]\.clientSecret.*secret\/sensitive/);
+
+    // Secret in baseline is rejected
+    expect(() =>
+      integration.update(
+        integrationKey,
+        { name: 'Renamed' },
+        { baseline: { name: 'Initial', configuration: { password: 'pw' } } },
+      ),
+    ).toThrow(/configuration\.password.*secret\/sensitive/);
+
+    // SENSITIVE_FIELDS[Token] ('keyHash') and declared secretFields ('rawKey') are rejected
+    expect(() =>
+      token.update(
+        integrationKey,
+        { name: 'Deploy', keyHash: 'hash' } as unknown as Parameters<typeof token.update>[1],
+        { baseline: { name: '' } },
+      ),
+    ).toThrow(/keyHash.*secret\/sensitive/);
+
+    // Secret returned to markSaved is rejected too
+    integration.update(integrationKey, { name: 'Clean' }, { baseline: { name: '' } });
+    expect(() =>
+      integration.markSaved(integrationKey, {
+        name: 'Clean',
+        configuration: { accessToken: 'tok' },
+      }),
+    ).toThrow(/configuration\.accessToken.*secret\/sensitive/);
+
+    // Non-plain objects (class instances, Map, Set, custom prototypes) cannot bypass secret checks
+    class SecretBox {
+      apiKey = 'sk-class';
+    }
+    expect(() =>
+      integration.update(
+        integrationKey,
+        { configuration: { box: new SecretBox() } },
+        { baseline: { name: 'Clean' } },
+      ),
+    ).toThrow(/configuration\.box\.apiKey.*secret\/sensitive/);
+
+    expect(() =>
+      integration.update(
+        integrationKey,
+        { configuration: { map: new Map([['apiKey', 'sk-map']]) } },
+        { baseline: { name: 'Clean' } },
+      ),
+    ).toThrow(/configuration\.map\.apiKey.*secret\/sensitive/);
+
+    expect(() =>
+      integration.update(
+        integrationKey,
+        { configuration: { set: new Set([{ password: 'pw' }]) } },
+        { baseline: { name: 'Clean' } },
+      ),
+    ).toThrow(/configuration\.set\[0\]\.password.*secret\/sensitive/);
+
+    const customProto = Object.create(
+      { protoProp: 1 },
+      { apiKey: { value: 'sk-p', enumerable: true } },
+    );
+    expect(() =>
+      integration.update(
+        integrationKey,
+        customProto as unknown as Parameters<typeof integration.update>[1],
+        { baseline: { name: 'Clean' } },
+      ),
+    ).toThrow(/apiKey.*secret\/sensitive/);
   });
 });
 
@@ -354,7 +488,7 @@ describe('useEditor', () => {
   });
 
   it('reads baseline without touching Zustand until first edit, then supports undo/redo/reset', () => {
-    const key: EditorKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
+    const key: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
     const baseline = templateDraft({ subject: 'Initial' });
 
     const Harness = () => {
@@ -408,5 +542,53 @@ describe('useEditor', () => {
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
     expect(screen.getByTestId('subject').textContent).toBe('Initial');
     expect(screen.getByTestId('dirty').textContent).toBe('false');
+  });
+
+  it('binds textField, valueField, and checkboxField cleanly across form primitives while PasswordInput rejects them', () => {
+    const key = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT } as const;
+    const baseline = { name: 'API token', role: 'viewer' as const, full: false };
+
+    const TokenForm = () => {
+      const editor = useEditor('token', key, baseline);
+      return (
+        <div>
+          <Input aria-label="Token name" {...editor.textField('name')} />
+          <Select
+            aria-label="Token role"
+            options={[
+              { value: 'viewer', label: 'Viewer' },
+              { value: 'member', label: 'Member' },
+            ]}
+            {...editor.valueField('role')}
+            value={editor.value.role ?? ''}
+          />
+          <Checkbox aria-label="Full access" {...editor.checkboxField('full')} />
+        </div>
+      );
+    };
+
+    render(<TokenForm />);
+    fireEvent.change(screen.getByLabelText('Token name'), { target: { value: 'Deploy key' } });
+    fireEvent.change(screen.getByLabelText('Token role'), { target: { value: 'member' } });
+    fireEvent.click(screen.getByLabelText('Full access'));
+
+    const entry = useAppStore.getState().editors.token.records[editorKey(key)];
+    expect(entry?.versions[entry.index]).toEqual({
+      name: 'Deploy key',
+      role: 'member',
+      full: true,
+    });
+
+    const BrokenSecretForm = () => {
+      const editor = useEditor('token', key, baseline);
+      // @ts-expect-error textField refuses string-literal union/enum fields like role
+      const _invalidEnumTextField = () => editor.textField('role');
+      void _invalidEnumTextField;
+      // @ts-expect-error PasswordInput refuses Zustand editor bindings
+      return <PasswordInput aria-label="Secret" {...editor.textField('name')} />;
+    };
+    expect(() => render(<BrokenSecretForm />)).toThrow(
+      /PasswordInput cannot bind to Zustand editor state/,
+    );
   });
 });
