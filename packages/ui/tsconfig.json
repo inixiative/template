@@ -18,6 +18,6 @@
       "@template/ui/*": ["./src/*"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "browser", ".ladle/components.tsx", "playwright.config.ts", "vite.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

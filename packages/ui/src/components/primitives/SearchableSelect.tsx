@@ -2,12 +2,15 @@
  * @atlas
  * @kind component, componentPrimitive
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:shared
  */
+
 import * as Ariakit from '@ariakit/react';
 import { mapGroups } from '@template/shared/utils/mapGroups';
+import { searchableSelect } from '@template/ui/components/primitives/SearchableSelect.localization';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
+import { useLocalization } from '@template/ui/hooks/useLocalization';
 import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
@@ -57,6 +60,8 @@ export type SearchableSelectProps<TValue extends string = string> =
     className?: string;
     id?: string;
     'aria-label'?: string;
+    'aria-describedby'?: string;
+    'aria-invalid'?: boolean;
   };
 
 const matchesQuery = (option: SearchableSelectOption, query: string) => {
@@ -75,14 +80,15 @@ const itemClassName = cn(
 );
 
 export const SearchableSelect = <TValue extends string>(props: SearchableSelectProps<TValue>) => {
+  const copy = useLocalization(searchableSelect);
   const {
     options,
     selectedOptions,
     onSearch,
     wrapList = (list) => list,
-    placeholder = 'Select…',
-    searchPlaceholder = 'Search…',
-    emptyText = 'No results found.',
+    placeholder = copy.selection.placeholder,
+    searchPlaceholder = copy.search.placeholder,
+    emptyText = copy.search.empty,
     statusText,
     disabled,
     className,
@@ -181,6 +187,8 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
         <Ariakit.Select
           id={id}
           aria-label={ariaLabel}
+          aria-describedby={props['aria-describedby']}
+          aria-invalid={props['aria-invalid']}
           disabled={disabled}
           className={cn(
             'flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-left text-sm ring-offset-background',
@@ -209,6 +217,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <div className="border-b p-1">
             <Ariakit.Combobox
               ref={searchRef}
+              aria-label={copy.search.label}
               autoSelect
               onKeyDownCapture={withholdKeyFromList}
               placeholder={searchPlaceholder}
@@ -218,7 +227,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <ListArea onClick={returnFocusFromControl}>
             {unlistedOptions.length > 0 ? (
               <Ariakit.ComboboxList
-                aria-label="Selected"
+                aria-label={copy.search.selected}
                 className="max-h-32 overflow-y-auto border-b p-1"
               >
                 {unlistedOptions.map(renderItem)}
@@ -226,7 +235,10 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
             ) : null}
             {wrapList(
               <>
-                <Ariakit.ComboboxList aria-label="Options" className="max-h-64 overflow-y-auto p-1">
+                <Ariakit.ComboboxList
+                  aria-label={copy.search.options}
+                  className="max-h-64 overflow-y-auto p-1"
+                >
                   {renderOptions()}
                 </Ariakit.ComboboxList>
                 {statusText && visibleOptions?.length ? (

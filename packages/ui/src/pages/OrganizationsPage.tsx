@@ -28,15 +28,17 @@ import {
 import { CreateOrganizationModal } from '@template/ui/components/organizations/CreateOrganizationModal';
 import {
   createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
   usePaginatedData,
 } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { useAppStore } from '@template/ui/store';
 import { countBy } from 'es-toolkit';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 type Organization = NonNullable<MeReadManyOrganizationsResponse>['data'][number];
 
@@ -94,6 +96,14 @@ export const OrganizationsPage = () => {
     },
   });
 
+  const openOrganization = useCallback(
+    (org: Organization) => {
+      if (org.id === OPTIMISTIC_LIST_ITEM_ID) return;
+      navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof');
+    },
+    [navigateKeepingSearchParams],
+  );
+
   const columns = useMemo(
     () => [
       {
@@ -101,7 +111,20 @@ export const OrganizationsPage = () => {
         label: 'Organization',
         sortKey: 'name',
         skeleton: <SkeletonText width="10rem" />,
-        render: (org: Organization) => <span className="font-medium">{org.name}</span>,
+        render: (org: Organization) => (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={org.id === OPTIMISTIC_LIST_ITEM_ID}
+            className="h-auto whitespace-normal p-0 text-left font-medium"
+            onClick={(event) => {
+              event.stopPropagation();
+              openOrganization(org);
+            }}
+          >
+            {org.name}
+          </Button>
+        ),
       },
       {
         key: 'role',
@@ -122,7 +145,8 @@ export const OrganizationsPage = () => {
         label: 'Joined',
         sortKey: 'createdAt',
         skeleton: <SkeletonText width="5.5rem" />,
-        render: (org: Organization) => new Date(org.createdAt).toLocaleDateString(),
+        render: (org: Organization) =>
+          org.id === OPTIMISTIC_LIST_ITEM_ID ? 'Saving…' : dateDisplay.instant(org.createdAt),
       },
       {
         key: 'actions',
@@ -159,7 +183,7 @@ export const OrganizationsPage = () => {
         },
       },
     ],
-    [permissions, deleteMutation.mutate, spaceCountByOrg],
+    [permissions, deleteMutation.mutate, spaceCountByOrg, openOrganization],
   );
 
   const handleCreate = (name: string, slug: string) => {
@@ -189,9 +213,7 @@ export const OrganizationsPage = () => {
               keyExtractor={(org) => org.id}
               pagination={paginatedOrganizations.pagination}
               sort={paginatedOrganizations.sort}
-              onRowClick={(org: Organization) =>
-                navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
-              }
+              onRowClick={openOrganization}
               emptyMessage="You don't belong to any organizations yet"
               empty={{
                 icon: 'lucide:building-2',

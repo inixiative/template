@@ -26,6 +26,9 @@
     "./integrations/*": "./src/integrations/*.ts",
     "./flows": "./src/flows/index.ts",
     "./rules": "./src/rules/index.ts",
+    "./localization": "./src/localization/index.ts",
+    "./localization/*": "./src/localization/*.ts",
+    "./dates": "./src/dates.ts",
     "./logger": "./src/logger/index.ts",
     "./logger/*": "./src/logger/*.ts",
     "./adapter": "./src/adapter/index.ts",
@@ -56,6 +59,7 @@
     "./telemetry/*": "./src/telemetry/*.ts"
   },
   "dependencies": {
+    "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@inixiative/field-map": "^0.4.1",
     "@inixiative/integrations": "^0.11.0",
     "@inixiative/json-rules": "^4.16.4",
@@ -70,6 +74,7 @@
     "clsx": "^2.1.1",
     "consola": "^3.4.2",
     "es-toolkit": "^1.54.0",
+    "intl-messageformat": "^13.0.0",
     "pino": "^10.4.0",
     "safe-stable-stringify": "^3.0.1",
     "tailwind-merge": "^3.7.3",

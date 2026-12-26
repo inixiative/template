@@ -4,6 +4,7 @@
  * @partOf feature:integrations, feature:project, primitive:ui
  * @uses primitive:sdk
  */
+
 import type {
   IntegrationReadManyIntegrationResourcesResponse,
   IntegrationReadManyProjectIntegrationsResponse,
@@ -11,6 +12,7 @@ import type {
 import { isProjectCompatibleWithIntegration } from '@template/shared/integrations/projectIntegrationOwner';
 import type { ProjectResourceSpec } from '@template/shared/integrations/projectResourceSpecs';
 import { Button, CardContentSkeleton, Select } from '@template/ui/components/primitives';
+import { Checkbox } from '@template/ui/components/primitives/Checkbox';
 import type { IntegrationProjectsSetupIntegration } from '@template/ui/components/projects/IntegrationProjectsSetup';
 import {
   applyResourceAssignment,
@@ -139,19 +141,18 @@ export const ResourceAssignments = ({
               )}
             </div>
             {selected.projectSelection !== SKIP_RESOURCE && (
-              <label className="flex items-center gap-1.5 text-sm">
-                <input
-                  type="checkbox"
-                  checked={selected.isIdentity}
-                  onChange={(event) =>
-                    setAssignment(resource.id, {
-                      ...selected,
-                      isIdentity: event.target.checked,
-                    })
-                  }
-                />
+              <Checkbox
+                labelClassName="flex items-center gap-1.5 text-sm"
+                checked={selected.isIdentity}
+                onChange={(event) =>
+                  setAssignment(resource.id, {
+                    ...selected,
+                    isIdentity: event.target.checked,
+                  })
+                }
+              >
                 Project identity
-              </label>
+              </Checkbox>
             )}
           </div>
         );

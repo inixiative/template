@@ -16,6 +16,9 @@
     ]
   },
   "scripts": {
+    "ladle": "bun run --cwd packages/ui ladle",
+    "ladle:build": "bun run --cwd packages/ui ladle:build",
+    "test:browser:stories": "bun run --cwd packages/ui test:browser:stories",
     "postinstall": "bash ./scripts/postinstall.sh",
     "init": "NODE_ENV=development bun --env-file=.env.init init/index.tsx",
     "init:agent": "NODE_ENV=development bun --env-file=.env.init init/agent.ts",
