@@ -12,7 +12,7 @@ export const simpleSearchSchema = z
   .openapi({
     param: { in: 'query' },
     example: 'john',
-    description: 'Search across the searchable fields of the row and its to-one relations',
+    description: 'Search the text fields of the row and its to-one relations, never an id',
   });
 
 export const advancedSearchSchema = z

@@ -125,6 +125,11 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
 
     // Admin paginated listing
     const superadminApp = appFor(owner, [ownerMember], [ownerSpaceMember], { superadmin: true });
+    const unmatchedList = await ownerApp.fetch(
+      get(`/api/v1/project/${orgProject.id}/projectIntegrations?search=${orgIntegration.id}`),
+    );
+    expect((await parseSuccessBody<ProjectIntegration[]>(unmatchedList)).data).toEqual([]);
+
     const adminList = await superadminApp.fetch(get('/api/admin/projectIntegration'));
     expect(adminList.status).toBe(200);
     const { data: adminRows } = await parseSuccessBody<ProjectIntegration[]>(adminList);

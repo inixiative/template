@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma
  */
 import { z } from '@hono/zod-openapi';
-import { assertValidNarrowing } from '@inixiative/json-rules';
 import type { Prisma } from '@template/db';
 import { searchablePaths } from '@template/db/lens';
 import { buildOrderBySchema } from '#/lib/routeTemplates/filters/buildOrderBySchema';
@@ -115,9 +114,6 @@ export const buildRequest = <const T extends ResolvedRouteArgs>(
     filterLens,
     includeDeleted = false,
   } = routeArgs;
-
-  // projectLens silently drops unresolved paths, so validate the authored narrowing up front.
-  if (filterLens) assertValidNarrowing(filterLens);
 
   const searchableFields = filterLens ? searchablePaths(filterLens) : undefined;
 

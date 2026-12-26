@@ -46,7 +46,7 @@ export const customerRelationshipReadResponseSchema = CustomerRelationshipScalar
   ...providerSchema,
 });
 
-export const customerListFilterLens: LensNarrowing = {
+export const customerListFilterLens = {
   parent: lensFor('CustomerRelationship'),
   root: {
     picks: ['customerModel', 'acceptedKinds', 'createdAt', 'updatedAt'],
@@ -59,7 +59,7 @@ export const customerListFilterLens: LensNarrowing = {
       },
     },
   },
-};
+} satisfies LensNarrowing;
 
 export const providerListFilterLens: LensNarrowing = {
   parent: lensFor('CustomerRelationship'),

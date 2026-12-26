@@ -95,20 +95,25 @@ Defined in `apps/api/src/types/appEnv.ts`:
 
 ```typescript
 type AppVars = {
+  app: OpenAPIHono<AppEnv>;
   db: Db;
   txn: Prisma.TransactionClient | undefined;
-  app: Hono<AppEnv>;
   user: User | null;
-  organizationUsers: OrganizationUser[] | null;
+  organizationUsers: OrganizationUserWithEntitlements[] | null;
   organizations: Organization[] | null;
-  spaceUsers: SpaceUser[] | null;
+  spaceUsers: SpaceUserWithEntitlements[] | null;
   spaces: Space[] | null;
   token: TokenWithRelations | null;
   spoofedBy: User | null;
+  authCredentialKind: 'jwt' | 'token' | null;
+  jwtIsPlatformIssued: boolean;
+  jwtTwoFactorVerified: boolean;
+  jwtTwoFactorVerifiedAt: number | null;
   permix: Permix;
   requestId: string;
   resource: unknown;
-  resourceType: string | null;
+  resourceType: AccessorName | null;
+  routeArgs: ResolvedRouteArgs | null;
   filterLens: LensNarrowing | null;
 };
 
@@ -119,11 +124,11 @@ type AppEnv = { Variables: AppVars };
 |----------|------|-------------|
 | `db` | `Db` | Prisma client for database access |
 | `txn` | `TransactionClient \| undefined` | Active transaction client (if in txn) |
-| `app` | `Hono<AppEnv>` | App instance (for internal routing in batch API) |
+| `app` | `OpenAPIHono<AppEnv>` | App instance (for internal routing in batch API) |
 | `user` | `User \| null` | Authenticated user (user JWT or token) |
-| `organizationUsers` | `OrganizationUser[] \| null` | User's org members |
+| `organizationUsers` | `OrganizationUserWithEntitlements[] \| null` | User's org members |
 | `organizations` | `Organization[] \| null` | All orgs user belongs to (flattened) |
-| `spaceUsers` | `SpaceUser[] \| null` | User's space members |
+| `spaceUsers` | `SpaceUserWithEntitlements[] \| null` | User's space members |
 | `spaces` | `Space[] \| null` | All spaces user has access to (member + org owner) |
 | `token` | `TokenWithRelations \| null` | API token with relations |
 | `spoofedBy` | `User \| null` | Original admin when spoofing |
@@ -131,7 +136,7 @@ type AppEnv = { Variables: AppVars };
 | `permix` | `Permix` | Permission checker instance |
 | `requestId` | `string` | UUID for request tracing |
 | `resource` | `unknown` | Loaded resource from `:id` param |
-| `resourceType` | `string \| null` | Model name of loaded resource |
+| `resourceType` | `AccessorName \| null` | Model name of loaded resource |
 
 ---
 
@@ -141,45 +146,67 @@ Located in `apps/api/src/middleware/prepareRequestMiddleware.ts`. Runs first on 
 
 ```typescript
 export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) => {
-  const isBatch = c.req.path === '/api/batch';
+  const batchId = c.req.header('x-batch-id');
+  const batchContext = batchId ? batchContextById(batchId) : undefined;
 
-  // Batch requests: minimal context setup (full setup happens per sub-request)
-  if (isBatch) {
-    c.set('db', db);
-    await next();
-    return;
-  }
+  const requestId = batchContext?.baseContext.get('requestId') ?? Bun.randomUUIDv7();
 
-  const requestId = Bun.randomUUIDv7();
-
-  // Database client
   c.set('db', db);
-
-  // Request tracing
+  c.set('txn', batchContext ? db : undefined);
   c.set('requestId', requestId);
-  c.header('request-id', requestId);
-
-  // Fresh permission instance per request
   c.set('permix', createPermissions());
 
-  // Initialize auth context to null
-  c.set('user', null);
-  c.set('token', null);
-  c.set('spoofedBy', null);
+  if (batchContext) {
+    // App metadata is read-only, safe to reuse
+    c.set('app', batchContext.baseContext.get('app'));
 
-  // Initialize org/space context to null
-  c.set('organizationUsers', null);
-  c.set('organizations', null);
-  c.set('spaceUsers', null);
-  c.set('spaces', null);
+    // Deep clone mutable context to prevent mutation leakage between batch sub-requests
+    const keysToClone = [
+      'user',
+      'organizationUsers',
+      'organizations',
+      'spaceUsers',
+      'spaces',
+      'token',
+      'spoofedBy',
+    ] as const;
+    for (const key of keysToClone) {
+      const value = batchContext.baseContext.get(key);
+      c.set(key, value ? structuredClone(value) : null);
+    }
 
-  // Initialize resource context to null
+    c.set('authCredentialKind', batchContext.baseContext.get('authCredentialKind'));
+    c.set('jwtIsPlatformIssued', batchContext.baseContext.get('jwtIsPlatformIssued'));
+    c.set('jwtTwoFactorVerified', batchContext.baseContext.get('jwtTwoFactorVerified'));
+    c.set('jwtTwoFactorVerifiedAt', batchContext.baseContext.get('jwtTwoFactorVerifiedAt'));
+    if (c.get('user') || c.get('token')) await installPermissionsFromRequestContext(c);
+  } else {
+    c.set('user', null);
+    c.set('organizationUsers', null);
+    c.set('organizations', null);
+    c.set('spaceUsers', null);
+    c.set('spaces', null);
+    c.set('token', null);
+    c.set('spoofedBy', null);
+    c.set('authCredentialKind', null);
+    c.set('jwtIsPlatformIssued', false);
+    c.set('jwtTwoFactorVerified', false);
+    c.set('jwtTwoFactorVerifiedAt', null);
+  }
+
   c.set('resource', null);
   c.set('resourceType', null);
-  c.set('filterLens', null);  // Set by prepareMiddleware (from route's filterLens)
+  c.set('filterLens', null);
 
-  // Wrap in database scope for logging/tracing
-  await withLogScope('api', () => withLogScope(requestId, () => db.scope(requestId, next)));
+  c.header('request-id', requestId);
+
+  if (batchContext) {
+    await next();
+  } else {
+    await withLogContext({ requestId }, () =>
+      withLogScope('api', () => withLogScope(requestId, () => db.scope(requestId, next, 'api'))),
+    );
+  }
 };
 ```
 
@@ -244,9 +271,9 @@ Most context values can be accessed directly via `c.get()`:
 ```typescript
 const user = c.get('user');                    // User | null
 const token = c.get('token');                  // TokenWithRelations | null
-const organizationUsers = c.get('organizationUsers');  // OrganizationUser[] | null
+const organizationUsers = c.get('organizationUsers');  // OrganizationUserWithEntitlements[] | null
 const organizations = c.get('organizations');  // Organization[] | null
-const spaceUsers = c.get('spaceUsers');        // SpaceUser[] | null
+const spaceUsers = c.get('spaceUsers');        // SpaceUserWithEntitlements[] | null
 const spaces = c.get('spaces');                // Space[] | null
 const requestId = c.get('requestId');          // string
 const db = c.get('db');                        // Db
@@ -297,21 +324,27 @@ Located in `apps/api/src/lib/context/types.ts`.
 Tokens include all possible relations for permission setup:
 
 ```typescript
+type IntegrationWithRelations = WithTargetEntitlements<Integration> & {
+  organizationUser?: OrganizationUserWithEntitlements | null;
+  spaceUser?: SpaceUserWithEntitlements | null;
+};
+
 type TokenWithRelations = WithTargetEntitlements<Token> & {
   user: User | null;
   organization: Organization | null;
-  organizationUser: (WithTargetEntitlements<OrganizationUser> & {
-    organization: Organization;
-    user: User
-  }) | null;
+  organizationUser:
+    | (OrganizationUserWithEntitlements & { organization: Organization; user: User })
+    | null;
   space: Space | null;
-  spaceUser: (WithTargetEntitlements<SpaceUser> & {
-    organization: Organization;
-    organizationUser: OrganizationUser;
-    space: Space;
-    user: User
-  }) | null;
-  integration: WithTargetEntitlements<Integration> | null;
+  spaceUser:
+    | (SpaceUserWithEntitlements & {
+        organization: Organization;
+        organizationUser: OrganizationUser;
+        space: Space;
+        user: User;
+      })
+    | null;
+  integration: IntegrationWithRelations | null;
 };
 ```
 
@@ -420,6 +453,8 @@ c.set('resourceType', accessor);
 
 | Condition | Result |
 |-----------|--------|
+| `lookup` is `id` and param is not a UUIDv7 | 400 `id must be a uuidv7 (or pass `?lookup=<field>` to address by another column)` |
+| `lookup` is not a non-list `String` scalar field, or is sensitive/internal | 400 `Invalid lookup field: <lookup>` |
 | 0 results | 404 Resource not found |
 | 1 result | Sets resource context |
 | >1 results | 409 Multiple resources found |
@@ -439,11 +474,11 @@ violation: the `no-unique-violation-catches` rule ratchets them down per file. M
 
 ### Lookup Parameter
 
-By default, resources are looked up by `id`. Use `?lookup=` to query by other unique fields:
+By default, resources are looked up by `id` (which must be a UUIDv7, otherwise the request returns 400). Use `?lookup=` to query by other non-list `String` scalar fields that are neither sensitive nor internal:
 
 ```bash
-# Default - lookup by id
-GET /api/v1/organization/org_abc123
+# Default - lookup by id (UUIDv7)
+GET /api/v1/organization/01960c5a-3b4d-7e8f-9a0b-1c2d3e4f5a6b
 
 # Lookup by slug
 GET /api/v1/organization/acme-corp?lookup=slug

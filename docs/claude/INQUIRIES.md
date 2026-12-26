@@ -346,6 +346,7 @@ No row keyed to the space keeps the old org's membership, so reviving a membersh
 | `inviteOrganizationUser` | Organization `own` for a high role (owner/admin), `manage` otherwise | User `manage` |
 | `createSpace` | Organization `own` | The platform (superadmin) |
 | `updateSpace` | Space `own` (a space owner, or an org owner through `space.own → org.own`) | The platform (superadmin) |
+| `transferArtifact` | User, Organization, or Space `manage` | User, Organization, or Space `manage` |
 | `transferSpace` | Space: `own` on the space's organization (`{ rel: 'sourceSpace.organization', action: 'own' }`) | Organization `own` |
 | `changeEntitlements` | User `operate` plus `read` on the target record (`targetToken` when `targetModel = Token`, `targetIntegration` when `targetModel = Integration`) | Token `delete` (user actor) or Integration `manage` (user actor) |
 
@@ -394,7 +395,7 @@ Reading is by ownership channel because ancestor owner keys put the organization
 | `validateInquiryIsEditable` | update controller | draft, sent, or changesRequested |
 | `validateInquiryIsSendable` | `sendInquiry` | draft or changesRequested |
 | `validateInquiryIsResolvable` | `resolveInquiry` (inside its row-locked txn) | sent or changesRequested |
-| `validateInquiryNotExpired` | editable and resolvable checks | 410 when `expiresAt` is past |
+| `validateInquiryNotExpired` | sendable, editable, and resolvable checks | 410 when `expiresAt` is past |
 | `validateInquiryIsCancelable` | cancel controller | not yet in a terminal state |
 
 ### Create route permission pattern

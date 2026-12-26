@@ -62,7 +62,7 @@ Two credentials, both populate the same context. Both are bearer-only, and neith
 
 Both set `user`, `organizationUsers`, and configure `permix`.
 
-Why no sessions: a session is server state that every request must look up, and a session cookie is a second way in. Sessions lived on as the real credential under an earlier JWE cookie cache, and a revoked session stayed valid in that cache for up to 7 days. A user JWT is verified from its signature, and revocation is a per-user check in Redis ([Revocation and sign-out](#revocation-and-sign-out)).
+Why no sessions: a session is server state that every request must look up, and a session cookie is a second way in. Sessions lived on as the real credential under an earlier JWE cookie cache, and a revoked session stayed valid in that cache for up to 7 days. A user JWT is verified from its signature, and revocation checks the JWT's `ver` claim against `User.jwtVersion` ([Revocation and sign-out](#revocation-and-sign-out)).
 
 ---
 
@@ -74,7 +74,7 @@ Located in `apps/api/src/lib/auth.ts`. BetterAuth runs sign-up, sign-in, email v
 
 ```typescript
 export const auth = betterAuth({
-  database: prismaAdapter(db, { provider: 'postgresql' }),
+  database: prismaAdapter(dbAcceptingCreateManyAndUpdateMany, { provider: 'postgresql' }),
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.API_URL,
 
@@ -141,7 +141,7 @@ The plugin list lives in `apps/api/src/lib/auth/authPlugins.ts`. Its order matte
 
 1. expires the session cookie on the response;
 2. on `/callback/*` (the OAuth redirect) stops there, because the one-time token must still resolve to that session;
-3. otherwise signs the user's JWT (`signJWT` with `userJwtOptions()` from `apps/api/src/lib/auth/userJwt.ts`), deletes the session, and replaces the response body with:
+3. otherwise signs the user's JWT (`issueUserJwt` from `apps/api/src/lib/auth/issueUserJwt.ts`), deletes the session, and replaces the response body with:
 
 ```json
 { "token": "<jwt>", "expiresAt": "<ISO time>", "user": { "...": "..." } }
@@ -230,7 +230,7 @@ BetterAuth already implements the account changes a person makes: changing a pas
 
 The session token never leaves the helper except inside those headers, and the helper logs nothing. A BetterAuth `APIError` comes out as an `AppError` (`makeError`): a 4xx keeps its status and message; a 5xx becomes a plain 500; a 401 becomes a 409 "try again", because a 401 inside the call means a concurrent account change revoked the throwaway session, not that the caller's JWT is bad. Every call gets its own session, so concurrent calls never share or reuse one.
 
-Why not let the browser hold a short-lived session for one call (the first design): web and API are cross-site on the template's pr and staging hosts (`*.vercel.app`, `*.render.com`), where a SameSite=Lax cookie is never sent and third-party cookies are blocked, and a kept session was reachable through the one-time-token header. A server-side session never reaches a browser at all. The `bearer-only-auth` fence enforces that this file is the only one that builds a session credential: importing or re-exporting a cookie signer (`makeSignature`, `setRequestCookie`, `createHMAC`, …) from better-auth, `@better-auth/*` or better-call, a namespace import of a signer module, or any reference to `createSession`, anywhere else fails CI. The same fence names who may call the helper: importing `withThrowawaySession` (import, re-export, dynamic `import()`, `require`) outside `THROWAWAY_SESSION_CALLERS` in `scripts/ci/rules/lib/bearerOnlyAuth.ts` (today `meChangePassword`) fails CI, so each new caller is a one-line addition a reviewer sees.
+Why not let the browser hold a short-lived session for one call (the first design): web and API are cross-site on the template's pr and staging hosts (`*.vercel.app`, `*.render.com`), where a SameSite=Lax cookie is never sent and third-party cookies are blocked, and a kept session was reachable through the one-time-token header. A server-side session never reaches a browser at all. The `bearer-only-auth` fence enforces that this file is the only one that builds a session credential: importing or re-exporting a cookie signer (`makeSignature`, `setRequestCookie`, `createHMAC`, …) from better-auth, `@better-auth/*` or better-call, a namespace import of a signer module, or any reference to `createSession`, anywhere else fails CI. The same fence names who may call the helper: importing `withThrowawaySession` (import, re-export, dynamic `import()`, `require`) outside `THROWAWAY_SESSION_CALLERS` in `scripts/ci/rules/lib/bearerOnlyAuth.ts` (today `meChangePassword` and `verifyUserPassword`) fails CI, so each new caller is a one-line addition a reviewer sees.
 
 ### Change password
 
@@ -444,10 +444,11 @@ const authenticateToken = async (c: Context<AppEnv>) => {
   if (!signIn) return;
   if (signIn.fetched) await db.token.update({ where: { id: signIn.context.token.id }, data: { lastUsedAt: new Date() } });
   await setTokenContext(c, signIn.context);  // the actor is actorFromRecordOmittingSensitiveFields(Token, the token's scalar columns)
+  c.set('authCredentialKind', 'token');
 };
 
 export const tokenAuthMiddleware = async (c: Context<AppEnv>, next: Next) => {
-  if (!c.get('user')) {
+  if (!c.get('user') && !c.get('token')) {
     try {
       await authenticateToken(c);
     } catch (err) {
@@ -594,10 +595,11 @@ apiRouter.route('/internal', internalRouter);    // Shared-secret auth only
 apiRouter.use('/auth/*', authRateLimit);         // BetterAuth: the sign-in handshake
 apiRouter.all('/auth/*', (c) => auth.handler(c.req.raw));
 apiRouter.route('/unsubscribe', …);              // Public, signed link
-apiRouter.use('*', jwtAuthMiddleware);           // 2. User JWT
-apiRouter.use('*', tokenAuthMiddleware);         // 3. API token
-apiRouter.use('*', spoofMiddleware);             // 4. Superadmin spoofing (after user is resolved)
-apiRouter.use('*', auditActorMiddleware);        // 5. Actor context for audit logs
+apiRouter.use('*', jwtAuthMiddleware);                  // 2. User JWT
+apiRouter.use('*', tokenAuthMiddleware);                // 3. API token
+apiRouter.use('*', requireTwoFactorSessionMiddleware);  // 4. 2FA session gating (before spoofing)
+apiRouter.use('*', spoofMiddleware);                    // 5. Superadmin spoofing (after user is resolved)
+apiRouter.use('*', auditActorMiddleware);               // 6. Actor context for audit logs
 apiRouter.use('*', apiRateLimit);
 ```
 
@@ -623,9 +625,12 @@ jwtAuthMiddleware
   - Otherwise pass through unchanged
   ↓
 tokenAuthMiddleware
-  - If already has user (JWT) → skip
-  - If valid Bearer/URL token matches a Token row → set token, setUserContext()
+  - If already has user or token → skip
+  - If valid Bearer/URL token matches a Token row → setTokenContext(), authCredentialKind = 'token'
   - Otherwise pass through unchanged
+  ↓
+requireTwoFactorSessionMiddleware
+  - 2FA session gating (before spoofing)
   ↓
 spoofMiddleware
   - If superadmin + spoof header → replace user context
@@ -640,24 +645,37 @@ Located in `apps/api/src/middleware/auth/spoofMiddleware.ts`. Allows superadmins
 
 ```typescript
 export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
-  const user = c.get('user');
-  if (!user || !isSuperadmin(c)) return next();
+  // why: batch sub-requests inherit the parent batch's already-resolved identity and cannot re-spoof
+  if (isBatchSubRequest(c)) return next();
+  const spoofer = actingUser(c);
+  if (!spoofer || !isSuperadmin(c)) return next();
 
-  const rawEmail = c.req.header('x-spoof-user-email');
+  const rawEmail = c.req.header(SPOOF_USER_EMAIL_HEADER);
   if (!rawEmail) return next();
 
+  if (pendingTwoFactorAction(c, spoofer)) {
+    throw makeError({
+      status: 403,
+      message: 'Two-factor verification is required before spoofing another user',
+    });
+  }
+
   const spoofEmail = normalizeEmail(rawEmail);
+
   const spoofedBasic = await fetchUserByEmail(spoofEmail);
   if (!spoofedBasic) return next();
-  if (isSuperadminUser(spoofedBasic)) throw makeError({ status: 403, message: 'A superadmin cannot be spoofed' });
+  if (isSuperadminUser(spoofedBasic))
+    throw makeError({ status: 403, message: 'A superadmin cannot be spoofed' });
+
   const spoofedUser = await fetchUserWithRelations(spoofedBasic.id);
   if (!spoofedUser) return next();
 
+  c.set('spoofedBy', spoofer);
+  c.set('token', null);
   await setUserContext(c, spoofedUser);
-  c.set('spoofedBy', user);
-  c.header('x-spoofing-user-email', user.email);
-  c.header('x-spoofed-user-email', spoofEmail);
-  c.header('x-spoofed-user-id', spoofedUser.id);
+  c.header(SPOOFING_USER_EMAIL_HEADER, spoofer.email);
+  c.header(SPOOFED_USER_EMAIL_HEADER, spoofEmail);
+  c.header(SPOOFED_USER_ID_HEADER, spoofedUser.id);
 
   await next();
 };

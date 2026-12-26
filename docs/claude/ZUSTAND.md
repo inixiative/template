@@ -137,11 +137,13 @@ const theme = useAppStore((state) => state.ui.theme);
   client: BetterAuthClient;                         // the one BetterAuth client, created by the slice
   user: User | null;                                // /me minus memberships
   organizations: Record<string, Organization> | null; // keyed by id
+  organizationUsers: Record<string, OrganizationUser> | null; // keyed by organizationId
   spaces: Record<string, Space> | null;             // keyed by id
   spaceUsers: Record<string, SpaceUser> | null;     // keyed by spaceId
   strategy: AuthStrategy;                           // { type: 'login' } | { type: 'embed'; parentOrigin? }
   spoofUserEmail: string | null;                    // who we are spoofing (sent as a header)
   spoofingUserEmail: string | null;                 // the real superadmin, from x-spoofing-user-email
+  twoFactorAction: TwoFactorAction | null;
   isAuthenticated: boolean;
   isEmbedded: boolean;
   isInitialized: boolean;
@@ -157,8 +159,8 @@ Memberships are dictionaries, not arrays. `/me` is fetched and hydrated by
 #### initialize()
 
 Runs once (no-op when `isInitialized`). If a bearer token is stored, fetches `/me`,
-hydrates auth + permissions and authenticates the websocket. On failure it logs out and
-rethrows. Always sets `isInitialized`. Called by the `redirectToLoginUnlessAuthenticated` / `redirectAuthenticatedUserAwayFromPublicPage`
+hydrates auth + permissions and authenticates the websocket. On a refused session (`isSessionRefusedError`), it logs out; other errors are rethrown
+without logging out. Sets `isInitialized` unless an error is rethrown. Called by the `redirectToLoginUnlessAuthenticated` / `redirectAuthenticatedUserAwayFromPublicPage`
 route guards.
 
 #### refreshMe()
@@ -264,15 +266,12 @@ const permissions = useAppStore((state) => state.permissions);
     organization?: Organization;
     space?: Space;
   };
-  page: {
-    organization?: Organization;
-    space?: Space;
-  };
+  viewedRecords: ViewedRecords;
 }
 ```
 
 - **context**: the app-level context shown in the TenantContextSelector.
-- **page**: the record a page is about, passed to nav `access` checks.
+- **viewedRecords**: the record a page is about, passed to nav `access` checks.
 
 ### Actions
 
@@ -385,7 +384,7 @@ writes it back on change.
 
 ```typescript
 {
-  navigate: ((options: { to: string; search?: Record<string, string>; hash?: string }) => void) | null;
+  navigate: ((options: { to: string; search?: Record<string, string>; hash?: string; replace?: boolean }) => void) | null;
   navConfig: NavConfig | null;
   currentRouteMatch: RouteMatch | null;
   flowId: string | null;
@@ -407,7 +406,7 @@ writes it back on change.
 - `'spoof'`: keep only `spoof` and `flow`;
 - `'all'`: keep every current search param.
 
-The target's own query wins on conflicts; the current hash is kept unless the target sets one.
+Kept search params win over the target's own query on conflicts; the current hash is kept unless the target sets one.
 
 `useRegisterNavigation(navConfig)` in each app's `__root.tsx` wires `setNavigate` and
 `setNavConfig`, so code outside components can navigate.
@@ -658,7 +657,7 @@ packages/ui/src/store/
 │   ├── tenant.ts       # TenantSlice
 │   └── ui.ts           # UISlice
 ├── types/
-│   ├── client.ts, auth.ts, navigation.ts, permissions.ts, tenant.ts, ui.ts
+│   ├── queryClientAndWebsocket.ts, auth.ts, navigation.ts, permissions.ts, tenant.ts, ui.ts
 │   └── index.ts        # AppStore intersection + re-exports
 └── index.ts            # Composes useAppStore (shared by all apps)
 

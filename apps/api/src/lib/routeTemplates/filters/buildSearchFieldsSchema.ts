@@ -11,7 +11,7 @@ import {
   type PathProjection,
   projectLens,
 } from '@inixiative/json-rules';
-import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { omitSensitiveFieldsAndForeignKeys } from '@template/db/lens';
 import { isEmptyObject } from 'es-toolkit';
 import { leafFilterSchema } from '#/lib/routeTemplates/filters/filterComponents';
 
@@ -44,9 +44,9 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
 
 // Typed, Prisma-`where`-shaped filter schema for a route's filterLens: a nested tree
 // of per-kind filter leaves (to-one nested directly, to-many under some/every/none),
-// scoped to the lens's narrowed searchable (sensitive fields omitted) fields.
+// scoped to the lens's narrowed searchable (sensitive fields and foreign keys omitted) fields.
 export const buildSearchFieldsSchema = (filterLens: LensNarrowing): z.ZodTypeAny | undefined => {
-  const byPath = projectLens(omitSensitiveFieldsFromLens(filterLens));
+  const byPath = projectLens(omitSensitiveFieldsAndForeignKeys(filterLens));
   const shape = buildNodeShape(byPath, getLensRoot(filterLens).model);
   if (isEmptyObject(shape)) return undefined;
   // Combinators are advertised exactly one level deep: their children are plain nodes carrying

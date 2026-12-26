@@ -5,13 +5,13 @@
  * @uses none
  */
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
-import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { omitSensitiveFieldsAndForeignKeys } from '@template/db/lens/omitSensitiveFieldsAndForeignKeys';
 
 export const searchablePaths = (filterLens: LensNarrowing): string[] => {
   const rootKey = getLensRoot(filterLens).model;
   const paths: string[] = [];
   for (const [dottedPath, visit] of Object.entries(
-    projectLens(omitSensitiveFieldsFromLens(filterLens)),
+    projectLens(omitSensitiveFieldsAndForeignKeys(filterLens)),
   )) {
     const prefix = dottedPath === rootKey ? '' : dottedPath.slice(rootKey.length + 1);
     for (const [fieldName, entry] of Object.entries(visit.fields)) {

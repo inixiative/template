@@ -10,6 +10,7 @@ import type { Permix } from '@template/permissions';
 import { isIntegrationOnePer } from '@template/shared/integrations/integrationOnePer';
 import { omit, orderBy, pick } from 'es-toolkit';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
+import { includeIntegrationResponse } from '#/modules/integration/queries/integrationIncludes';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { findOrCreateIntegrationFamilyIdToJoin } from '#/modules/integrationFamily/services/findOrCreateIntegrationFamilyIdToJoin';
@@ -28,14 +29,13 @@ export const createIntegration = (
     validateIntegrationConfiguration(input);
     await validateIntegrationRole(writer, input);
 
-    const grantEntitlements = async (integration: Integration) => ({
-      ...integration,
-      targetEntitlements: await changeEntitlements(
-        writer,
-        { model: 'Integration', id: integration.id },
-        { add: entitlements },
-      ),
-    });
+    const grantEntitlements = async ({ id }: Integration) => {
+      await changeEntitlements(writer, { model: 'Integration', id }, { add: entitlements });
+      return db.integration.findUniqueOrThrow({
+        where: { id },
+        include: includeIntegrationResponse,
+      });
+    };
 
     const createJoiningItsFamily = async () =>
       grantEntitlements(
