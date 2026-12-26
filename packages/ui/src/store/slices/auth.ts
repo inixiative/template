@@ -13,7 +13,6 @@ import { signIn as signInFn } from '@template/ui/lib/auth/signIn';
 import { signInWithOneTimeToken } from '@template/ui/lib/auth/signInWithOneTimeToken';
 import { signUp as signUpFn } from '@template/ui/lib/auth/signUp';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
-import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import type { AuthMethod } from '@template/ui/lib/auth/types';
 import type { AppStore } from '@template/ui/store/types';

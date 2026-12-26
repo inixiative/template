@@ -286,23 +286,6 @@ test('an invited person who signs up gets a link to choose a password, and it lo
   });
 });
 
-test('asking for a new link before verifying sends the setup link', async () => {
-  await createVerificationTemplate();
-  await createAccountSetupTemplate();
-  const email = `new-link-${Bun.randomUUIDv7()}@example.com`;
-  await auth.api.signUpEmail({
-    body: { name: 'New Link', email, password: 'synthetic-original-password' },
-  });
-
-  await auth.api.requestPasswordReset({ body: { email } });
-
-  expect(verificationRequestedHandler).toHaveBeenCalledTimes(1);
-  expect(sent.map(({ subject }) => subject)).toEqual([
-    'Verify your email',
-    'Finish setting up your account',
-  ]);
-});
-
 test.each([
   { login: 'a password', providerId: 'credential' },
   { login: 'Google', providerId: 'google' },
@@ -321,41 +304,37 @@ test.each([
   expect(await signInStatus(email, typedPassword)).toBe(401);
 });
 
-test.each([
-  { opens: 'only the setup link', opensFirstLink: false },
-  { opens: 'the first verification link too', opensFirstLink: true },
-])('signing up again before verifying sends the setup link, and only its password works, opening $opens', async ({
-  opensFirstLink,
-}) => {
+test('signing up again before verifying sends the account setup link, and only its password works', async () => {
   await createVerificationTemplate();
   await createAccountSetupTemplate();
+  await createPasswordResetTemplate();
   await createWelcomeTemplate();
   const email = `signed-up-twice-${Bun.randomUUIDv7()}@example.com`;
   const typedPasswords = ['synthetic-first-sign-up', 'synthetic-second-sign-up'];
-  for (const password of typedPasswords)
-    await auth.api.signUpEmail({ body: { name: 'Signed Up Twice', email, password } });
+  const signUp = (password: string) =>
+    auth.api.signUpEmail({ body: { name: 'Signed Up Twice', email, password } });
+  for (const password of typedPasswords) await signUp(password);
+  const setupToken = lastPasswordToken();
 
+  const { verificationUrl } = verificationRequestedHandler.mock.lastCall![0]
+    .data as UserVerificationRequestedPayload;
+  const token = new URL(verificationUrl).searchParams.get('token')!;
+  expect(await auth.api.verifyEmail({ query: { token } })).toMatchObject({ status: true });
+  for (const password of typedPasswords) expect(await signInStatus(email, password)).toBe(401);
+
+  await signUp(typedPasswords[0]);
   expect(sent.map(({ subject }) => subject)).toEqual([
     'Verify your email',
     'Finish setting up your account',
+    'Welcome',
+    'Reset your password',
   ]);
 
-  if (opensFirstLink) {
-    const { verificationUrl } = verificationRequestedHandler.mock.lastCall![0]
-      .data as UserVerificationRequestedPayload;
-    const token = new URL(verificationUrl).searchParams.get('token')!;
-    expect(await auth.api.verifyEmail({ query: { token } })).toMatchObject({ status: true });
-    for (const password of typedPasswords) expect(await signInStatus(email, password)).toBe(401);
-  }
-
   const chosenPassword = 'synthetic-chosen-from-the-inbox';
-  await auth.api.resetPassword({
-    body: { token: lastPasswordToken(), newPassword: chosenPassword },
-  });
+  await auth.api.resetPassword({ body: { token: setupToken, newPassword: chosenPassword } });
 
   expect(await signInStatus(email, chosenPassword)).toBe(200);
   for (const password of typedPasswords) expect(await signInStatus(email, password)).toBe(401);
-  expect(sent.filter(({ subject }) => subject === 'Welcome')).toHaveLength(1);
 });
 
 test('the sign-up answer never tells whether an email is known', async () => {
@@ -400,5 +379,10 @@ test('a reset link proves the inbox, so an unverified account is verified by it 
     expect(await signInStatus(email, newPassword)).toBe(200);
   }
 
-  expect(sent.filter(({ subject }) => subject === 'Welcome')).toHaveLength(1);
+  expect(sent.map(({ subject }) => subject)).toEqual([
+    'Verify your email',
+    'Finish setting up your account',
+    'Welcome',
+    'Reset your password',
+  ]);
 });

@@ -367,7 +367,7 @@ test('logging in before verifying offers a new link', async () => {
 test.each([
   [
     'from=verificationLink&error=TOKEN_EXPIRED',
-    'This verification link is invalid or has expired. Log in to request a new one.',
+    'This verification link is invalid or has expired. If you can’t log in, choose “Forgot password?” and we’ll email you a link to choose your password.',
   ],
   ['error=access_denied', 'Log in failed. Please try again.access_denied'],
 ])('returning to login with %s says what went wrong', async (query, message) => {
