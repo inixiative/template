@@ -360,6 +360,17 @@ other lens. Everything a template does with a path or a rule goes through it:
   (`emailSurfaceSourceValues`). `emailRuleDecoration` offers what
   this template's lens admits: the recipient presets ("Recipient has tag" and "Recipient is in segment"),
   then one branch per slot present.
+- **Authoring in the web app.** Communications → Email templates opens the
+  [owner library](../../packages/ui/src/pages/EmailTemplatesPage.tsx) for the active user,
+  organization or space. Read access allows inspection. The lens and live preview require
+  create access. Editing also requires manage on a template owned by the current context.
+  Inherited templates stay read-only. Their preview uses the reading owner's scope.
+- **Live preview.** A pause in typing sends the current subject and MJML with the template's
+  slug, locale and kind to the owner's preview endpoint. The response supplies sample HTML,
+  the rendered subject, inbox line and preflight findings. The sandboxed preview disables
+  links and external assets. A previous render is labeled during updates and discarded on
+  error or a document change. Only Save writes changes. Inline edits to shared components
+  can affect other emails. Preview and Save never deliver a message.
 - **Inserting a variable.** The [email story](../../packages/ui/src/stories/email/EmailDrafts.stories.tsx)
   supplies an authorized source and its labels to `EmailVariablePicker`. The shared `LensFieldPicker`
   displays paths. Entering a collection opens a nested scope. Only choosing a value inserts text,

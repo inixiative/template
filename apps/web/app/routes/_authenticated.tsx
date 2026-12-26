@@ -7,6 +7,7 @@ import { createFileRoute, Outlet } from '@tanstack/react-router';
 import { AppShell, ErrorBoundary, RouteError, Unauthorized } from '@template/ui/components';
 import { redirectToLoginUnlessAuthenticated } from '@template/ui/guards';
 import { useSyncTenantContextWithUrlAndAuthorizeRoute } from '@template/ui/hooks';
+import { EmailDraftsProvider } from '@template/ui/hooks/email/EmailDraftsProvider';
 import { MasterDataPrefetcher } from '@template/ui/lib';
 
 const AuthenticatedLayout = () => {
@@ -15,7 +16,9 @@ const AuthenticatedLayout = () => {
   return (
     <AppShell>
       <MasterDataPrefetcher />
-      <ErrorBoundary>{isAuthorized ? <Outlet /> : <Unauthorized />}</ErrorBoundary>
+      <EmailDraftsProvider>
+        <ErrorBoundary>{isAuthorized ? <Outlet /> : <Unauthorized />}</ErrorBoundary>
+      </EmailDraftsProvider>
     </AppShell>
   );
 };

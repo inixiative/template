@@ -135,19 +135,20 @@ instance above the template switcher. Each model and authorized owner needs its 
 The record ID selects a draft. The list subscribes to `state.has(id)` for the badge and
 the editor to `state.get(id)` for changes. Opening a template creates no entry.
 
-Keep the saved record in the caller. The story simulates the server with two rows. A page
-should accept the authorized query result and update it with the response to Save. The draft
+Keep the saved record in the caller. The story simulates the server with two rows. The web page
+uses the authorized owner list and updates it with the response to Save. The draft
 store holds changed fields outside the shared store's DevTools middleware. It writes nothing
 to URLs or browser storage. The textarea owns its selection while mounted.
 
-Clear drops one record's edits without sending a request. Save captures the changed fields.
+Clear drops one record's edits. The web preview then renders the saved content. Save captures the changed fields.
 Typing can continue while that request runs. The matching response clears accepted changes
 and keeps later edits. A failed request leaves the edits available for retry. Only that
 record's Save and Clear are disabled during the request.
 
-The story discards the instance on exit. A routed editor must keep its instance above route
-changes, check current access before displaying drafts, and reset it when the session, actor
-or spoof identity changes. Retire inaccessible drafts when permission is lost. A response
+The story discards the instance on exit. In the web app,
+[`EmailDraftsProvider`](../../packages/ui/src/hooks/email/EmailDraftsProvider.tsx) lives above
+the authenticated outlet, so switching routes preserves edits. It separates owners, drops drafts
+when authoring permission is lost and resets on logout or an actor or spoof change. A response
 from before `reset()` cannot settle a new save under the same ID. Reloading loses unsaved work.
 
 ## 1. AuthSlice
