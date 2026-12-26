@@ -48,7 +48,8 @@ describe('emailRuleDecoration', () => {
     ).toEqual([...PRESETS.slice(0, 2), 'Recipient', 'Data', 'System']);
 
     const source = emailSurface(emailLens(emailOnly));
-    expect(validateDecoration(resolve(source), emailRuleDecoration(source))).toEqual([]);
+    const { facets } = emailRuleDecoration(source);
+    expect(validateDecoration(resolve(source), { facets })).toEqual([]);
   });
 
   it('every recipient and system field it shows but an id has a name written for people', () => {

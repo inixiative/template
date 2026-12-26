@@ -13,7 +13,7 @@ import {
 } from '@inixiative/rules-builder';
 import { SCOPE_ROOTS } from '@template/email/render/conditionParser';
 import type { EmailSurface } from '@template/email/rules/emailLens';
-import { lensFieldLabels } from '@template/shared/rules';
+import { SHARED_FIELD_LABELS } from '@template/shared/rules';
 import { startCase } from 'es-toolkit';
 
 type Quantifier = 'any' | 'none';
@@ -42,11 +42,26 @@ const FACETS: Facet[] = [
   ...SCOPE_ROOTS.map((root) => ({ path: root, label: startCase(root) })),
 ];
 
+const MODEL_LABELS = {
+  ...SHARED_FIELD_LABELS,
+  'EmailSystem.now': { label: 'Today’s date' },
+  'EmailSystem.platformName': { label: 'Platform name' },
+  'EmailSystem.unsubscribeUrl': { label: 'Unsubscribe link' },
+  'EmailSystem.webUrl': { label: 'Website address' },
+  'EmailSystem.year': { label: 'Current year' },
+  'OrganizationUser.role': { label: 'Role' },
+  'Segment.name': { label: 'Segment name' },
+  'SpaceUser.role': { label: 'Role' },
+  'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
+  'User.organizationUsers': { label: 'Organizations' },
+  'User.spaceUsers': { label: 'Spaces' },
+};
+
 /** What the email rule editor offers and calls each thing: the presets and branches this template's lens admits. */
 export const emailRuleDecoration = (source: EmailSurface): Decoration => {
   const surface = resolve(source);
   return {
     facets: FACETS.filter((facet) => !validateDecoration(surface, { facets: [facet] }).length),
-    labels: { models: lensFieldLabels(surface.lens) },
+    labels: { models: MODEL_LABELS },
   };
 };

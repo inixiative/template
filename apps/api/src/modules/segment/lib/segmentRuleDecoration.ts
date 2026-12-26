@@ -5,8 +5,7 @@
  * @uses primitive:shared
  */
 import type { Decoration, FacetCondition } from '@inixiative/rules-builder';
-import { lensFieldLabels } from '@template/shared/rules';
-import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
+import { SHARED_FIELD_LABELS } from '@template/shared/rules';
 
 type Quantifier = 'any' | 'none';
 
@@ -52,5 +51,35 @@ export const segmentRuleDecoration: Decoration = {
     { path: 'customerOrganization', label: 'Organization' },
     { path: 'customerSpace', label: 'Space' },
   ],
-  labels: { models: lensFieldLabels(segmentRuleLens) },
+  labels: {
+    models: {
+      ...SHARED_FIELD_LABELS,
+      CommunicationLog: { label: 'Messages' },
+      'CommunicationLog.channel': { label: 'Channel' },
+      'CommunicationLog.createdAt': { label: 'Created on' },
+      'CommunicationLog.kind': { label: 'Kind of message' },
+      'CommunicationLog.sentAt': { label: 'Sent on' },
+      'CommunicationLog.status': { label: 'Delivery status' },
+      Contact: { label: 'Contact details' },
+      'Contact.acceptedKinds': { label: 'Accepts these messages' },
+      'Contact.createdAt': { label: 'Added on' },
+      'Contact.deliverability': { label: 'Deliverability' },
+      'Contact.subtype': { label: 'Subtype' },
+      'Contact.type': { label: 'Type' },
+      'Contact.valueKey': { label: 'Address, number or username' },
+      'Contact.verifiedAt': { label: 'Verified on' },
+      'CustomerRelationship.acceptedKinds': { label: 'Accepts these messages' },
+      'CustomerRelationship.createdAt': { label: 'Customer since' },
+      'CustomerRelationship.customerModel': {
+        label: 'Kind of customer',
+        values: { User: { label: 'Person' } },
+      },
+      'CustomerRelationship.updatedAt': { label: 'Last changed' },
+      'Organization.createdAt': { label: 'Created on' },
+      'Space.createdAt': { label: 'Created on' },
+      'User.createdAt': { label: 'Added on' },
+      'User.emailVerified': { label: 'Email is verified' },
+      'User.lastLoginAt': { label: 'Last login' },
+    },
+  },
 };
