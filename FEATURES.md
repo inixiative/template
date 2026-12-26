@@ -474,7 +474,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ `CustomerRelationship` models a customer/provider pair, with User, Organization and Space branches on both axes. Segments operate on these relationships.
 - ✅ Both sides are listed for the signed-in user, an organization and a space: `/customers` (who they provide for) and `/providers` (whose customer they are), under `/me`, `/organization/:id` and `/space/:id`. Search covers names and emails, and a space's organization. `GET /customerRelationship/:id` reads one relationship with both parties, for whoever may read either of them.
 - ✅ `CustomerRelationshipSelect` finds a customer or provider in any form, one or several at a time ([COMPONENTS.md](docs/claude/FRONTEND/COMPONENTS.md#customerrelationshipselect)).
-- 🟡 The API can read a relationship. Creating one through the app is still a [proposal](./tickets/FEAT-039-members-as-customer-relationship-parties.md). The customer workflow needs to establish what each party can do before and after approval.
+- 🟡 The API can read a relationship. Creating one through the app is still a [proposal](./tickets/FEAT-039-members-as-customer-relationship-parties.md). An open question is when a purchase or signup counts as consent to start the relationship.
 
 ---
 
@@ -746,16 +746,18 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Coming Soon (Ticketed Roadmap)
 
-These four priorities support a startup launching with paying customers. CI and deployment are a separate engineering project.
+Finish files and billing first while work on the email builder continues. Custom fields and forms come next.
 
-| Priority | Current state | Next milestone |
-|---|---|---|
-| 1. Files | [Artifact sharing](./tickets/archived/FEAT-009-file-management.md) and [file versions](./tickets/archived/FEAT-029-file-storage-and-versioning.md) | Finish [bindings and copy-on-revoke](./tickets/FEAT-030-resource-bindings-and-lazy-copy.md), [webhooks](./tickets/FEAT-031-artifact-webhooks.md) and the [browser for sharing and version history](./tickets/FEAT-032-file-browser-ui.md). [#378](https://github.com/inixiative/template/pull/378) covers the first pass on bindings. |
-| 2. Billing | [#329](https://github.com/inixiative/template/pull/329) is in review | Mount the [billing](./tickets/FIN-001-financial-fiat.md) controls, send usage events and propagate account redaction to Polar. Verify checkout, the portal, webhooks, usage and cancellation in the sandbox. Feature gating follows the flag work. |
-| 3. Email builder | Template and component APIs, rules, preflight checks, delivery and logs | Build the [visual editor](./tickets/COMM-001-email-system.md) for composing, previewing and saving templates and reusable components. |
-| 4. Customer workflow, custom fields and forms | The app can look up existing customers and providers. Settings already use typed attributes. | Trace how someone becomes a customer, what they submit, who reviews it and what approval changes. Connect [custom fields](./tickets/FEAT-020-custom-fields-eav.md), [published forms](./tickets/FEAT-037-forms.md) and the [customer relationship proposal](./tickets/FEAT-039-members-as-customer-relationship-parties.md). |
+| Timing | Project | Current state | Next milestone |
+|---|---|---|---|
+| First | Files | [Artifact sharing](./tickets/archived/FEAT-009-file-management.md) and [file versions](./tickets/archived/FEAT-029-file-storage-and-versioning.md) | Finish [bindings and copy-on-revoke](./tickets/FEAT-030-resource-bindings-and-lazy-copy.md), [webhooks](./tickets/FEAT-031-artifact-webhooks.md) and the [browser for sharing and version history](./tickets/FEAT-032-file-browser-ui.md). [#378](https://github.com/inixiative/template/pull/378) covers the first pass on bindings. |
+| First | Billing | [#329](https://github.com/inixiative/template/pull/329) is in review | Mount the [billing](./tickets/FIN-001-financial-fiat.md) controls, send usage events and propagate account redaction to Polar. Verify checkout, the portal, webhooks, usage and cancellation in the sandbox. Feature gating follows the flag work. |
+| In parallel | Email builder | Template and component APIs, rules, preflight checks, delivery and logs | Build the [visual editor](./tickets/COMM-001-email-system.md) for composing, previewing and saving templates and reusable components. |
+| Next | Custom fields and forms | Settings already use typed attributes. | Use those attributes for [tenant-defined fields](./tickets/FEAT-020-custom-fields-eav.md). Publish [versioned forms](./tickets/FEAT-037-forms.md) and review submissions through inquiries. |
 
-**After the first four** finish [segment editing and member management](./tickets/FEAT-021-segments.md). Segment rules, reconciliation, membership overrides and list pages already exist.
+**Workflows** are a separate design question. Start with a case that needs several coordinated steps, such as [sending an invitation after a referral is approved](./tickets/FEAT-023-typed-inquiry-actions.md). Forms can ship independently of that work and of [member participation in customer relationships](./tickets/FEAT-039-members-as-customer-relationship-parties.md).
+
+**After fields and forms**, finish [segment editing and member management](./tickets/FEAT-021-segments.md). Segment rules, reconciliation, membership overrides and list pages already exist.
 
 **Deferred work** includes [feature flags](./tickets/FEAT-003-feature-flags.md) and [inheritance](./tickets/FEAT-022-feature-flag-inheritance.md). Revisit [persistent notifications](./tickets/FEAT-012-notifications.md) with a mobile app.
 

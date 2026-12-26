@@ -24,7 +24,7 @@
 
 ## Launch priorities
 
-See the [roadmap](./FEATURES.md#coming-soon-ticketed-roadmap) for shipped work and next steps. The four priorities are files, billing, the email builder and the customer workflow through custom fields and forms. Segment editing follows. Defer feature flags and revisit notifications with mobile. Track [CI and deployment](./tickets/INFRA-003-cicd.md) separately.
+See the [roadmap](./FEATURES.md#coming-soon-ticketed-roadmap) for shipped work and next steps. Finish files and billing first while work on the email builder continues. Custom fields and forms come next, followed by segment editing. Explore multi-step workflows separately. Defer feature flags and revisit notifications with mobile. Track [CI and deployment](./tickets/INFRA-003-cicd.md) separately.
 
 ## Security
 

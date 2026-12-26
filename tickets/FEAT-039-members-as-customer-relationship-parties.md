@@ -1,7 +1,7 @@
 # FEAT-039: Members as Customer Relationship Parties, and Asking to Become One
 
 **Status**: 📋 Backlog. The shape below needs Aron's yes before it is built.
-**Priority**: Clarifying the customer workflow is part of the fourth launch priority. The member model and inquiry design below remain proposals.
+**Priority**: Backlog. A User, Organization or Space can already play either role. Adding memberships and deciding how a relationship starts are separate proposals. Neither blocks forms.
 **Related**: [FEAT-021: Segments](./FEAT-021-segments.md), `docs/claude/ARTIFACTS.md` (*Sharing directly, or through a customer relationship*), template #396 (`partyActions`), [API-005](./API-005-route-permission-tags.md)
 **Created**: 2026-12-20
 

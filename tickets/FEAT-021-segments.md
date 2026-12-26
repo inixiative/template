@@ -2,7 +2,7 @@
 
 **Status**: In progress. Rule evaluation, list pages and manual membership APIs have shipped. The next screens let owners create and edit a segment and manage its members. See [Open](#open).
 **Assignee**: Aron
-**Priority**: After files, billing, email authoring and customer intake. Feature flags are independent follow-up work.
+**Priority**: After custom fields and forms. Feature flags are independent follow-up work.
 **Created**: 2026-09-09
 **Updated**: 2026-12-26
 

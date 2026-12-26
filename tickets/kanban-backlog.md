@@ -15,7 +15,6 @@ kanban
     FEAT-032-file-browser-ui
     FIN-001-financial-fiat
     FEAT-037-forms
-    FEAT-039-members-as-customer-relationship-parties
   CI project
     INFRA-003-cicd
   Backlog
@@ -56,6 +55,7 @@ kanban
     FEAT-014-ai-developer-experience
     FEAT-015-ai-dashboard-generator
     FEAT-016-inquiry-lineage-and-nesting
+    FEAT-039-members-as-customer-relationship-parties
     API-001-idempotency-and-safe-retries
     API-003-cursor-pagination-mode
     API-005-route-permission-tags
@@ -125,7 +125,6 @@ kanban
 - [FEAT-032](./FEAT-032-file-browser-ui.md) — Browse folders, share files and inspect versions.
 - [FIN-001](./FIN-001-financial-fiat.md) — Billing with Polar. [#329](https://github.com/inixiative/template/pull/329) is in review.
 - [FEAT-037](./FEAT-037-forms.md) — Published forms depend on the custom field work in FEAT-020.
-- [FEAT-039](./FEAT-039-members-as-customer-relationship-parties.md) — Decide what creates a customer relationship and what the customer can do. Member participation remains a proposal.
 
 The email builder and custom fields are on [Aron's board](./kanban-aron.md).
 
@@ -187,6 +186,7 @@ The email builder and custom fields are on [Aron's board](./kanban-aron.md).
 
 **Inquiry System Extensions:**
 - [FEAT-016: Inquiry Lineage & Nesting](./FEAT-016-inquiry-lineage-and-nesting.md) - parentInquiryId, metadata JSON, migration-spawned inquiries, child inquiry resolution
+- [FEAT-039](./FEAT-039-members-as-customer-relationship-parties.md) — Customer relationship requests and membership as a party remain proposals.
 
 **API Reliability:**
 - [API-001: Idempotency and Safe Retries](./API-001-idempotency-and-safe-retries.md) - Prevent duplicate side effects on retried writes
@@ -254,7 +254,7 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 **Product features**
 
 - [FEAT-018](./FEAT-018-transitions.md) — The transitions library shipped. FEAT-028 tracks the remaining inquiry work.
-- [FEAT-023](./FEAT-023-typed-inquiry-actions.md) — Typed inquiry actions
+- [FEAT-023](./FEAT-023-typed-inquiry-actions.md) — Distinguish rules for deciding an inquiry from actions on approval and workflows that wait for later outcomes.
 - [FEAT-029](./FEAT-029-settings-pages-and-provider-families.md) — Settings pages and provider families
 - [FEAT-033](./FEAT-033-transfer-project-inquiry.md) — Transfer project inquiry
 - [FEAT-034](./FEAT-034-integration-families.md) — Integration families shipped in #361. Review the remaining credential work.
@@ -281,9 +281,9 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 
 ## Quick Stats
 
-- **Launch priorities** — 6 tickets across the four priorities
+- **Launch priorities** — 5
 - **CI project** — 1
-- **Backlog** — 48
+- **Backlog** — 49
 - **Deferred** — 2
 - **To triage** — 41
 

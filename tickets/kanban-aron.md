@@ -75,13 +75,13 @@ kanban
 - [FEAT-011: Dates & Timezones](./FEAT-011-dates-timezones.md) - Timezone handling, recurring events
 
 - [FEAT-008](./FEAT-008-permissions-builder.md) — Visual permission editor using the shared rule renderer.
-- [FEAT-020](./FEAT-020-custom-fields-eav.md) — Fourth priority with customer intake and forms. Use the existing typed attributes.
+- [FEAT-020](./FEAT-020-custom-fields-eav.md) — Use the existing typed attributes for custom fields and forms after files and billing.
 
 See the [roadmap](../FEATURES.md#coming-soon-ticketed-roadmap) for product priorities and the [backlog](./kanban-backlog.md) for other tickets.
 
 ### 🚧 In Progress
 - [COMM-001](./COMM-001-email-system.md) — Build the visual email editor on the template, component and preflight APIs.
-- [FEAT-021](./FEAT-021-segments.md) — After the four launch priorities, finish the segment editor and membership screens.
+- [FEAT-021](./FEAT-021-segments.md) — After custom fields and forms, finish the segment editor and membership screens.
 - [INFRA-002](./INFRA-002-rules-builder.md) — The rule renderer shipped. Finish application integration and stories.
 - [INFRA-027](./INFRA-027-rate-limiter-atomicity-fail-open-scopes.md) — Rate limiting shipped in #108. Remaining work includes alerting and subscription limits.
 - [INFRA-029: Preset Facets with Variables](./INFRA-029-preset-facet-knobs.md) - rules-builder 0.26.1 shipped (`variable` slots on preset facets, builder-shape identity, `FacetCondition`); `presets` side-channel retirement pending

@@ -2,7 +2,7 @@
 
 **Status**: 🆕 Not Started
 **Assignee**: Aron
-**Priority**: Fourth launch priority, with [forms](./FEAT-037-forms.md) and the customer workflow.
+**Priority**: Next with [forms](./FEAT-037-forms.md) after files and billing.
 **Created**: 2026-08-27
 **Updated**: 2026-12-24 (the vocabulary table is replaced by a dictionary counted from the data and kept current by a delta job)
 
