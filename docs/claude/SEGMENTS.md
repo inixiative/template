@@ -131,7 +131,7 @@ the picker offers and calls each thing:
 - **Branches** to the person, organization or space behind the customer, which the picker does not offer by itself.
 - **Labels** for every model, field and list, written by hand in `labels.models` (`Model`, or `Model.field`). A
   branch has no label of its own; it takes its model's ("Person" is what `User` is called). The names the email rule
-  editor uses too are in `SHARED_FIELD_LABELS` (`@template/shared/rules`). `labels.paths` is for one exact place, as
+  editor uses too are in `SHARED_MODEL_LABELS` (`@template/shared/rules`). `labels.paths` is for one exact place, as
   the email editor's `sender` and `recipient`, which may both be a `User`. A field added to the lens shows its
   schema name until it is named.
 

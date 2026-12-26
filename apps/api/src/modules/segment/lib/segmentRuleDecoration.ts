@@ -5,7 +5,7 @@
  * @uses primitive:shared
  */
 import type { Decoration, FacetCondition } from '@inixiative/rules-builder';
-import { SHARED_FIELD_LABELS } from '@template/shared/rules';
+import { SHARED_MODEL_LABELS } from '@template/shared/rules';
 
 type Quantifier = 'any' | 'none';
 
@@ -53,7 +53,7 @@ export const segmentRuleDecoration: Decoration = {
   ],
   labels: {
     models: {
-      ...SHARED_FIELD_LABELS,
+      ...SHARED_MODEL_LABELS,
       CommunicationLog: { label: 'Messages' },
       'CommunicationLog.channel': { label: 'Channel' },
       'CommunicationLog.createdAt': { label: 'Created on' },

@@ -13,7 +13,7 @@ import {
 } from '@inixiative/rules-builder';
 import { SCOPE_ROOTS, type ScopeRoot } from '@template/email/render/conditionParser';
 import type { EmailSurface } from '@template/email/rules/emailLens';
-import { SHARED_FIELD_LABELS } from '@template/shared/rules';
+import { SHARED_MODEL_LABELS } from '@template/shared/rules';
 import { pickBy } from 'es-toolkit';
 
 type Quantifier = 'any' | 'none';
@@ -43,7 +43,7 @@ const FACETS: Facet[] = [
 ];
 
 const MODEL_LABELS = {
-  ...SHARED_FIELD_LABELS,
+  ...SHARED_MODEL_LABELS,
   'EmailSystem.now': { label: 'Today’s date' },
   'EmailSystem.platformName': { label: 'Platform name' },
   'EmailSystem.unsubscribeUrl': { label: 'Unsubscribe link' },
@@ -51,7 +51,7 @@ const MODEL_LABELS = {
   'EmailSystem.year': { label: 'Current year' },
   OrganizationUser: { label: 'Organizations' },
   'OrganizationUser.role': { label: 'Role' },
-  'Segment.name': { label: 'Segment name' },
+  'Segment.name': { label: 'Name' },
   SpaceUser: { label: 'Spaces' },
   'SpaceUser.role': { label: 'Role' },
   'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
@@ -72,7 +72,7 @@ export const emailRuleDecoration = (source: EmailSurface): Decoration => {
     facets,
     labels: {
       models: MODEL_LABELS,
-      paths: pickBy(SLOT_LABELS, (_, slot) => facets.some(({ path }) => path === slot)),
+      paths: pickBy(SLOT_LABELS, (_, root) => facets.some(({ path }) => path === root)),
     },
   };
 };
