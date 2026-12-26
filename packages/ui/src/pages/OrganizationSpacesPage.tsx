@@ -4,14 +4,16 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+
 import {
   type OrganizationReadManySpacesResponse,
   organizationReadManySpaces,
   organizationReadManySpacesQueryKey,
 } from '@template/sdk';
-import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
+import { Button, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { useAppStore } from '@template/ui/store';
 
 type Space = OrganizationReadManySpacesResponse['data'][number];
@@ -31,12 +33,25 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
     ),
   });
 
+  const openSpace = (space: Space) => tenant.switchToSpaceContext(space.id);
   const columns = [
     {
       key: 'name',
       label: 'Space',
       skeleton: <SkeletonText width="10rem" />,
-      render: (space: Space) => <span className="font-medium">{space.name}</span>,
+      render: (space: Space) => (
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-auto whitespace-normal p-0 text-left font-medium"
+          onClick={(event) => {
+            event.stopPropagation();
+            openSpace(space);
+          }}
+        >
+          {space.name}
+        </Button>
+      ),
     },
     {
       key: 'role',
@@ -51,7 +66,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
       key: 'createdAt',
       label: 'Created',
       skeleton: <SkeletonText width="5.5rem" />,
-      render: (space: Space) => new Date(space.createdAt).toLocaleDateString(),
+      render: (space: Space) => dateDisplay.instant(space.createdAt),
     },
   ];
 
@@ -67,7 +82,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
             data={spaces?.data}
             keyExtractor={(space) => space.id}
             pagination={paginatedSpaces.pagination}
-            onRowClick={(space: Space) => tenant.switchToSpaceContext(space.id)}
+            onRowClick={openSpace}
             emptyMessage="No spaces in this organization yet"
             empty={{
               icon: 'lucide:layout-grid',

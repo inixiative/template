@@ -2,11 +2,16 @@
  * @atlas
  * @kind component, componentPrimitive
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:shared
  */
+
 import { Icon } from '@iconify/react';
+import { makeMessageFormatter } from '@template/shared/localization';
 import { Button } from '@template/ui/components/primitives/Button';
+import { pagination } from '@template/ui/components/primitives/Pagination.localization';
+import { useLocalization } from '@template/ui/hooks/useLocalization';
 import { cn } from '@template/ui/lib/utils';
+import { useMemo } from 'react';
 
 export type PaginationProps = {
   currentPage: number;
@@ -70,11 +75,13 @@ export const Pagination = ({
   onPageSizeChange,
   className,
 }: PaginationProps) => {
+  const copy = useLocalization(pagination);
+  const pageLabel = useMemo(() => makeMessageFormatter(copy.page.number), [copy.page.number]);
+  const rangeLabel = useMemo(() => makeMessageFormatter(copy.range), [copy.range]);
   const showPageSizeSelector = onPageSizeChange && pageSize;
 
   if (totalPages <= 1 && !totalRecords && !showPageSizeSelector) return null;
 
-  // "Showing X-Y of Z results"
   const recordRange =
     totalRecords != null && pageSize != null && (currentPage - 1) * pageSize < totalRecords
       ? {
@@ -90,16 +97,13 @@ export const Pagination = ({
     <div className={cn('flex items-center justify-between gap-4 text-sm', className)}>
       {/* Left: record count + page size selector */}
       <div className="flex items-center gap-4 text-muted-foreground">
-        {recordRange && (
-          <span>
-            Showing {recordRange.from}–{recordRange.to} of {recordRange.total}
-          </span>
-        )}
+        {totalRecords === 0 && <span>{copy.empty}</span>}
+        {recordRange && <span>{rangeLabel(recordRange)}</span>}
         {showPageSizeSelector && (
           <div className="flex items-center gap-2">
-            <span>Rows</span>
+            <span>{copy.rows.label}</span>
             <select
-              aria-label="Rows per page"
+              aria-label={copy.rows.accessibleName}
               className={cn(
                 'h-8 rounded-md border border-input bg-background px-2 text-sm',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -127,7 +131,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(1)}
             disabled={currentPage === 1}
-            aria-label="First page"
+            aria-label={copy.page.first}
           >
             <Icon icon="lucide:chevrons-left" className="h-4 w-4" />
           </Button>
@@ -139,7 +143,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage === 1}
-            aria-label="Previous page"
+            aria-label={copy.page.previous}
           >
             <Icon icon="lucide:chevron-left" className="h-4 w-4" />
           </Button>
@@ -158,7 +162,7 @@ export const Pagination = ({
                 size="icon"
                 className="h-8 w-8"
                 onClick={() => onPageChange(page)}
-                aria-label={`Page ${page}`}
+                aria-label={pageLabel({ page })}
                 aria-current={page === currentPage ? 'page' : undefined}
               >
                 {page}
@@ -173,7 +177,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(currentPage + 1)}
             disabled={currentPage >= totalPages}
-            aria-label="Next page"
+            aria-label={copy.page.next}
           >
             <Icon icon="lucide:chevron-right" className="h-4 w-4" />
           </Button>
@@ -185,7 +189,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(totalPages)}
             disabled={currentPage >= totalPages}
-            aria-label="Last page"
+            aria-label={copy.page.last}
           >
             <Icon icon="lucide:chevrons-right" className="h-4 w-4" />
           </Button>

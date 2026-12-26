@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
 import type { MeReadManyOrganizationsResponse, MeReadResponse } from '@template/sdk';
 import { OrganizationsPage } from '@template/ui/pages/OrganizationsPage';
 import { useAppStore } from '@template/ui/store';
@@ -107,6 +107,38 @@ test('clicking sortable column headers requests the sorted list and cycles asc, 
       expect(requestedOrderBys).toContain('createdAt:asc');
       expect(joinedHeader.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
       expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
+    },
+  );
+});
+
+test('the organization name and the rest of its row open the same dashboard once each', async () => {
+  const actor = await buildActorInOrganization('viewer');
+  const [organization] = actor.me.organizations;
+  const [organizationUser] = actor.me.organizationUsers;
+  if (!organization || !organizationUser) throw new Error('the actor has no organization');
+  const navigate = mock(async () => {});
+  await withPage(
+    <OrganizationsPage />,
+    {
+      actor,
+      path: '/organizations',
+      routes: {
+        'GET /api/v1/me/organizations': () =>
+          jsonResponse<MeReadManyOrganizationsResponse>(
+            paginatedBody([{ ...organization, organizationUser }], { pageSize: 10 }),
+          ),
+      },
+    },
+    async () => {
+      useAppStore.getState().navigation.setNavigate(navigate);
+      const open = await screen.findByRole('button', { name: organization.name });
+      expect(screen.queryByRole('button', { name: 'Delete Example organization' })).toBeNull();
+      expect(open.tabIndex).toBe(0);
+      fireEvent.click(open);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith({ to: '/dashboard', search: { org: organization.id } });
+      fireEvent.click(screen.getByText('viewer'));
+      expect(navigate).toHaveBeenCalledTimes(2);
     },
   );
 });

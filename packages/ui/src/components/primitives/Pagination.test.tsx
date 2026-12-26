@@ -23,6 +23,17 @@ describe('Pagination', () => {
     return { onPageChange, onPageSizeChange };
   };
 
+  it('shows an empty message when only the page size control remains', () => {
+    renderPage(1, 0);
+    expect(screen.getByText('No results')).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeDefined();
+  });
+
+  it('formats a large range as a whole English message', () => {
+    renderPage(101, 12345, 10);
+    expect(screen.getByText('Showing 1,001–1,010 of 12,345')).toBeDefined();
+  });
+
   it.each([
     [1, 20, 'Showing 1–20 of 156'],
     [3, 20, 'Showing 41–60 of 156'],
