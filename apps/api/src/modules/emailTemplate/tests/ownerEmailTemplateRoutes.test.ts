@@ -18,6 +18,7 @@ import {
 } from '@template/db/test';
 import { tokenGuardedByPresenceCheck } from '@template/email/render/authoring';
 import { emailTemplateRouter } from '#/modules/emailTemplate';
+import type { EmailTemplatePreviewResult } from '#/modules/emailTemplate/services/emailTemplatePreview';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
@@ -107,6 +108,101 @@ describe('email template routes at an owner', () => {
     expect(data.previewText).toBe('Your week & more');
     expect(data.html).toContain('Hello Sample Recipient');
     expect(data.summary).toEqual({ errors: 0, warnings: 0 });
+  });
+
+  it('renders sample values and conditions without changing the template or later previews', async () => {
+    const emailSlug = slug();
+    const subject = 'Hi {{recipient.name}} / {{data.name}}';
+    const mjml = body(
+      '<mj-text>{{#if rule={"field":"recipient.name","operator":"equals","value":"Maya"}}}Matched{{else}}Other{{/if}} {{#each data.items as=item}}[{{item.name}}]{{/each}}</mj-text>',
+    ).replace('Your week &amp; more', 'For {{recipient.name}}');
+    const draft = { slug: emailSlug, subject, mjml };
+    const preview = async (sampleData?: object) => {
+      const res = await adminFetch(post(orgPath('/preview'), { ...draft, sampleData }));
+      return (await parseSuccessBody<EmailTemplatePreviewResult>(res)).data;
+    };
+    const result = await preview({
+      recipient: { name: 'Maya' },
+      data: { name: 'Digest', items: [{ name: 'One' }, { name: 'Two' }] },
+    });
+    expect(result.subject).toBe('Hi Maya / Digest');
+    expect(result.previewText).toBe('For Maya');
+    expect(result.html).toContain('Matched [One][Two]');
+    expect(result.sampleDefaults.recipient?.name).toBe('Sample Recipient');
+    expect(result.sampleDefaults.sender).toBeUndefined();
+    expect(result.sampleDefaults.system?.year).toBe(String(new Date().getUTCFullYear()));
+    const blank = await preview({ recipient: { name: '' }, data: { name: 'Digest' } });
+    expect(blank.subject).toBe('Hi  / Digest');
+    expect((await preview()).previewText).toBe('For Sample Recipient');
+    expect(await db.emailTemplate.count({ where: { slug: emailSlug } })).toBe(0);
+  });
+
+  it('binds synthetic membership roles to the authenticated organization without exposing owner keys', async () => {
+    const response = await adminFetch(
+      post(orgPath('/preview'), {
+        mjml: body(
+          '<mj-text>{{#each recipient.organizationUsers as=member}}[{{member.role}}]{{/each}}</mj-text>',
+        ),
+        sampleData: { recipient: { organizationUsers: [{ role: 'admin' }, { role: 'viewer' }] } },
+      }),
+    );
+    const { data } = await parseSuccessBody<EmailTemplatePreviewResult>(response);
+    expect(data.html).toContain('[admin][viewer]');
+    expect(JSON.stringify(data.sampleDefaults)).not.toContain(org.id);
+  });
+
+  it('checks nested sample values against the current owner and registered slug', async () => {
+    const path = orgPath('/preview');
+    const draft = {
+      slug: 'welcome',
+      mjml: CLEAN,
+      subject: 'Hi {{recipient.name}} / {{data.name}}',
+    };
+    const request = (sampleData: object) => post(path, { ...draft, sampleData });
+    const sample = { recipient: { name: 'Maya' }, data: { name: 'Other' } };
+    expect((await outsiderFetch(request(sample))).status).toBe(403);
+    const ok = await adminFetch(request(sample));
+    expect((await parseSuccessBody<EmailTemplatePreviewResult>(ok)).data.subject).toBe(
+      'Hi Maya / Other',
+    );
+    for (const invalid of [
+      { sender: { name: 'No sender' } },
+      { recipient: { name: 17 } },
+      { recipient: { spaceUsers: [] } },
+      { recipient: { organizationUsers: { role: 'admin' } } },
+      { recipient: { organizationUsers: [{ role: 'bad-role' }] } },
+      { recipient: { organizationUsers: [{ role: 'admin', organization: { id: 'another' } }] } },
+      { recipient: { organizationUsers: [{ organizationId: org.id }] } },
+      { data: { unknown: 'hidden' } },
+    ]) {
+      const denied = await adminFetch(request(invalid));
+      expect(denied.status).toBe(422);
+      expect(await denied.text()).not.toContain('hidden');
+    }
+    const system = await adminFetch(request({ system: { year: 1900 } }));
+    expect(system.ok).toBe(false);
+    const opaque = await adminFetch(
+      post(path, { mjml: CLEAN, sampleData: { data: { nested: { constructor: 'secret' } } } }),
+    );
+    expect(opaque.status).toBe(422);
+  });
+
+  it('excludes samples from save preflight and stored markup', async () => {
+    const sampleData = { recipient: { name: 'Maya' } };
+    const subject = 'Hi {{recipient.email}}';
+    const draft = { slug: slug(), name: 'Ours', subject, mjml: CLEAN };
+    expect((await adminFetch(post(orgPath(), { ...draft, sampleData }))).status).toBe(422);
+    const created = await adminFetch(post(orgPath(), draft));
+    expect(created.status).toBe(201);
+    const { data: own } = await parseSuccessBody<EmailTemplate>(created);
+    const updated = await adminFetch(
+      patch(`/api/v1/emailTemplate/${own.id}`, { name: 'Renamed', sampleData }),
+    );
+    expect(updated.status).toBe(422);
+    const saved = await db.emailTemplate.findUniqueOrThrow({ where: { id: own.id } });
+    expect(saved.subject).toBe(subject);
+    expect(saved.mjml).toContain('recipient.name');
+    expect(JSON.stringify(saved)).not.toContain('Maya');
   });
 
   it('creates an organization email, refuses a second one at the slug, and refuses a draft that fails preflight', async () => {

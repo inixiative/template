@@ -13,7 +13,10 @@ import {
 export const assertEmailTemplatePreflightPasses = async (
   input: EmailTemplatePreviewInput,
 ): Promise<void> => {
-  const { findings } = await emailTemplatePreview(input, { isLocated: false });
+  const { findings } = await emailTemplatePreview(
+    { ...input, sampleData: undefined },
+    { isLocated: false },
+  );
   const errors = findings.filter((finding) => finding.severity === 'error');
   if (!errors.length) return;
   throw makeError({

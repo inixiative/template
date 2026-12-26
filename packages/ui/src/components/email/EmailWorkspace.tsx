@@ -11,26 +11,47 @@ import {
   type MeReadManyEmailTemplatesResponse,
 } from '@template/sdk';
 import { EmailPreview } from '@template/ui/components/email/EmailPreview';
+import {
+  type DrawerState,
+  EmailPreviewDrawer,
+} from '@template/ui/components/email/EmailPreviewDrawer';
+import { emailPreviewDrawer } from '@template/ui/components/email/EmailPreviewDrawer.localization';
 import { EmailTemplateEditor } from '@template/ui/components/email/EmailTemplateEditor';
 import { emailTemplateEditor } from '@template/ui/components/email/EmailTemplateEditor.localization';
+import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
+import { ResponsiveDrawer } from '@template/ui/components/layout/ResponsiveDrawer';
+import { Button } from '@template/ui/components/primitives/Button';
+import type { draftsForOwner } from '@template/ui/hooks/email/EmailDraftsProvider';
 import type { EmailTemplateEditorProps } from '@template/ui/hooks/email/useEmailTemplateEditor';
 import { useEmailTemplateLens } from '@template/ui/hooks/email/useEmailTemplateLens';
+import { useEmailTemplatePreview } from '@template/ui/hooks/email/useEmailTemplatePreview';
 import { useLocalization } from '@template/ui/hooks/useLocalization';
+import { useMediaQuery } from '@template/ui/hooks/useMediaQuery';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import type { emailTemplateQueries } from '@template/ui/lib/email/emailTemplateQueries';
 import type { TenantContext } from '@template/ui/store/types/tenant';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 type Props = {
   context: TenantContext;
+  samples: ReturnType<typeof draftsForOwner>['samples'];
+  drawer: DrawerState;
   template: EmailTemplateReadResponse['data'];
   queries: ReturnType<typeof emailTemplateQueries>;
   drafts: EmailTemplateEditorProps['drafts'];
 };
 
-const EditableTemplate = ({ context, template, queries, drafts }: Props) => {
+const EditableTemplate = ({ context, template, queries, drafts, samples, drawer }: Props) => {
   const copy = useLocalization(emailTemplateEditor);
   const { surface, failed, refreshing } = useEmailTemplateLens(context, template);
   const cache = useQueryClient();
+  const labels = useLocalization(emailPreviewDrawer);
+  const compact = useMediaQuery('(max-width: 1023px)');
+  const [modal, setModal] = useState(false);
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const docked = !compact && !drawer.collapsed;
   const { slug, locale, kind } = template;
   if (!surface && !refreshing)
     return (
@@ -59,43 +80,81 @@ const EditableTemplate = ({ context, template, queries, drafts }: Props) => {
   };
 
   return (
-    <div className="grid min-w-0 divide-y xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+    <DetailPanel
+      header={
+        <div className="flex items-center justify-end gap-3 px-4 py-2">
+          <Button
+            type="button"
+            ref={toggle}
+            variant="ghost"
+            size="sm"
+            aria-expanded={compact ? modal : docked}
+            onClick={() => (compact ? setModal(true) : drawer.setCollapsed(docked))}
+          >
+            {docked ? labels.collapse : labels.open}
+          </Button>
+        </div>
+      }
+      split={docked && <div ref={setTarget} />}
+    >
       <EmailTemplateEditor
         template={template}
         drafts={drafts}
         save={save}
         source={surface?.source}
         decoration={surface?.decoration}
-        preview={(value) =>
-          surface ? (
-            <EmailPreview render={queries.preview} draft={{ slug, locale, kind, ...value }} />
+        preview={(value) => {
+          const panel = surface ? (
+            <EmailPreviewDrawer
+              id={template.id}
+              samples={samples}
+              surface={surface}
+              render={queries.preview}
+              draft={{ slug, locale, kind, ...value }}
+              drawer={drawer}
+            />
           ) : (
             <p role="status" className="p-6 text-sm">
               {copy.loading}
             </p>
-          )
-        }
+          );
+          if (compact)
+            return (
+              <ResponsiveDrawer
+                title={template.name}
+                isOpen={modal}
+                onClose={() => setModal(false)}
+                finalFocus={toggle}
+              >
+                {panel}
+              </ResponsiveDrawer>
+            );
+          return docked && target ? createPortal(panel, target) : null;
+        }}
       />
       {template.componentSlugs.length > 0 && (
-        <p className="px-6 py-3 text-sm text-muted-foreground xl:col-span-2">
+        <p className="px-6 py-3 text-sm text-muted-foreground">
           {copy.shared} {template.componentSlugs.join(', ')}
         </p>
       )}
-    </div>
+    </DetailPanel>
   );
 };
 
 export const EmailWorkspace = ({ editable, ...props }: Props & { editable: boolean }) => {
+  return editable ? <EditableTemplate {...props} /> : <ReadOnlyTemplate {...props} />;
+};
+
+const ReadOnlyTemplate = ({ template, queries }: Props) => {
   const copy = useLocalization(emailTemplateEditor);
-  if (editable) return <EditableTemplate {...props} />;
-  const { template, queries } = props;
   const { slug, locale, kind, subject, mjml } = template;
+  const result = useEmailTemplatePreview(queries.preview, { slug, locale, kind, subject, mjml });
   return (
     <div className="mx-auto w-full max-w-3xl">
       <p className="px-6 pt-5 text-sm text-muted-foreground">
         {template.name} · {copy.readOnly}
       </p>
-      <EmailPreview render={queries.preview} draft={{ slug, locale, kind, subject, mjml }} />
+      <EmailPreview result={result} />
     </div>
   );
 };

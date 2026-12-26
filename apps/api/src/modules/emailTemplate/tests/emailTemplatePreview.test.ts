@@ -12,6 +12,7 @@ import {
 } from '@template/db/test';
 import { adminEmailTemplateRouter } from '#/modules/emailTemplate';
 import { emailTemplatePreview } from '#/modules/emailTemplate/services/emailTemplatePreview';
+import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
 import { createTestApp } from '#tests/createTestApp';
 import { parseSuccessBody, post } from '#tests/utils/request';
 
@@ -36,6 +37,70 @@ type Body = {
 };
 
 describe('emailTemplatePreview', () => {
+  it('applies stored recipient picks to defaults and overrides alike', async () => {
+    const draft = { slug: 'sample-picks', locale: 'en', subject: 'Hello', mjml: COMPLETE };
+    await createEmailTemplate({
+      ...draft,
+      ownerModel: 'default',
+      lens: { recipient: { picks: ['email'] } },
+    });
+    const preview = await emailTemplatePreview(draft);
+    expect(preview.sampleDefaults.recipient).toEqual({ email: 'recipient@example.com' });
+    await expect(
+      emailTemplatePreview({
+        ...draft,
+        sampleData: { recipient: { name: 'Hidden' } },
+      }),
+    ).rejects.toThrow('Sample data must match');
+  });
+
+  it('accepts typed relation rows with permitted enum values', async () => {
+    const preview = await emailTemplatePreview({
+      locale: 'en',
+      subject: 'Memberships',
+      mjml: COMPLETE.replace(
+        'Hello {{recipient.name}}',
+        '{{#each recipient.organizationUsers as=member}}[{{member.role}}]{{/each}}',
+      ),
+      sampleData: { recipient: { organizationUsers: [{ role: 'admin' }, { role: 'viewer' }] } },
+    });
+    expect(preview.html).toContain('[admin][viewer]');
+  });
+
+  it('binds a synthetic role to the preview space and rejects another space', async () => {
+    const draft = {
+      ownerModel: 'Space' as const,
+      organizationId: 'org',
+      spaceId: 'studio',
+      locale: 'en',
+      mjml: COMPLETE.replace(
+        'Hello {{recipient.name}}',
+        '{{#each recipient.spaceUsers as=member}}[{{member.role}}]{{/each}}',
+      ),
+    };
+    const preview = await emailTemplatePreview({
+      ...draft,
+      sampleData: { recipient: { spaceUsers: [{ role: 'admin' }] } },
+    });
+    expect(preview.html).toContain('[admin]');
+    await expect(
+      emailTemplatePreview({
+        ...draft,
+        sampleData: { recipient: { spaceUsers: [{ role: 'admin', space: { id: 'elsewhere' } }] } },
+      }),
+    ).rejects.toThrow('Sample data must match');
+  });
+
+  it('always uses the canonical sample for save preflight', async () => {
+    const draft = {
+      locale: 'en',
+      subject: 'Hello',
+      mjml: COMPLETE,
+      sampleData: { recipient: { name: 42 } },
+    };
+    await expect(assertEmailTemplatePreflightPasses(draft)).resolves.toBeUndefined();
+  });
+
   it('locates an empty image source', async () => {
     const image = '<mj-image alt="Logo" src=" " />';
     const mjml = COMPLETE.replace(/<mj-image[^>]*>/, image);

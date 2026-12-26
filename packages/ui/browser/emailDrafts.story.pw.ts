@@ -24,7 +24,9 @@ test('insert an authorized field and keep each draft through navigation and a de
   const drafts = page.getByText('Draft', { exact: true });
   const save = button('Save');
   const clear = button('Clear');
-  await openStory(story, body);
+  const source = page.getByRole('tab', { name: 'MJML' });
+  await openStory(story, source);
+  await source.click();
   const initialSubject = await subject.inputValue();
   const initialBody = await body.inputValue();
   expect(initialBody).toContain('Hello there');
@@ -57,6 +59,7 @@ test('insert an authorized field and keep each draft through navigation and a de
   await expect(welcome).toContainText('Draft');
 
   await digest.press('Enter');
+  await source.click();
   const digestSubject = await subject.inputValue();
   await picker.press('Enter');
   await search.fill('recipient');
@@ -112,7 +115,9 @@ test('choosing a field before positioning the cursor explains how to insert it',
   openStory,
 }) => {
   const body = page.getByRole('textbox', { name: 'MJML body' });
-  await openStory(story, body);
+  const source = page.getByRole('tab', { name: 'MJML' });
+  await openStory(story, source);
+  await source.click();
   const original = await body.inputValue();
   await page.getByRole('combobox', { name: 'Insert field' }).click();
   await page.getByRole('option', { name: /Recipient.*name/i }).click();
@@ -122,4 +127,34 @@ test('choosing a field before positioning the cursor explains how to insert it',
     'Place the cursor in the body and choose the field again',
   );
   await expect(page.getByText('Draft', { exact: true })).toHaveCount(0);
+});
+
+test('caret moves split undo steps and history follows the document across modes', async ({
+  page,
+  openStory,
+}) => {
+  const first = page.getByRole('button', { name: /Text Hello there/ });
+  await openStory(story, first);
+  await first.click();
+  const content = page.getByRole('textbox', { name: 'Content' });
+  await content.fill('Hello Maya');
+  await content.press('Home');
+  await content.press('X');
+  await expect(content).toHaveValue('XHello Maya');
+  await content.press('Control+z');
+  await expect(content).toHaveValue('Hello Maya');
+  await content.press('Control+Shift+z');
+  await content.press('Y');
+  await content.press('Control+z');
+  await expect(content).toHaveValue('XHello Maya');
+  await page.getByRole('tab', { name: 'MJML' }).click();
+  const source = page.getByRole('textbox', { name: 'MJML body' });
+  await expect(source).toBeFocused();
+  await source.press('Z');
+  await expect(source).toHaveValue(/<mj-text>ZXHello Maya<\/mj-text>/);
+  await source.press('Control+z');
+  await source.press('Control+z');
+  await expect(source).toHaveValue(/<mj-text>Hello Maya<\/mj-text>/);
+  await page.getByRole('tab', { name: 'Visual' }).click();
+  await expect(content).toHaveValue('Hello Maya');
 });

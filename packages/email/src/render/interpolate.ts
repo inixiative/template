@@ -30,7 +30,9 @@ const platformName = () => upperFirst(process.env.PROJECT_NAME ?? 'Template');
 
 const DATE_FORMAT = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' } as const;
 
-const SYSTEM_TOKEN_RESOLVERS: Record<SystemTokenName, (now: Date, locale?: string) => string> = {
+export const SYSTEM_TOKEN_RESOLVERS: Readonly<
+  Record<SystemTokenName, (now: Date, locale?: string) => string>
+> = {
   now: (now, locale) => {
     try {
       return now.toLocaleDateString(locale, DATE_FORMAT);

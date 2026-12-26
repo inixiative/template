@@ -365,6 +365,18 @@ other lens. Everything a template does with a path or a rule goes through it:
   organization or space. Read access allows inspection. The lens and live preview require
   create access. Editing also requires manage on a template owned by the current context.
   Inherited templates stay read-only. Their preview uses the reading owner's scope.
+- **Editing modes.** Visual derives editable ranges from the current MJML. Choose a block
+  to change its text or attributes. Drag or use the arrow controls to move it among
+  siblings in the same column or hero. Components, slots, branching logic and custom
+  HTML stay intact. Select one and use Edit in MJML to work directly on its source.
+  Undo and redo span both modes. AI chat is a placeholder.
+- **Preview drawer.** On desktop the panel stays open until collapsed. On narrow screens
+  Open preview opens a modal. Sample data shows fields from the authorized lens.
+  The optional preview request field `sampleData` accepts recipient, sender and data
+  overrides. The server validates them against the current lens, supplies synthetic
+  `sampleDefaults` and computes system values. Overrides stay out of the template
+  write, save preflight and delivery. For example, a sample recipient named Maya
+  can render a greeting, but Save still requires a fallback for a nullable name.
 - **Live preview.** A pause in typing sends the current subject and MJML with the template's
   slug, locale and kind to the owner's preview endpoint. The response supplies sample HTML,
   the rendered subject, inbox line and preflight findings. The sandboxed preview disables

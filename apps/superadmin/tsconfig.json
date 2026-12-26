@@ -5,6 +5,7 @@
       "#/*": ["./app/*"],
       "@template/db": ["../../packages/db/src/index.ts"],
       "@template/db/*": ["../../packages/db/src/*"],
+      "@template/email/*": ["../../packages/email/src/*"],
       "@template/permissions": ["../../packages/permissions/src/index.ts"],
       "@template/permissions/*": ["../../packages/permissions/src/*"],
       "@template/shared": ["../../packages/shared/src/index.ts"],

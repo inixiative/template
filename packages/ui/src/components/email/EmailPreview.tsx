@@ -4,23 +4,25 @@
  * @partOf feature:email
  * @uses primitive:ui
  */
-import type { MePreviewEmailTemplateData } from '@template/sdk';
+import { emailPreviewDrawer } from '@template/ui/components/email/EmailPreviewDrawer.localization';
 import { emailTemplateEditor } from '@template/ui/components/email/EmailTemplateEditor.localization';
-import { useEmailTemplatePreview } from '@template/ui/hooks/email/useEmailTemplatePreview';
+import type { useEmailTemplatePreview } from '@template/ui/hooks/email/useEmailTemplatePreview';
 import { useLocalization } from '@template/ui/hooks/useLocalization';
 import { emailPreviewDocument } from '@template/ui/lib/email/emailPreviewDocument';
-import type { emailTemplateQueries } from '@template/ui/lib/email/emailTemplateQueries';
+
 import { useMemo } from 'react';
 
 type Props = {
-  draft: MePreviewEmailTemplateData['body'];
-  render: ReturnType<typeof emailTemplateQueries>['preview'];
+  result: ReturnType<typeof useEmailTemplatePreview>;
+  custom?: boolean;
 };
 
-export const EmailPreview = ({ draft, render }: Props) => {
+export const EmailPreview = ({ result, custom }: Props) => {
   const copy = useLocalization(emailTemplateEditor);
-  const { preview, pending, empty, error } = useEmailTemplatePreview(render, draft);
+  const drawer = useLocalization(emailPreviewDrawer);
+  const { preview, pending, empty, error } = result;
   const html = preview?.html;
+  const status = custom ? drawer.custom : copy.sample;
   const loading = preview ? copy.updating : copy.rendering;
   const srcDoc = useMemo(() => (html ? emailPreviewDocument(html) : undefined), [html]);
   return (
@@ -28,7 +30,7 @@ export const EmailPreview = ({ draft, render }: Props) => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold tracking-tight">{copy.preview}</h2>
         <span role="status" className="text-sm text-muted-foreground">
-          {pending ? loading : copy.sample}
+          {pending ? loading : status}
         </span>
       </div>
       {empty && <p className="text-sm text-muted-foreground">{copy.empty}</p>}

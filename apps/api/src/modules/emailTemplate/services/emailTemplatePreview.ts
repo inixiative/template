@@ -7,7 +7,9 @@
 import type { CommunicationKind } from '@template/db';
 import { type PreflightResult, runPreflight } from '@template/email/preflight';
 import { mjmlPreviewText } from '@template/email/render/authoring';
+import type { Variables } from '@template/email/render/interpolate';
 import { collectConditionFieldPaths } from '@template/email/rules/collectHydrationPaths';
+import type { EmailPreviewSampleData } from '#/modules/emailTemplate/schemas/emailPreviewSampleData.schema';
 import {
   type EmailDraftInput,
   renderEmailDraft,
@@ -19,14 +21,15 @@ export type EmailTemplatePreviewResult = PreflightResult & {
   html: string;
   subject: string;
   previewText: string;
+  sampleDefaults: Variables;
 };
 
 // One render serves both the preview and its preflight; save runs the same checks unlocated.
 export const emailTemplatePreview = async (
-  input: EmailTemplatePreviewInput,
+  input: EmailTemplatePreviewInput & { sampleData?: EmailPreviewSampleData },
   { isLocated = true }: { isLocated?: boolean } = {},
 ): Promise<EmailTemplatePreviewResult> => {
-  const rendered = await renderEmailDraft(input);
+  const rendered = await renderEmailDraft(input, input.sampleData);
   const preflight = await runPreflight({
     mjml: rendered.expandedMjml,
     dependentFindings: rendered.dependentFindings,
@@ -41,6 +44,7 @@ export const emailTemplatePreview = async (
   });
   return {
     html: rendered.html,
+    sampleDefaults: rendered.sampleDefaults,
     subject: rendered.subject,
     previewText: mjmlPreviewText(rendered.interpolatedMjml).trim(),
     ...preflight,

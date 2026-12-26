@@ -130,7 +130,7 @@ const theme = useAppStore((state) => state.ui.theme);
 ## Editor drafts
 
 The [email story](../../packages/ui/src/stories/email/EmailDrafts.stories.tsx) keeps one
-[`makeEditorDrafts<EmailTemplateFields>()`](../../packages/ui/src/store/editors/makeEditorDrafts.ts)
+[`makeEmailDrafts()`](../../packages/ui/src/store/editors/makeEmailDrafts.ts)
 instance above the template switcher. Each model and authorized owner needs its own instance.
 The record ID selects a draft. The list subscribes to `state.has(id)` for the badge and
 the editor to `state.get(id)` for changes. Opening a template creates no entry.
@@ -140,7 +140,13 @@ uses the authorized owner list and updates it with the response to Save. The dra
 store holds changed fields outside the shared store's DevTools middleware. It writes nothing
 to URLs or browser storage. The textarea owns its selection while mounted.
 
-Clear drops one record's edits. The web preview then renders the saved content. Save captures the changed fields.
+Visual and MJML share one subject and one MJML string. The per-template view keeps the mode,
+selected block and undo/redo history next to the field edits. Only changes to the fields
+create a Draft badge. Preview samples have their own store per owner. The active template ID
+and authorized lens scope determine which inputs can be reused. Changing samples never
+changes the badge. Reset sample and Clear are independent.
+
+Clear drops one record's edits and history. The web preview then renders the saved content. Save captures the changed fields.
 Typing can continue while that request runs. The matching response clears accepted changes
 and keeps later edits. A failed request leaves the edits available for retry. Only that
 record's Save and Clear are disabled during the request.
