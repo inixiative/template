@@ -75,6 +75,21 @@ const setup = () => {
 afterEach(cleanup);
 
 describe('EmailVariablePicker', () => {
+  test('an opaque data bag has no insertable value at its root', async () => {
+    const opaque: RuleBuilderSource = {
+      mapName: 'email',
+      model: 'Email',
+      maps: {
+        email: { models: { Email: { fields: { data: { kind: 'scalar', type: 'Json' } } } } },
+      },
+    };
+    const onInsert = mock((_snippet: string) => {});
+    render(<EmailVariablePicker source={opaque} decoration={decoration} onInsert={onInsert} />);
+    await openPicker();
+    expect(screen.queryByRole('option')).toBeNull();
+    expect(onInsert).not.toHaveBeenCalled();
+  });
+
   test('search distinguishes identical leaf names and only selection emits a snippet', async () => {
     const { onInsert } = setup();
     fireEvent.change(await openPicker(), { target: { value: 'name' } });

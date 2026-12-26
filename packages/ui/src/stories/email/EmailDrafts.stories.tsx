@@ -68,7 +68,7 @@ const templates = [
     id: 'welcome',
     name: 'Welcome',
     subject: 'Welcome to the team',
-    mjml: body('Hello there', 'Your workspace is ready.'),
+    mjml: body('Hello there', 'Your workspace is ready.').replaceAll('\n', '\r\n'),
     source: sourceFor(['name', 'email']),
   },
   {

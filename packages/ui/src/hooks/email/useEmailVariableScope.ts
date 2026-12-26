@@ -59,8 +59,9 @@ export const useEmailVariableScope = (
       path: `${prefix}${loop.path}`,
       loop,
     }));
-    const values = scope.values.map<EmailVariableRow>((value) => {
+    const values = scope.values.flatMap<EmailVariableRow>((value) => {
       const path = `${prefix}${value.path}`;
+      if (!path.includes('.')) return [];
       return { type: 'value', path, snippet: wrapInEaches(frames, `{{${path}}}`), value };
     });
     return [...loops, ...values];
