@@ -62,7 +62,7 @@ The Use cell names the primitive, pattern, rule or system **exactly as it is spe
 
 One consistent form: `name · kind path#symbol — choose when`. Kinds are `primitive`, `pattern`, `rule`, `system`, `model`, `script`. A model's where is its schema file; a script's is `package.json` or the script path; a pattern's is the doc section that defines it.
 
-- Good: `**paginate** · primitive `apps/api/src/lib/prisma/paginate.ts#paginate` — offset pages with totals; cursorPaginate for long or changing sets`
+- Good: `**paginate** · primitive `apps/api/src/lib/paginate/paginate.ts#paginate` — offset pages with totals; cursorPaginate for long or changing sets`
 - Bad: `the pagination helper in the prisma lib` (not quotable; the agent cannot grep it or import it)
 
 ### Read is where it is written

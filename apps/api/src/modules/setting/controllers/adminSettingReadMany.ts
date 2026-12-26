@@ -4,7 +4,7 @@
  * @partOf feature:setting
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminSettingReadManyRoute } from '#/modules/setting/routes/adminSettingReadMany';
 

@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { auditHistoryWhere } from '#/modules/admin/auditLog/queries/auditHistoryWhere';
 import { auditLogReadManyRoute } from '#/modules/admin/auditLog/routes/auditLogReadMany';
@@ -21,7 +21,6 @@ export const auditLogReadManyController = makeController(
         ? { where: auditHistoryWhere({ model: historyModel, id: historyId }) }
         : {}),
       include: includeAuditLogResponse,
-      orderBy: { createdAt: 'desc' },
     });
 
     return respond.ok(data, { pagination });

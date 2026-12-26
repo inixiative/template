@@ -8,13 +8,13 @@ import { db } from '@template/db';
 import { hydrateEmailRows, ownerCascadeWhere } from '@template/email/render';
 import type { EmailOwnerRef } from '@template/email/render/owner';
 import type { Context } from 'hono';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import type { AppEnv } from '#/types/appEnv';
 
 export const fetchEmailTemplatesAtOwner = async (c: Context<AppEnv>, owner: EmailOwnerRef) => {
   const { data, pagination } = await paginate(c, db.emailTemplate, {
     where: ownerCascadeWhere('EmailTemplate', owner),
-    orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
+    defaultOrderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
   });
   const hydrated = await hydrateEmailRows(data, owner);
   return { data: hydrated, pagination };

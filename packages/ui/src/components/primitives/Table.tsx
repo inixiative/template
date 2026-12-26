@@ -5,6 +5,7 @@
  * @uses none
  */
 import { Icon } from '@iconify/react';
+import type { OrderByItem } from '@template/shared/orderBy';
 import { EmptyState, type EmptyStateProps } from '@template/ui/components/primitives/EmptyState';
 import { Pagination, type PaginationProps } from '@template/ui/components/primitives/Pagination';
 import { SkeletonSized } from '@template/ui/components/primitives/SkeletonSized';
@@ -16,8 +17,14 @@ import type * as React from 'react';
 export type Column<T> = {
   key: string;
   label: React.ReactNode;
+  sortKey?: string;
   render?: (item: T) => React.ReactNode;
   skeleton?: React.ReactNode;
+};
+
+export type TableSortProps = {
+  orderBy: readonly OrderByItem[];
+  onToggle: (field: string) => void;
 };
 
 export type InfiniteScrollProps = {
@@ -29,6 +36,20 @@ export type InfiniteScrollProps = {
 
 const noop = () => {};
 
+const ariaSortFor = (
+  direction: OrderByItem['direction'] | undefined,
+): React.AriaAttributes['aria-sort'] => {
+  if (direction === 'asc') return 'ascending';
+  if (direction === 'desc') return 'descending';
+  return 'none';
+};
+
+const sortIconFor = (direction: OrderByItem['direction'] | undefined): string => {
+  if (direction === 'asc') return 'lucide:arrow-up';
+  if (direction === 'desc') return 'lucide:arrow-down';
+  return 'lucide:arrow-up-down';
+};
+
 export type TableProps<T> = {
   columns: Column<T>[];
   data: T[] | undefined;
@@ -38,6 +59,7 @@ export type TableProps<T> = {
   empty?: Omit<EmptyStateProps, 'show' | 'className' | 'title'> & { title?: string };
   show?: boolean | (() => boolean);
   pagination?: PaginationProps;
+  sort?: TableSortProps;
   infiniteScroll?: InfiniteScrollProps;
   maxHeight?: number;
   scrollRef?: React.RefObject<HTMLDivElement | null>;
@@ -61,6 +83,7 @@ export const Table = <T,>({
   empty,
   show = true,
   pagination,
+  sort,
   infiniteScroll,
   maxHeight,
   scrollRef,
@@ -102,14 +125,40 @@ export const Table = <T,>({
         <table className="w-full" style={isViewport ? { tableLayout: 'fixed' } : undefined}>
           <thead className={cn('bg-muted/60 border-b', isViewport && 'sticky top-0 z-10')}>
             <tr>
-              {columns.map((column) => (
-                <th
-                  key={column.key}
-                  className="text-left px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-                >
-                  {column.label}
-                </th>
-              ))}
+              {columns.map((column) => {
+                const sortKey = column.sortKey;
+                const isSortable = Boolean(sortKey && sort);
+                const activeSort = isSortable
+                  ? sort?.orderBy.find((entry) => entry.field === sortKey)
+                  : undefined;
+                return (
+                  <th
+                    key={column.key}
+                    aria-sort={isSortable ? ariaSortFor(activeSort?.direction) : undefined}
+                    className="text-left px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                  >
+                    {sortKey && sort ? (
+                      <button
+                        type="button"
+                        onClick={() => sort.onToggle(sortKey)}
+                        className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-foreground transition-colors cursor-pointer"
+                      >
+                        <span>{column.label}</span>
+                        <Icon
+                          icon={sortIconFor(activeSort?.direction)}
+                          className={cn(
+                            'h-3.5 w-3.5 shrink-0',
+                            activeSort ? 'text-foreground' : 'opacity-40',
+                          )}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    ) : (
+                      column.label
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           {!data &&

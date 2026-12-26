@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeProvider } from '#/modules/customerRelationship/queries/customerRelationshipIncludes';
 import { meReadManyProvidersRoute } from '#/modules/me/routes/meReadManyProviders';

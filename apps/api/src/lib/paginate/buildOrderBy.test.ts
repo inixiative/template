@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { buildOrderBy } from '#/lib/prisma/buildOrderBy';
+import { buildOrderBy } from '#/lib/paginate/buildOrderBy';
 
 describe('buildOrderBy', () => {
   it('appends the id desc tiebreaker', () => {
@@ -28,5 +28,31 @@ describe('buildOrderBy', () => {
       { user: { organization: { name: 'asc' } } },
       { id: 'desc' },
     ]);
+  });
+
+  it('applies defaultOrderBy when the client sends no sort, and lets clientOrderBy replace it', () => {
+    expect(buildOrderBy({ defaultOrderBy: { createdAt: 'desc' } })).toEqual([
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ]);
+    expect(
+      buildOrderBy({ defaultOrderBy: { createdAt: 'desc' }, clientOrderBy: ['name:asc'] }),
+    ).toEqual([{ name: 'asc' }, { id: 'desc' }]);
+  });
+
+  it('keeps pinned callerOrderBy ahead of both clientOrderBy and defaultOrderBy', () => {
+    expect(
+      buildOrderBy({
+        callerOrderBy: { position: 'asc' },
+        defaultOrderBy: { createdAt: 'desc' },
+      }),
+    ).toEqual([{ position: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }]);
+    expect(
+      buildOrderBy({
+        callerOrderBy: { position: 'asc' },
+        defaultOrderBy: { createdAt: 'desc' },
+        clientOrderBy: ['name:asc'],
+      }),
+    ).toEqual([{ position: 'asc' }, { name: 'asc' }, { id: 'desc' }]);
   });
 });

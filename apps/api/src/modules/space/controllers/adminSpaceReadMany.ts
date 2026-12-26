@@ -5,8 +5,8 @@
  * @uses primitive:routeTemplates
  */
 import { db } from '@template/db';
+import { paginate } from '#/lib/paginate';
 import { deletedAtWhereFromQuery } from '#/lib/prisma/deletedAtWhereFromQuery';
-import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminSpaceReadManyRoute } from '#/modules/space/routes/adminSpaceReadMany';
 

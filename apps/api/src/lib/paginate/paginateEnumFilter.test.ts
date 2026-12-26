@@ -5,7 +5,7 @@ import type { Inquiry, User } from '@template/db/generated/client/client';
 import { InquiryResourceModel, InquiryStatus } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
 import { createInquiry, createUser } from '@template/db/test';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { readRoute } from '#/lib/routeTemplates';
 import { makeController } from '#/lib/utils/makeController';
 import { Modules } from '#/modules/modules';

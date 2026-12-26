@@ -5,7 +5,7 @@
  */
 import { db, wherePolymorphicSideIsOneOf } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { spaceReadManyInquiriesSentRoute } from '#/modules/space/routes/spaceReadManyInquiriesSent';
@@ -27,7 +27,6 @@ export const spaceReadManyInquiriesSentController = makeController(
         ]),
       },
       orNullFields: ['expiresAt'],
-      orderBy: { createdAt: 'desc' },
       include: includeInquiryResponse,
     });
     return respond.ok(data, { pagination });

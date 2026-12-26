@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { isCursorOrderableField } from '@template/db/lens/isCursorOrderableField';
 import { lensFor } from '@template/db/lens/lensFor';
 import { orderablePaths } from '@template/db/lens/orderablePaths';
 
@@ -78,6 +79,60 @@ describe('orderablePaths', () => {
       expect(paths.some((p) => p.includes('.'))).toBe(false);
       expect(paths).toContain('type');
       expect(paths).toContain('status');
+    });
+  });
+
+  describe('cursor mode', () => {
+    it('keeps only required root gt/lt-comparable scalar fields and excludes nested, nullable, enum, and boolean fields', () => {
+      // Inquiry.expiresAt is nullable; sourceUser.name is nested; type/status are enums; createdAt is a required DateTime.
+      const inquiryPaths = orderablePaths(
+        {
+          parent: inquiryLens,
+          root: {
+            picks: ['type', 'status', 'createdAt', 'expiresAt'],
+            relations: { sourceUser: { picks: ['name', 'email'] } },
+          },
+        },
+        { cursor: true },
+      );
+      expect(inquiryPaths).toEqual(['createdAt']);
+
+      // User.emailVerified is Boolean (Prisma BoolFilter has no gt/lt); email is required String; name is nullable String.
+      const userPaths = orderablePaths(
+        {
+          parent: userLens,
+          root: { picks: ['email', 'name', 'emailVerified', 'platformRole'] },
+        },
+        { cursor: true },
+      );
+      expect(userPaths).toEqual(['email']);
+    });
+
+    it('rejects unknown scalar types and non-gt/lt kinds via json-rules operator catalog', () => {
+      expect(
+        isCursorOrderableField({
+          kind: 'scalar',
+          type: 'Unsupported',
+          isRequired: true,
+          isList: false,
+        }),
+      ).toBe(false);
+      expect(
+        isCursorOrderableField({
+          kind: 'scalar',
+          type: 'Boolean',
+          isRequired: true,
+          isList: false,
+        }),
+      ).toBe(false);
+      expect(
+        isCursorOrderableField({
+          kind: 'scalar',
+          type: 'DateTime',
+          isRequired: true,
+          isList: false,
+        }),
+      ).toBe(true);
     });
   });
 });

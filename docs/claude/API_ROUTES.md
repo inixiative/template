@@ -462,7 +462,7 @@ Use `paginate()` for list endpoints. It automatically handles search, filters, o
 
 **Canonical pattern**:
 ```typescript
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 
 // Simple - just context and delegate
 const { data, pagination } = await paginate(c, db.user);
@@ -489,11 +489,10 @@ If you need relation data, pass `include` in the options first. In many cases th
 - Reads `page`, `pageSize` from query params
 - Reads `search`, `searchFields` from bracket notation (parsed post-auth via `searchFieldsFromContext`)
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
-- Reads `orderBy` from query and parses it
-- Appends `{ id: desc }` as stable pagination tiebreaker
+- Reads `orderBy` from query and parses it (`buildOrderBy`: `callerOrderBy` > `clientOrderBy` > `defaultOrderBy` > `{ id: 'desc' }`)
 - Calls `searchToPrismaWhere` for the simple search (`search`) and the advanced search (`searchFields`)
 
-**Stable pagination**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. This ensures consistent results across pages when sorting by non-unique fields (e.g., `name`). Since IDs are UUIDv7 (time-sortable), this also provides chronological ordering as a fallback.
+**Stable pagination and defaults**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. Because every model ID is UUIDv7 (time-sortable), `{ id: desc }` already provides newest-first chronological ordering on the primary key index — do **not** pass `defaultOrderBy: { createdAt: 'desc' }`. Pass `defaultOrderBy` only when a list needs a non-chronological default (e.g., `{ name: 'asc' }` or `[{ slug: 'asc' }, { updatedAt: 'desc' }]`), and pass `orderBy` only to pin a sort order ahead of client sorting. For long or changing sets, use `cursorPaginate` (`apps/api/src/lib/paginate/cursorPaginate.ts`) with `paginate: 'cursor'`.
 
 ### Search & Filtering
 
@@ -809,7 +808,11 @@ GET /api/v1/users?orderBy[]=createdAt:desc&orderBy[]=name:asc
 GET /api/v1/users?orderBy[]=organization.name:asc  // Nested fields supported
 ```
 
-**Lens-constrained (default):** when a route declares a `filterLens`, `orderBy` is **auto-injected** as an enum of `<field>:asc|desc` over the lens's orderable paths (`orderablePaths` — excludes to-many crossings + Json/Bytes). You don't add it manually; the SDK/OpenAPI surface only offers sortable fields, and an unlisted field is a 400.
+**Lens-constrained (default):** when a route declares a `filterLens`, `orderBy` is **auto-injected** as an enum of `<field>:asc|desc` over the lens's orderable paths (`orderablePaths` — excludes to-many crossings + Json/Bytes; in cursor mode `paginate: 'cursor'`, `isCursorOrderableField` further restricts to required root `gt`/`lt`-comparable scalars derived from `@inixiative/json-rules`). When a lens exposes no orderable paths, `orderBy` is omitted from the route schema. You don't add it manually; the SDK/OpenAPI surface only offers sortable fields, and an unlisted field is a 400.
+
+**Cursor pagination (`cursorPaginate`):** `buildCursorOrderBy` (`apps/api/src/lib/paginate/buildCursorOrderBy.ts`) applies the same `callerOrderBy > clientOrderBy > defaultOrderBy` precedence, anchors the chain with the model's `@id`, always rejects sensitive fields (even for superadmin, so values cannot leak into `nextCursor`), and rejects fields excluded by `select`/`omit`.
+
+**Shared wire format:** `@template/shared/orderBy` (`ORDER_BY_ITEM_PATTERN`, `parseOrderByString`, `parseOrderByStrings`, `formatOrderByItem`, `formatOrderByItems`) is shared by the API schema, query builders, URL persistence, and UI hooks, enforcing camelCase / Prisma `_meta` path segments and rejecting `snake_case`.
 
 **Manual fallback (no lens):** routes without a `filterLens` can take the generic schema:
 ```typescript
@@ -841,7 +844,7 @@ const { data, pagination } = await paginate(c, db.organization, {
 - `user.email:desc` - Nested relation
 - `organization.user.email:asc` - Deep nested
 
-**Security:** Uses `isValidPathNotation()` to prevent injection attacks.
+**Security:** Uses `ORDER_BY_ITEM_PATTERN` (`@template/shared/orderBy`) + lens enum whitelisting to prevent injection attacks.
 
 ---
 

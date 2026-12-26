@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db';
 import { hydrateEmailRows } from '@template/email/render';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminEmailComponentReadManyRoute } from '#/modules/emailComponent/routes/adminEmailComponentReadMany';
 
@@ -14,7 +14,7 @@ export const adminEmailComponentReadManyController = makeController(
   adminEmailComponentReadManyRoute,
   async (c, respond) => {
     const { data, pagination } = await paginate(c, db.emailComponent, {
-      orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
+      defaultOrderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
     });
     const hydrated = await hydrateEmailRows(data);
     return respond.ok(hydrated, { pagination });

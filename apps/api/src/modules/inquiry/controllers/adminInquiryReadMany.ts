@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { adminInquiryReadManyRoute } from '#/modules/inquiry/routes/adminInquiryReadMany';

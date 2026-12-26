@@ -56,3 +56,57 @@ test('deleting an organization asks for its name, then takes it out of the works
     },
   );
 });
+
+test('clicking sortable column headers requests the sorted list and cycles asc, desc, none', async () => {
+  const actor = await buildActorInOrganization('owner');
+  const [organization] = actor.me.organizations;
+  const [organizationUser] = actor.me.organizationUsers;
+  if (!organization || !organizationUser) throw new Error('the actor has no organization');
+  const requestedOrderBys: (string | null)[] = [];
+
+  await withPage(
+    <OrganizationsPage />,
+    {
+      actor,
+      path: '/organizations',
+      routes: {
+        'GET /api/v1/me': () => jsonResponse<MeReadResponse>({ data: actor.me }),
+        'GET /api/v1/me/organizations': (request) => {
+          const orderBy = new URL(request.url).searchParams.get('orderBy');
+          requestedOrderBys.push(orderBy);
+          const label = orderBy ? `Org (${orderBy})` : 'Org (default)';
+          return jsonResponse<MeReadManyOrganizationsResponse>(
+            paginatedBody([{ ...organization, name: label, organizationUser }], { pageSize: 10 }),
+          );
+        },
+      },
+    },
+    async () => {
+      const nameHeader = await screen.findByRole('button', { name: 'Organization' });
+      const joinedHeader = screen.getByRole('button', { name: 'Joined' });
+
+      await screen.findByText('Org (default)');
+      expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
+
+      fireEvent.click(nameHeader);
+      await screen.findByText('Org (name:asc)');
+      expect(requestedOrderBys).toContain('name:asc');
+      expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+
+      fireEvent.click(nameHeader);
+      await screen.findByText('Org (name:desc)');
+      expect(requestedOrderBys).toContain('name:desc');
+      expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+
+      fireEvent.click(nameHeader);
+      await screen.findByText('Org (default)');
+      expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
+
+      fireEvent.click(joinedHeader);
+      await screen.findByText('Org (createdAt:asc)');
+      expect(requestedOrderBys).toContain('createdAt:asc');
+      expect(joinedHeader.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+      expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
+    },
+  );
+});

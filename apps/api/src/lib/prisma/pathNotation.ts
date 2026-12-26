@@ -4,6 +4,8 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
+export { isValidPathNotation } from '@template/shared/utils/isValidPathNotation';
+
 export const buildNestedPath = (path: string, value: unknown): Record<string, unknown> => {
   const parts = path.split('.');
 
@@ -13,13 +15,4 @@ export const buildNestedPath = (path: string, value: unknown): Record<string, un
 
   const [first, ...rest] = parts;
   return { [first]: buildNestedPath(rest.join('.'), value) };
-};
-
-export const isValidPathNotation = (path: string, maxDepth = 5): boolean => {
-  // Allow camelCase and Prisma meta-fields (_count, _max, etc.)
-  // Rejects snake_case (underscores in middle of field names)
-  // Examples: ✓ user.name ✓ organization._count ✗ user_name ✗ created_at
-  if (!/^_?[a-zA-Z0-9]+(\._?[a-zA-Z0-9]+)*$/.test(path)) return false;
-  if (path.split('.').length > maxDepth) return false;
-  return true;
 };

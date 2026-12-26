@@ -7,7 +7,7 @@ import {
   encodeCursor,
   hydrateCursorValues,
   type SortKey,
-} from '#/lib/prisma/keysetCursor';
+} from '#/lib/paginate/keysetCursor';
 
 const ID_ASC: SortKey[] = [['id', 'asc']];
 const NAME_THEN_ID: SortKey[] = [

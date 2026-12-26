@@ -4,7 +4,7 @@
  * @partOf feature:tenancy
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationReadManyContactsRoute } from '#/modules/organization/routes/organizationReadManyContacts';

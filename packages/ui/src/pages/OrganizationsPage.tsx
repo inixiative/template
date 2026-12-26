@@ -99,6 +99,7 @@ export const OrganizationsPage = () => {
       {
         key: 'name',
         label: 'Organization',
+        sortKey: 'name',
         skeleton: <SkeletonText width="10rem" />,
         render: (org: Organization) => <span className="font-medium">{org.name}</span>,
       },
@@ -119,6 +120,7 @@ export const OrganizationsPage = () => {
       {
         key: 'createdAt',
         label: 'Joined',
+        sortKey: 'createdAt',
         skeleton: <SkeletonText width="5.5rem" />,
         render: (org: Organization) => new Date(org.createdAt).toLocaleDateString(),
       },
@@ -186,6 +188,7 @@ export const OrganizationsPage = () => {
               data={organizations?.data}
               keyExtractor={(org) => org.id}
               pagination={paginatedOrganizations.pagination}
+              sort={paginatedOrganizations.sort}
               onRowClick={(org: Organization) =>
                 navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
               }

@@ -12,6 +12,7 @@ import type {
   AttributeListItem,
   AttributeValueType,
 } from '@template/shared/attributes';
+import type { SortDirection } from '@template/shared/orderBy';
 
 export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
   readonly model: A;
@@ -37,7 +38,7 @@ export type AttributeRange<T extends number | Date | string = number | Date | st
   lte?: T;
 };
 
-export type AttributeSortDirection = 'asc' | 'desc';
+export type AttributeSortDirection = SortDirection;
 
 export type AttributeOperatorOptions = {
   valueType?: AttributeValueType;

@@ -14,6 +14,7 @@ type OrderByEntry = Record<string, unknown>;
 
 type BuildOrderByOptions = {
   callerOrderBy?: unknown;
+  defaultOrderBy?: unknown;
   clientOrderBy?: string[];
 };
 
@@ -33,11 +34,14 @@ const orderKey = (entry: OrderByEntry): string => {
 
 export const buildOrderBy = ({
   callerOrderBy,
+  defaultOrderBy,
   clientOrderBy,
 }: BuildOrderByOptions): OrderByEntry[] => {
   const caller = callerOrderBy ? (castArray(callerOrderBy) as OrderByEntry[]) : [];
-  const client = clientOrderBy ? (parseOrderBy(clientOrderBy) as OrderByEntry[]) : [];
+  const client = clientOrderBy?.length ? (parseOrderBy(clientOrderBy) as OrderByEntry[]) : [];
+  const fallback =
+    client.length === 0 && defaultOrderBy ? (castArray(defaultOrderBy) as OrderByEntry[]) : [];
   const tiebreaker: OrderByEntry[] = [{ id: Prisma.SortOrder.desc }];
 
-  return uniqBy([...caller, ...client, ...tiebreaker], orderKey);
+  return uniqBy([...caller, ...client, ...fallback, ...tiebreaker], orderKey);
 };

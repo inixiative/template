@@ -6,6 +6,7 @@
  */
 import { type QueryKey, queryOptions } from '@tanstack/react-query';
 import type { PaginateResponse } from '@template/sdk';
+import { formatOrderByItems, parseOrderByStrings } from '@template/shared/orderBy';
 import type { PaginationProps } from '@template/ui/components/primitives/Pagination';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useListSearchFilterAndOrderState } from '@template/ui/hooks/useListSearchFilterAndOrderState';
@@ -13,7 +14,6 @@ import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { useScrollState } from '@template/ui/hooks/useScrollState';
 import {
   initialListPageState,
-  parseOrderByStrings,
   writeToHistoryState,
   writeToHistoryStateAndUrl,
 } from '@template/ui/lib/dataStatePersistence';
@@ -57,9 +57,10 @@ export const usePaginatedData = <TListPage extends ListPage>(
     setPage(1);
   }
 
-  const initialOrderBy = initialState.orderBy
+  const parsedInitialOrderBy = initialState.orderBy
     ? parseOrderByStrings(initialState.orderBy)
-    : undefined;
+    : [];
+  const initialOrderBy = parsedInitialOrderBy.length > 0 ? parsedInitialOrderBy : undefined;
 
   const dataFilters = useListSearchFilterAndOrderState(config, () => setPage(1), {
     search: initialState.search,
@@ -79,7 +80,7 @@ export const usePaginatedData = <TListPage extends ListPage>(
       page,
       pageSize,
       search: dataFilters.search,
-      orderBy: dataFilters.orderBy.map(({ field, direction }) => `${field}:${direction}`),
+      orderBy: formatOrderByItems(dataFilters.orderBy),
     }),
     [page, pageSize, dataFilters.search, dataFilters.orderBy],
   );

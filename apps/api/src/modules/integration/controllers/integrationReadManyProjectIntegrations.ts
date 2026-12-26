@@ -9,8 +9,8 @@ import { andWhere } from '@inixiative/json-rules';
 import { db } from '@template/db';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
+import { paginate } from '#/lib/paginate';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
-import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { integrationReadManyProjectIntegrationsRoute } from '#/modules/integration/routes/integrationReadManyProjectIntegrations';
 
