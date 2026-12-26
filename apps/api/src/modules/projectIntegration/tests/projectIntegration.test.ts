@@ -811,7 +811,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
         { project: spaceProject, integration: memberIntegration },
       );
 
-      await ownerApp.db.integration.update({
+      await db.integration.update({
         where: { id: memberIntegration.id },
         data: { deletedAt: new Date() },
       });
@@ -847,7 +847,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       const { data: revived } = await parseSuccessBody<Integration>(reviveRes);
       expect(revived.id).toBe(memberIntegration.id);
 
-      const liveLink = await ownerApp.db.projectIntegration.findFirst({
+      const liveLink = await db.projectIntegration.findFirst({
         where: { id: crossOrgLink.id },
       });
       expect(liveLink).toBeNull();
