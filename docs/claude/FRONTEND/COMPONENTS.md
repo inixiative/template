@@ -150,6 +150,10 @@ An action that is hard to undo asks first. Give its `Button` a `Confirmation`: t
 
 ### Input & Label
 
+Use a visible label and a stable control ID. Include the IDs of the visible help, error and disabled explanation in `aria-describedby`. Set `aria-invalid` while a field has an error. In `SettingField`, the same attributes reach the text input, native select, searchable trigger or checkbox group. Reset removes the old error reference.
+
+`Checkbox` renders a native checkbox. Children give it a clickable label. With an external label, pass its matching ID. If the input is visually hidden, show focus on the label, as the settings pills do. The password reveal button stays in the tab order while the input is enabled.
+
 `Input` accepts `<input>` props plus `show` and `disabledText`. Variants: `PasswordInput` (show/hide toggle), `SlugInput` (`onChange(value)` with slug normalization).
 
 ```typescript
@@ -177,6 +181,8 @@ An action that is hard to undo asks first. Give its `Button` a `Confirmation`: t
 ```
 
 ### Table
+
+When clicking a row opens a record, make its name a focusable button or link that calls the same action. Stop propagation from the control so the row opens once. Keep independent actions such as Delete and sortable headers separate. See `OrganizationsPage` and `OrganizationSpacesPage`.
 
 ```typescript
 type Column<T> = {

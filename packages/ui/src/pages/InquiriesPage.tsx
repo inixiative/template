@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+
 import type { InquiryItem } from '@template/sdk';
 import { Badge, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import {
@@ -13,6 +14,7 @@ import {
   InquiryTargetControls,
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
+import { Checkbox } from '@template/ui/components/primitives/Checkbox';
 import { usePaginatedData } from '@template/ui/hooks';
 import {
   receivedInquiryContextQueries,
@@ -163,15 +165,13 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
             </select>
           )}
           {filters?.includeExpired === undefined && (
-            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={hideExpired}
-                onChange={(e) => setHideExpired(e.target.checked)}
-                className="h-4 w-4"
-              />
+            <Checkbox
+              labelClassName="flex items-center gap-2 text-sm cursor-pointer select-none"
+              checked={hideExpired}
+              onChange={(e) => setHideExpired(e.target.checked)}
+            >
               Hide expired
-            </label>
+            </Checkbox>
           )}
         </>
       }

@@ -4,8 +4,10 @@
  * @partOf primitive:ui
  * @uses none
  */
+
 import { Icon } from '@iconify/react';
 import { Button } from '@template/ui/components/primitives/Button';
+import { pagination } from '@template/ui/components/primitives/Pagination.localization';
 import { cn } from '@template/ui/lib/utils';
 
 export type PaginationProps = {
@@ -60,6 +62,14 @@ export function buildPageRange(
   return pages;
 }
 
+const counts = new Intl.NumberFormat('en');
+
+const formatRange = (from: number, to: number, total: number) => {
+  const [showing, of] = pagination.range;
+  const span = [counts.format(from), counts.format(to)].join('–');
+  return [showing, span, of, counts.format(total)].join(' ');
+};
+
 export const Pagination = ({
   currentPage,
   totalPages,
@@ -74,14 +84,10 @@ export const Pagination = ({
 
   if (totalPages <= 1 && !totalRecords && !showPageSizeSelector) return null;
 
-  // "Showing X-Y of Z results"
+  const offset = (currentPage - 1) * (pageSize ?? 0);
   const recordRange =
-    totalRecords != null && pageSize != null && (currentPage - 1) * pageSize < totalRecords
-      ? {
-          from: (currentPage - 1) * pageSize + 1,
-          to: Math.min(currentPage * pageSize, totalRecords),
-          total: totalRecords,
-        }
+    totalRecords != null && pageSize != null && offset < totalRecords
+      ? formatRange(offset + 1, Math.min(offset + pageSize, totalRecords), totalRecords)
       : null;
 
   const pages = buildPageRange(currentPage, totalPages);
@@ -90,16 +96,13 @@ export const Pagination = ({
     <div className={cn('flex items-center justify-between gap-4 text-sm', className)}>
       {/* Left: record count + page size selector */}
       <div className="flex items-center gap-4 text-muted-foreground">
-        {recordRange && (
-          <span>
-            Showing {recordRange.from}–{recordRange.to} of {recordRange.total}
-          </span>
-        )}
+        {totalRecords === 0 && <span>{pagination.empty}</span>}
+        {recordRange && <span>{recordRange}</span>}
         {showPageSizeSelector && (
           <div className="flex items-center gap-2">
-            <span>Rows</span>
+            <span>{pagination.rows.label}</span>
             <select
-              aria-label="Rows per page"
+              aria-label={pagination.rows.accessibleName}
               className={cn(
                 'h-8 rounded-md border border-input bg-background px-2 text-sm',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -127,7 +130,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(1)}
             disabled={currentPage === 1}
-            aria-label="First page"
+            aria-label={pagination.page.first}
           >
             <Icon icon="lucide:chevrons-left" className="h-4 w-4" />
           </Button>
@@ -139,7 +142,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage === 1}
-            aria-label="Previous page"
+            aria-label={pagination.page.previous}
           >
             <Icon icon="lucide:chevron-left" className="h-4 w-4" />
           </Button>
@@ -158,7 +161,7 @@ export const Pagination = ({
                 size="icon"
                 className="h-8 w-8"
                 onClick={() => onPageChange(page)}
-                aria-label={`Page ${page}`}
+                aria-label={[pagination.page.number, counts.format(page)].join(' ')}
                 aria-current={page === currentPage ? 'page' : undefined}
               >
                 {page}
@@ -173,7 +176,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(currentPage + 1)}
             disabled={currentPage >= totalPages}
-            aria-label="Next page"
+            aria-label={pagination.page.next}
           >
             <Icon icon="lucide:chevron-right" className="h-4 w-4" />
           </Button>
@@ -185,7 +188,7 @@ export const Pagination = ({
             className="h-8 w-8"
             onClick={() => onPageChange(totalPages)}
             disabled={currentPage >= totalPages}
-            aria-label="Last page"
+            aria-label={pagination.page.last}
           >
             <Icon icon="lucide:chevrons-right" className="h-4 w-4" />
           </Button>

@@ -27,8 +27,8 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground transition-colors"
-          tabIndex={-1}
+          className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring"
+          disabled={props.disabled || Boolean(props.disabledText)}
           aria-label={visible ? 'Hide password' : 'Show password'}
         >
           {visible ? (

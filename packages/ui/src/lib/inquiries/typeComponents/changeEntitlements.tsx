@@ -4,10 +4,12 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+
 import type { EntitlementInput } from '@template/db';
 import type { InquiryItem } from '@template/sdk';
 import { Modal } from '@template/ui/components/layout/Modal';
 import { Button } from '@template/ui/components/primitives/Button';
+import { Checkbox } from '@template/ui/components/primitives/Checkbox';
 import { useResolveInquiryMutation } from '@template/ui/hooks/inquiry';
 import { describeError } from '@template/ui/lib/describeError';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
@@ -36,12 +38,12 @@ const ReviewPermissions = ({ inquiry, onClose }: { inquiry: InquiryItem; onClose
           <strong>{inquiryPartyDisplayName(inquiry, 'target')}</strong>.
         </p>
         {add.map((row, index) => (
-          <label key={JSON.stringify(row)} className="flex items-start gap-3 rounded-md border p-3">
-            <input
-              type="checkbox"
-              checked={isSelected(`add-${index}`)}
-              onChange={() => toggleSelection(`add-${index}`)}
-            />
+          <Checkbox
+            key={JSON.stringify(row)}
+            labelClassName="flex items-start gap-3 rounded-md border p-3"
+            checked={isSelected(`add-${index}`)}
+            onChange={() => toggleSelection(`add-${index}`)}
+          >
             <span className="min-w-0 space-y-1">
               <strong>
                 Grant {row.actions.join(', ')} on {row.resource}
@@ -55,19 +57,19 @@ const ReviewPermissions = ({ inquiry, onClose }: { inquiry: InquiryItem; onClose
                 </code>
               )}
             </span>
-          </label>
+          </Checkbox>
         ))}
         {remove.map((id) => (
-          <label key={id} className="flex items-start gap-3 rounded-md border p-3">
-            <input
-              type="checkbox"
-              checked={isSelected(`remove-${id}`)}
-              onChange={() => toggleSelection(`remove-${id}`)}
-            />
+          <Checkbox
+            key={id}
+            labelClassName="flex items-start gap-3 rounded-md border p-3"
+            checked={isSelected(`remove-${id}`)}
+            onChange={() => toggleSelection(`remove-${id}`)}
+          >
             <span className="break-all">
               Remove entitlement <code>{id}</code>
             </span>
-          </label>
+          </Checkbox>
         ))}
         {resolveMutation.error && (
           <p role="alert" className="text-sm text-destructive">
