@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+
 import type {
   MeReadManySegmentMembershipsResponse,
   MeReadManySegmentsResponse,
@@ -14,6 +15,7 @@ import type {
 } from '@template/sdk';
 import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks';
+import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { segmentContextQueries } from '@template/ui/lib/segmentContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -27,8 +29,6 @@ type Membership =
   | MeReadManySegmentMembershipsResponse['data'][number]
   | OrganizationReadManySegmentMembershipsResponse['data'][number]
   | SpaceReadManySegmentMembershipsResponse['data'][number];
-
-const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
 const ownedColumns = [
   {
@@ -64,7 +64,7 @@ const ownedColumns = [
     label: 'Created',
     skeleton: <SkeletonText width="5.5rem" />,
     render: (segment: OwnedSegment) => (
-      <span className="text-muted-foreground">{formatDate(segment.createdAt)}</span>
+      <span className="text-muted-foreground">{dateDisplay.instant(segment.createdAt)}</span>
     ),
   },
 ];
@@ -91,7 +91,7 @@ const membershipColumns = [
     label: 'Since',
     skeleton: <SkeletonText width="5.5rem" />,
     render: (membership: Membership) => (
-      <span className="text-muted-foreground">{formatDate(membership.createdAt)}</span>
+      <span className="text-muted-foreground">{dateDisplay.instant(membership.createdAt)}</span>
     ),
   },
 ];

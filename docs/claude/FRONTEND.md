@@ -9,6 +9,8 @@
 - [State Management](#state-management)
 - [App Differences](#app-differences)
 - [Conventions](#conventions)
+  - [Messages and dates](#messages-and-dates)
+  - [Page conventions](#page-conventions)
 
 <!-- toc:end -->
 
@@ -93,6 +95,32 @@ Full slice reference: [ZUSTAND.md](ZUSTAND.md).
 More on the apps: [APPS.md](APPS.md).
 
 ## Conventions
+
+### Messages and dates
+
+Pagination and SearchableSelect keep English copy in a sibling `*.localization.ts` file. Use `defineLocalization` from `@template/shared/localization` for a block of messages. Give the block a stable ID independent of its filename and preserve the key when wording changes. Use a fresh key when the meaning changes. The UI test scans the apps and packages for duplicate IDs and checks that shipped blocks contain only English.
+
+```ts
+const invite = defineLocalization({
+  id: 'ui.invite',
+  locales: { en: {
+    email: { label: 'Email address', hint: 'Use your work address' },
+    sent: '{count, plural, one {# invitation sent} other {# invitations sent}}',
+  } },
+});
+
+const copy = resolveLocalization(invite);
+const sent = makeMessageFormatter(copy.sent);
+sent({ count: 2 });
+```
+
+Use `useLocalization(block)` in React. English is the interface language even if the browser prefers another. For independently localized content, pass a locale explicitly. For example, a Canadian French block can override only a placeholder. The label can come from French and a missing hint from English. Empty strings stay empty.
+
+Parse incoming record text with `localizedContentSchema` so braces stay literal. Use `localizationSchema` for ICU messages, which must match English parameters. Keep the result under the same permissions and cache key as the owning record. Interpolate whole messages and render as text. Keep URLs, form values and rule paths independent of wording.
+
+Use `dateDisplay.instant` for a timestamp shown as a date and `dateDisplay.timestamp` when the time matters, as in the email log. The default uses the browser's formatting locale and time zone. A caller that already has an explicit locale and time zone can use `makeDateDisplay(locale, timeZone)` from `@template/shared/dates`. Use `calendarDate` for a date without a time so a viewer west of UTC sees the same day. Keep form input serialization separate.
+
+### Page conventions
 
 - Compose state as store slices; never add a per-app store ([ZUSTAND.md](ZUSTAND.md)).
 - Web and admin are tenant-context aware; superadmin is user-context first and never forces a tenant.

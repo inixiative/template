@@ -34,6 +34,7 @@ import {
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { useAppStore } from '@template/ui/store';
 import { countBy } from 'es-toolkit';
 import { useCallback, useMemo, useState } from 'react';
@@ -139,7 +140,7 @@ export const OrganizationsPage = () => {
         label: 'Joined',
         sortKey: 'createdAt',
         skeleton: <SkeletonText width="5.5rem" />,
-        render: (org: Organization) => new Date(org.createdAt).toLocaleDateString(),
+        render: (org: Organization) => dateDisplay.instant(org.createdAt),
       },
       {
         key: 'actions',

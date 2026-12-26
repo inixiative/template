@@ -16,6 +16,7 @@ import {
 } from '@template/ui/components/inquiries';
 import { Checkbox } from '@template/ui/components/primitives/Checkbox';
 import { usePaginatedData } from '@template/ui/hooks';
+import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import {
   receivedInquiryContextQueries,
   sentInquiryContextQueries,
@@ -110,13 +111,13 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
     {
       key: 'sentAt',
       label: 'Sent',
-      render: (inq: Row) => (inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—'),
+      render: (inq: Row) => (inq.sentAt ? dateDisplay.instant(inq.sentAt) : '—'),
       skeleton: <SkeletonText width="5.5rem" />,
     },
     {
       key: 'expiresAt',
       label: 'Expires',
-      render: (inq: Row) => (inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—'),
+      render: (inq: Row) => (inq.expiresAt ? dateDisplay.instant(inq.expiresAt) : '—'),
       skeleton: <SkeletonText width="5.5rem" />,
     },
     {

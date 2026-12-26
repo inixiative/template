@@ -27,6 +27,7 @@ import {
   useOptimisticMutation,
   usePaginatedData,
 } from '@template/ui/hooks';
+import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -83,9 +84,7 @@ export const WebhooksPage = () => {
       label: 'Created',
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: WebhookSubscription) => (
-        <span className="text-muted-foreground">
-          {new Date(item.createdAt).toLocaleDateString()}
-        </span>
+        <span className="text-muted-foreground">{dateDisplay.instant(item.createdAt)}</span>
       ),
     },
     {
