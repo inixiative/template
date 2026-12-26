@@ -13,4 +13,3 @@ export {
   ruleIssues,
   ruleVocabularyIssues,
 } from './ruleHealth';
-export { SHARED_MODEL_LABELS } from './sharedModelLabels';

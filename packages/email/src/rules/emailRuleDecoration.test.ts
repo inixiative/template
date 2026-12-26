@@ -18,7 +18,6 @@ import {
   emailSurface,
 } from '@template/email/rules/emailLens';
 import { emailRuleDecoration } from '@template/email/rules/emailRuleDecoration';
-import { lensFields } from '@template/shared/rules';
 
 const labelsFor = (input?: EmailLensInput) => {
   const source = emailSurface(emailLens(input));
@@ -27,12 +26,7 @@ const labelsFor = (input?: EmailLensInput) => {
   );
 };
 
-const PRESETS = [
-  'Recipient has tag',
-  'Recipient does not have tag',
-  'Recipient is in segment',
-  'Recipient is not in segment',
-];
+const PRESETS = ['Recipient has tag', 'Recipient is in segment'];
 
 describe('emailRuleDecoration', () => {
   it('offers the recipient presets, then one branch per slot present', () => {
@@ -58,34 +52,27 @@ describe('emailRuleDecoration', () => {
           },
         },
       }),
-    ).toEqual([...PRESETS.slice(0, 2), 'Recipient', 'Data', 'System']);
+    ).toEqual(['Recipient has tag', 'Recipient', 'Data', 'System']);
 
     const source = emailSurface(emailLens(emailOnly));
     const { facets } = emailRuleDecoration(source);
     expect(validateDecoration(resolve(source), { facets })).toEqual([]);
   });
 
-  it('every step to a recipient or system field it shows, but an id, has a name written for people', () => {
-    const source = emailSurface(emailLens());
-    const view = resolve(source);
-    const { labels } = emailRuleDecoration(source);
-    const unnamed = lensFields(view.lens)
-      .map(({ path }) => path)
-      .filter((path) => path.split('.').at(-1) !== 'id')
-      .filter(
-        (path) =>
-          !describeFieldPath(viewRoot(view), path, labels)?.spans.every(({ label }) => label),
-      );
-    expect(unnamed).toEqual([]);
-  });
-
-  it('calls the sender and the recipient by their place, not by the model behind them', () => {
+  it('names slots and join relations for people, leaving plain column names as they are', () => {
     const source = emailSurface(emailLens({ sender: lensFor('User') }));
     const nameOf = (path: string) =>
       describeFieldPath(viewRoot(resolve(source)), path, emailRuleDecoration(source).labels)
         ?.labels;
-    expect(nameOf('sender.email')).toEqual(['Sender', 'Email']);
-    expect(nameOf('recipient.email')).toEqual(['Recipient', 'Email']);
+    expect(nameOf('sender.email')).toEqual(['Sender', 'email']);
+    expect(nameOf('recipient.email')).toEqual(['Recipient', 'email']);
+    expect(nameOf('recipient.tagAttachments.tag')).toEqual(['Recipient', 'Tags', 'Tag']);
+    expect(nameOf('recipient.customerRelationshipsAsCustomer.segmentMembers.segment')).toEqual([
+      'Recipient',
+      'Customer of',
+      'Segments',
+      'Segment',
+    ]);
   });
 
   it('every name it sends is a field of the default email lens', () => {
@@ -130,9 +117,7 @@ describe('emailRuleDecoration', () => {
     });
     expect(matches).toEqual([
       [true, false],
-      [false, true],
       [true, false],
-      [false, true],
     ]);
   });
 });

@@ -124,17 +124,11 @@ as the email template lens route sends it. `source` is what a rule may read, `so
 own and the platform's tags and the owner's own segments, and `decoration` (`segmentRuleDecoration`) is what
 the picker offers and calls each thing:
 
-- **Presets**, a whole condition with one value left to pick: "User has tag", "User was emailed in",
-  "Customer is in segment" and the opposite of each. An organization or a space has no user, so "none" holds
-  for it too; the negative user presets also require that the customer is a user. "Emailed" counts every
-  email the lens shows: the owner's own and the platform's.
+- **Presets**, a whole condition with one value left to pick: "User has tag" and "User was emailed in".
+  "Emailed" counts every email the lens shows: the owner's own and the platform's.
 - **Branches** to the user, organization or space behind the customer, which the picker does not offer by itself.
-- **Labels**, written by hand in the library's two lists. `labels.models` names a model and its fields wherever they
-  show (`User`, `User.email`), so a contact's type is named once for a user, an organization and a space.
-  `labels.paths` names one place, counted from where the editor starts: `createdAt` is "Customer since" here, and
-  `sender` and `recipient`, which may both be a `User`, have their own names in the email editor. A branch has no
-  label of its own; it takes its model's. What both editors call the same is in `SHARED_MODEL_LABELS`
-  (`@template/shared/rules`). A field added to the lens shows its schema name until it is named.
+- **Labels**, written by hand in `labels.models` only for ugly join/relation names (`User`, `Organization`,
+  `Space`, `Tags`, `Tag`, `Segments`, `Segment`, `Messages`, `Customer`). Plain column names stay as they are.
 
 A decoration never changes what a rule may read or means.
 

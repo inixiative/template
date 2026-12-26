@@ -24,10 +24,8 @@ import type {
 import {
   cleanupTouchedTables,
   createCustomerRelationship,
-  createOrganization,
   createOrganizationUser,
   createSegment,
-  createSegmentMember,
   createSpace,
   createSpaceUser,
   createTag,
@@ -35,7 +33,6 @@ import {
   createTagCategory,
   createUser,
 } from '@template/db/test';
-import { lensFields } from '@template/shared/rules';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { segmentRuleDecoration } from '#/modules/segment/lib/segmentRuleDecoration';
@@ -155,21 +152,18 @@ describe('segment lens', () => {
     expect(JSON.stringify(source)).not.toContain(space.id);
   });
 
-  it('every step to a field it shows, but an id, has a name written for people', () => {
+  it('names branches and join relations for people, leaving plain column names as they are', () => {
     const root = viewRoot(resolve(builderSource(segmentRuleLens)));
-    const unnamed = lensFields(segmentRuleLens)
-      .map(({ path }) => path)
-      .filter((path) => path.split('.').at(-1) !== 'id')
-      .filter(
-        (path) =>
-          !describeFieldPath(root, path, segmentRuleDecoration.labels)?.spans.every(
-            ({ label }) => label,
-          ),
-      );
-    expect(unnamed).toEqual([]);
     expect(
       describeFieldPath(root, 'customerUser.email', segmentRuleDecoration.labels)?.labels,
-    ).toEqual(['User', 'Email']);
+    ).toEqual(['User', 'email']);
+    expect(
+      describeFieldPath(root, 'segmentMembers.segment', segmentRuleDecoration.labels)?.labels,
+    ).toEqual(['Segments', 'Segment']);
+    expect(
+      describeFieldPath(root, 'customerUser.tagAttachments.tag', segmentRuleDecoration.labels)
+        ?.labels,
+    ).toEqual(['User', 'Tags', 'Tag']);
     expect(segmentRuleDecoration.labels?.models?.CustomerRelationship).toEqual({
       label: 'Customer',
     });
@@ -184,38 +178,27 @@ describe('segment lens', () => {
   });
 
   it('every preset saves, and finds the customers its name says', async () => {
-    const customer = async (user: User) =>
-      (
-        await createCustomerRelationship({
-          customerModel: 'User',
-          providerModel: 'Space',
-          customerUserId: user.id,
-          providerSpaceId: space.id,
-        })
-      ).entity;
     const vip = (await createUser()).entity;
     const lapsed = (await createUser()).entity;
-    const vipCustomer = await customer(vip);
-    const lapsedCustomer = await customer(lapsed);
-    const { entity: companyCustomer } = await createCustomerRelationship({
-      customerModel: 'Organization',
+    const { entity: vipCustomer } = await createCustomerRelationship({
+      customerModel: 'User',
       providerModel: 'Space',
-      customerOrganizationId: (await createOrganization()).entity.id,
+      customerUserId: vip.id,
+      providerSpaceId: space.id,
+    });
+    const { entity: lapsedCustomer } = await createCustomerRelationship({
+      customerModel: 'User',
+      providerModel: 'Space',
+      customerUserId: lapsed.id,
       providerSpaceId: space.id,
     });
     const names: Record<string, string> = {
       [vipCustomer.id]: 'vip',
       [lapsedCustomer.id]: 'lapsed',
-      [companyCustomer.id]: 'company',
     };
 
     const tag = await tagOf(space);
     await createTagAttachment({ resourceModel: 'User' }, { user: vip, tag });
-    const { entity: champions } = await createSegment(
-      { ownerModel: 'Space', type: 'static', conditions: acmeEmailDomainRule },
-      { space },
-    );
-    await createSegmentMember({}, { segment: champions, customerRelationship: vipCustomer });
     await createEmailFromSpace(space, vip, 3);
     await createEmailFromSpace(space, lapsed, 90);
 
@@ -224,19 +207,14 @@ describe('segment lens', () => {
     for (const facet of decoration.facets) {
       if (!facet.condition) continue;
       const { label = '' } = facet;
-      const picked = label.includes('segment') ? champions.id : tag.id;
-      const segment = await save(label, pickedInto(facet, picked));
+      const segment = await save(label, pickedInto(facet, tag.id));
       const ids = await segmentMemberCustomerRelationshipIds(segment.id);
       found[label] = ids.map((id) => names[id]).sort();
     }
 
     expect(found).toEqual({
       'User has tag': ['vip'],
-      'User does not have tag': ['lapsed'],
       'User was emailed in': ['vip'],
-      'User was not emailed in': ['lapsed'],
-      'Customer is in segment': ['vip'],
-      'Customer is not in segment': ['company', 'lapsed'],
     });
   });
 

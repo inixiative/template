@@ -2,7 +2,7 @@
  * @atlas
  * @kind utils
  * @partOf feature:email
- * @uses primitive:shared
+ * @uses none
  */
 import {
   type Decoration,
@@ -13,52 +13,41 @@ import {
 } from '@inixiative/rules-builder';
 import { SCOPE_ROOTS, type ScopeRoot } from '@template/email/render/conditionParser';
 import type { EmailSurface } from '@template/email/rules/emailLens';
-import { SHARED_MODEL_LABELS } from '@template/shared/rules';
 import { pickBy } from 'es-toolkit';
 
-type Quantifier = 'any' | 'none';
-
-const recipientTagged = (arrayOperator: Quantifier): FacetCondition => ({
+const recipientTagged: FacetCondition = {
   field: 'recipient.tagAttachments',
-  arrayOperator,
+  arrayOperator: 'any',
   condition: { field: 'tag.id', operator: 'equals', variable: {} },
-});
+};
 
-const recipientInSegment = (arrayOperator: Quantifier): FacetCondition => ({
+const recipientInSegment: FacetCondition = {
   field: 'recipient.customerRelationshipsAsCustomer',
-  arrayOperator,
+  arrayOperator: 'any',
   condition: {
     field: 'segmentMembers',
     arrayOperator: 'any',
     condition: { field: 'segment.id', operator: 'equals', variable: {} },
   },
-});
+};
 
 const FACETS: Facet[] = [
-  { label: 'Recipient has tag', condition: recipientTagged('any') },
-  { label: 'Recipient does not have tag', condition: recipientTagged('none') },
-  { label: 'Recipient is in segment', condition: recipientInSegment('any') },
-  { label: 'Recipient is not in segment', condition: recipientInSegment('none') },
+  { label: 'Recipient has tag', condition: recipientTagged },
+  { label: 'Recipient is in segment', condition: recipientInSegment },
   ...SCOPE_ROOTS.map((path) => ({ path })),
 ];
 
-/** By model, wherever it shows. */
 const MODEL_LABELS = {
-  ...SHARED_MODEL_LABELS,
-  'EmailSystem.now': { label: 'Today’s date' },
-  'EmailSystem.platformName': { label: 'Platform name' },
-  'EmailSystem.unsubscribeUrl': { label: 'Unsubscribe link' },
-  'EmailSystem.webUrl': { label: 'Website address' },
-  'EmailSystem.year': { label: 'Current year' },
+  CustomerRelationship: { label: 'Customer' },
   OrganizationUser: { label: 'Organizations' },
-  'OrganizationUser.role': { label: 'Role' },
-  'Segment.name': { label: 'Name' },
+  SegmentMember: { label: 'Segments' },
+  'SegmentMember.segment': { label: 'Segment' },
   SpaceUser: { label: 'Spaces' },
-  'SpaceUser.role': { label: 'Role' },
+  TagAttachment: { label: 'Tags' },
+  'TagAttachment.tag': { label: 'Tag' },
   'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
 };
 
-/** By place, counted from the top of the email's data. */
 const PATH_LABELS: Record<ScopeRoot, { label: string }> = {
   sender: { label: 'Sender' },
   recipient: { label: 'Recipient' },

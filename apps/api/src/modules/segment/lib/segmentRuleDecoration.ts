@@ -2,22 +2,19 @@
  * @atlas
  * @kind config
  * @partOf feature:segment
- * @uses primitive:shared
+ * @uses none
  */
 import type { Decoration, FacetCondition } from '@inixiative/rules-builder';
-import { SHARED_MODEL_LABELS } from '@template/shared/rules';
 
-type Quantifier = 'any' | 'none';
-
-const userTagged = (arrayOperator: Quantifier): FacetCondition => ({
+const userTagged: FacetCondition = {
   field: 'customerUser.tagAttachments',
-  arrayOperator,
+  arrayOperator: 'any',
   condition: { field: 'tag.id', operator: 'equals', variable: {} },
-});
+};
 
-const userEmailed = (arrayOperator: Quantifier): FacetCondition => ({
+const userEmailed: FacetCondition = {
   field: 'customerUser.communicationsReceived',
-  arrayOperator,
+  arrayOperator: 'any',
   condition: {
     all: [
       { field: 'channel', operator: 'equals', value: 'email' },
@@ -25,64 +22,28 @@ const userEmailed = (arrayOperator: Quantifier): FacetCondition => ({
       { field: 'sentAt', dateOperator: 'within', variable: { default: { ago: { days: 30 } } } },
     ],
   },
-});
-
-const inSegment = (arrayOperator: Quantifier): FacetCondition => ({
-  field: 'segmentMembers',
-  arrayOperator,
-  condition: { field: 'segment.id', operator: 'equals', variable: {} },
-});
-
-// why: "none" also holds for an organization or a space, which has no user at all
-const usersOnly = (condition: FacetCondition): FacetCondition => ({
-  all: [{ field: 'customerModel', operator: 'equals', value: 'User' }, condition],
-});
-
-/** By model, wherever it shows. */
-const MODEL_LABELS = {
-  ...SHARED_MODEL_LABELS,
-  CommunicationLog: { label: 'Messages' },
-  'CommunicationLog.channel': { label: 'Channel' },
-  'CommunicationLog.createdAt': { label: 'Created on' },
-  'CommunicationLog.kind': { label: 'Kind of message' },
-  'CommunicationLog.sentAt': { label: 'Sent on' },
-  'CommunicationLog.status': { label: 'Delivery status' },
-  Contact: { label: 'Contact details' },
-  'Contact.acceptedKinds': { label: 'Accepts these messages' },
-  'Contact.createdAt': { label: 'Added on' },
-  'Contact.deliverability': { label: 'Deliverability' },
-  'Contact.subtype': { label: 'Subtype' },
-  'Contact.type': { label: 'Type' },
-  'Contact.valueKey': { label: 'Address, number or username' },
-  'Contact.verifiedAt': { label: 'Verified on' },
-  'Organization.createdAt': { label: 'Created on' },
-  'Space.createdAt': { label: 'Created on' },
-  User: { label: 'User' },
-  'User.createdAt': { label: 'Added on' },
-  'User.emailVerified': { label: 'Email is verified' },
-  'User.lastLoginAt': { label: 'Last login' },
 };
 
-/** By place, counted from the customer a segment rule is about. */
-const PATH_LABELS = {
-  acceptedKinds: { label: 'Accepts these messages' },
-  createdAt: { label: 'Customer since' },
-  customerModel: { label: 'Kind of customer' },
-  updatedAt: { label: 'Last changed' },
+const MODEL_LABELS = {
+  CommunicationLog: { label: 'Messages' },
+  CustomerRelationship: { label: 'Customer' },
+  Organization: { label: 'Organization' },
+  SegmentMember: { label: 'Segments' },
+  'SegmentMember.segment': { label: 'Segment' },
+  Space: { label: 'Space' },
+  TagAttachment: { label: 'Tags' },
+  'TagAttachment.tag': { label: 'Tag' },
+  User: { label: 'User' },
 };
 
 /** What the segment editor offers and calls each thing. It changes no rule: `segmentRuleLens` decides what one may read. */
 export const segmentRuleDecoration: Decoration = {
   facets: [
-    { label: 'User has tag', condition: userTagged('any') },
-    { label: 'User does not have tag', condition: usersOnly(userTagged('none')) },
-    { label: 'User was emailed in', condition: userEmailed('any') },
-    { label: 'User was not emailed in', condition: usersOnly(userEmailed('none')) },
-    { label: 'Customer is in segment', condition: inSegment('any') },
-    { label: 'Customer is not in segment', condition: inSegment('none') },
+    { label: 'User has tag', condition: userTagged },
+    { label: 'User was emailed in', condition: userEmailed },
     { path: 'customerUser' },
     { path: 'customerOrganization' },
     { path: 'customerSpace' },
   ],
-  labels: { models: MODEL_LABELS, paths: PATH_LABELS },
+  labels: { models: MODEL_LABELS },
 };
