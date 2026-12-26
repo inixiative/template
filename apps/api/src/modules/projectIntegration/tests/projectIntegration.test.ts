@@ -34,6 +34,7 @@ import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOn
 import { inquiryRouter } from '#/modules/inquiry';
 import { integrationRouter } from '#/modules/integration';
 import { organizationRouter } from '#/modules/organization';
+import { organizationUserRouter } from '#/modules/organizationUser';
 import { projectRouter } from '#/modules/project';
 import {
   adminProjectIntegrationRouter,
@@ -55,6 +56,7 @@ const appFor = (
     mount: [
       (app) => app.route('/api/v1/project', projectRouter),
       (app) => app.route('/api/v1/organization', organizationRouter),
+      (app) => app.route('/api/v1/organizationUser', organizationUserRouter),
       (app) => app.route('/api/v1/integration', integrationRouter),
       (app) => app.route('/api/v1/projectIntegration', projectIntegrationRouter),
       (app) => app.route('/api/v1/inquiry', inquiryRouter),
@@ -288,7 +290,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     // Cross-user personal rejected
     await expect(
       createProjectIntegration({}, { project: personalProject, integration: otherUserIntegration }),
-    ).rejects.toThrow(/same user/);
+    ).rejects.toThrow(/another person's Project/);
 
     // Space A integration cannot attach upward to Org project or sideways to Space B project
     await expect(
@@ -306,7 +308,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     expect(allowed.projectId).toBe(spaceAProject.id);
     expect(allowed.integrationId).toBe(orgIntegration.id);
 
-    // OrganizationUser integration cannot attach upward to Org project or sideways to another user's OrgUser project
+    // OrganizationUser integration cannot attach upward to Org project (its provider is not one per user) or sideways to another user's OrgUser project
     const member1 = await createOrganizationUser({ role: Role.member }, { organization });
     const member2 = await createOrganizationUser({ role: Role.member }, { organization });
     const { entity: orgUser1Integration } = await createIntegration({
@@ -327,10 +329,10 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
 
     await expect(
       createProjectIntegration({}, { project: orgProject, integration: orgUser1Integration }),
-    ).rejects.toThrow(/same user/);
+    ).rejects.toThrow(/not from one person/);
     await expect(
       createProjectIntegration({}, { project: orgUser2Project, integration: orgUser1Integration }),
-    ).rejects.toThrow(/same user/);
+    ).rejects.toThrow(/another person's Project/);
     const { entity: sameOrgUserAllowed } = await createProjectIntegration(
       {},
       { project: orgUser1Project, integration: orgUser1Integration },
@@ -377,13 +379,13 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
 
     await expect(
       createProjectIntegration({}, { project: spaceAProject, integration: spaceUser1Integration }),
-    ).rejects.toThrow(/same user/);
+    ).rejects.toThrow(/not from one person/);
     await expect(
       createProjectIntegration(
         {},
         { project: spaceUser2Project, integration: spaceUser1Integration },
       ),
-    ).rejects.toThrow(/same user/);
+    ).rejects.toThrow(/another person's Project/);
     const { entity: sameSpaceUserAllowed } = await createProjectIntegration(
       {},
       { project: spaceUser1Project, integration: spaceUser1Integration },
@@ -554,6 +556,158 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     }
   });
 
+  describe('a provider with one link on a project for each user', () => {
+    beforeEach(() => {
+      INTEGRATION_ONE_PER.linear = ['projectPerUser'];
+    });
+    afterEach(() => {
+      delete INTEGRATION_ONE_PER.linear;
+    });
+
+    type Person = { user: User; member: OrganizationUser };
+
+    const memberOf = async (): Promise<Person> => {
+      const { entity, context } = await createOrganizationUser(
+        { role: Role.member },
+        { organization },
+      );
+      return { user: context.user, member: entity };
+    };
+    const integrationOf = async (person?: Person, provider: 'linear' | 'slack' = 'linear') =>
+      (
+        await createIntegration({
+          ownerModel: person ? 'OrganizationUser' : 'Organization',
+          organizationId: organization.id,
+          userId: person?.user.id ?? null,
+          provider,
+        })
+      ).entity;
+    const createOpenProject = async () =>
+      (
+        await createProject({
+          ownerModel: 'Organization',
+          organizationId: organization.id,
+          readAccess: 'tenant',
+          operateAccess: 'tenant',
+        })
+      ).entity;
+
+    it('a member links their own to a project they may operate: one each, beside one shared', async () => {
+      const [admin, one, two] = [
+        { user: owner, member: ownerMember },
+        await memberOf(),
+        await memberOf(),
+      ];
+      const project = await createOpenProject();
+      const link = async (
+        { user, member }: Person,
+        { id: integrationId }: Integration,
+        projectId = project.id,
+      ) =>
+        (
+          await appFor(user, [member]).fetch(
+            post(`/api/v1/project/${projectId}/projectIntegrations`, { integrationId }),
+          )
+        ).status;
+      const ones = await integrationOf(one);
+
+      expect(await link(one, ones)).toBe(201);
+      expect(await link(one, ones)).toBe(201);
+      expect(await link(two, await integrationOf(two))).toBe(201);
+      expect(await link(admin, await integrationOf())).toBe(201);
+
+      expect(await link(one, await integrationOf(one))).toBe(409);
+      expect(await link(admin, await integrationOf())).toBe(409);
+
+      expect(await link(one, ones, orgProject.id)).toBe(403);
+      for (const person of [one, admin])
+        expect(await link(person, await integrationOf(person, 'slack'))).toBe(422);
+      expect(await link(admin, await integrationOf(two))).toBe(403);
+    });
+
+    it('attaches upward from a space too, never out of it', async () => {
+      const { entity: spaceProject } = await createProject({
+        ownerModel: 'Space',
+        organizationId: organization.id,
+        spaceId: space.id,
+      });
+      const { entity: integration } = await createIntegration({
+        ownerModel: 'SpaceUser',
+        organizationId: organization.id,
+        spaceId: space.id,
+        userId: owner.id,
+        provider: 'linear',
+      });
+      const { entity: link } = await createProjectIntegration(
+        {},
+        { project: spaceProject, integration },
+      );
+      expect(link.projectId).toBe(spaceProject.id);
+      await expect(
+        createProjectIntegration({}, { project: orgProject, integration }),
+      ).rejects.toThrow(/same space/);
+    });
+
+    it("an admin can remove a member's link, and a coworker only sees whose it is", async () => {
+      const [person, coworker] = [await memberOf(), await memberOf()];
+      const project = await createOpenProject();
+      const integration = await integrationOf(person);
+      const { entity: link } = await createProjectIntegration({}, { project, integration });
+      const coworkerApp = appFor(coworker.user, [coworker.member]);
+
+      const response = await coworkerApp.fetch(
+        get(`/api/v1/project/${project.id}/projectIntegrations`),
+      );
+      expect(response.status).toBe(200);
+      const { data } = await parseSuccessBody<{ integration: unknown }[]>(response);
+      expect(data.map((row) => row.integration)).toMatchObject([
+        {
+          id: integration.id,
+          name: integration.name,
+          provider: 'linear',
+          ownerModel: 'OrganizationUser',
+          userId: person.user.id,
+          organizationId: organization.id,
+          spaceId: null,
+          user: { id: person.user.id, name: person.user.name },
+        },
+      ]);
+      expect(data[0]?.integration).not.toHaveProperty('configuration');
+
+      const remove = async (app: ReturnType<typeof createTestApp>) =>
+        (await app.fetch(del(`/api/v1/projectIntegration/${link.id}`))).status;
+      expect(await remove(coworkerApp)).toBe(403);
+      expect(await remove(ownerApp)).toBe(204);
+    });
+  });
+
+  it('a public project keeps the names of whoever linked to it from callers outside its organization', async () => {
+    const { entity: project } = await createProject({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      readAccess: 'public',
+    });
+    await createProjectIntegration({}, { project, integration: orgIntegration });
+    const [viewer, stranger] = [
+      await createOrganizationUser({ role: Role.viewer }, { organization }),
+      await createOrganizationUser({ role: Role.owner }),
+    ];
+    const read = async (app: ReturnType<typeof createTestApp>, path = '') =>
+      (await app.fetch(get(`/api/v1/project/${project.id}${path}`))).status;
+    const strangerApp = appFor(stranger.context.user, [stranger.entity]);
+    const signedOutApp = createTestApp({
+      mount: [(app) => app.route('/api/v1/project', projectRouter)],
+    });
+
+    for (const outside of [strangerApp, signedOutApp]) {
+      expect(await read(outside)).toBe(200);
+      expect(await read(outside, '/projectIntegrations')).toBe(403);
+    }
+    expect(await read(appFor(viewer.context.user, [viewer.entity]), '/projectIntegrations')).toBe(
+      200,
+    );
+  });
+
   it('reviving a one-per-owner + one-per-project integration keeps links on free projects and leaves taken projects tombstoned', async () => {
     INTEGRATION_ONE_PER.linear = ['owner', 'project'];
     try {
@@ -626,6 +780,76 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
         where: { id: { in: [takenLink.id, secondTakenLink.id] } },
       });
       expect(liveTakenLinks).toEqual([]);
+    } finally {
+      delete INTEGRATION_ONE_PER.linear;
+    }
+  });
+
+  it('reconnecting a deleted OrganizationUser integration never revives a link to a space project transferred to another organization', async () => {
+    INTEGRATION_ONE_PER.linear = ['owner', 'projectPerUser'];
+    try {
+      const { entity: orgBOwnerMember, context: orgBCtx } = await createOrganizationUser({
+        role: Role.owner,
+      });
+      const orgB = orgBCtx.organization;
+      const orgBApp = appFor(orgBCtx.user, [orgBOwnerMember]);
+
+      const { entity: spaceProject } = await createProject({
+        ownerModel: 'Space',
+        organizationId: organization.id,
+        spaceId: space.id,
+      });
+      const { entity: memberIntegration } = await createIntegration({
+        ownerModel: 'OrganizationUser',
+        organizationId: organization.id,
+        userId: owner.id,
+        provider: 'linear',
+      });
+      const { entity: crossOrgLink } = await createProjectIntegration(
+        {},
+        { project: spaceProject, integration: memberIntegration },
+      );
+
+      await ownerApp.db.integration.update({
+        where: { id: memberIntegration.id },
+        data: { deletedAt: new Date() },
+      });
+
+      const { entity: transferInquiry } = await createInquiry({
+        type: InquiryType.transferSpace,
+        status: InquiryStatus.sent,
+        sourceModel: 'Space',
+        sourceId: space.id,
+        sourceOrganizationId: organization.id,
+        sourceSpaceId: space.id,
+        targetModel: 'Organization',
+        targetId: orgB.id,
+        targetOrganizationId: orgB.id,
+        content: { slug: space.slug },
+      });
+      const resolveRes = await orgBApp.fetch(
+        post(`/api/v1/inquiry/${transferInquiry.id}/resolve`, {
+          expectedUpdatedAt: new Date(transferInquiry.updatedAt).toISOString(),
+          status: InquiryStatus.approved,
+        }),
+      );
+      expect(resolveRes.status).toBe(200);
+
+      const reviveRes = await ownerApp.fetch(
+        post(`/api/v1/organizationUser/${ownerMember.id}/integrations`, {
+          provider: 'linear',
+          name: 'Linear Revived After Transfer',
+          role: 'viewer',
+        }),
+      );
+      expect(reviveRes.status).toBe(201);
+      const { data: revived } = await parseSuccessBody<Integration>(reviveRes);
+      expect(revived.id).toBe(memberIntegration.id);
+
+      const liveLink = await ownerApp.db.projectIntegration.findFirst({
+        where: { id: crossOrgLink.id },
+      });
+      expect(liveLink).toBeNull();
     } finally {
       delete INTEGRATION_ONE_PER.linear;
     }

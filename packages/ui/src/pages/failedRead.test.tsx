@@ -24,6 +24,7 @@ import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganiza
 import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
 import { buildProjectIntegrationRecord } from '@template/ui/test/buildProjectIntegrationRecord';
 import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
+import { buildUserProfile } from '@template/ui/test/buildUserProfile';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
@@ -216,20 +217,13 @@ test("a project's integrations: one owner's list may fail, but none is offered b
   );
 });
 
-test("a project names the integrations connected to it when their owner's list fails or is not yours to read", async () => {
+test("a project names the integrations connected to it, and whose they are, when their owner's list fails or is not yours to read", async () => {
   const actor = await buildActorInOrganization('owner');
-  const colleague = await buildActor();
   const { organizationId } = actor;
-  const theirs = {
-    ownerModel: 'OrganizationUser',
+  const dana = await buildUserProfile('Dana Member');
+  const project = await buildProjectRecord('Rocket', {
+    ownerModel: 'Organization',
     organizationId,
-    userId: colleague.me.id,
-  } as const;
-  const project = await buildProjectRecord('Rocket', theirs);
-  const drive = await buildIntegrationSummaryRecord({
-    name: 'Drive',
-    provider: 'drive',
-    ...theirs,
   });
   const slack = await buildIntegrationSummaryRecord({
     name: 'Slack',
@@ -237,9 +231,16 @@ test("a project names the integrations connected to it when their owner's list f
     ownerModel: 'Organization',
     organizationId,
   });
+  const drive = await buildIntegrationSummaryRecord({
+    name: 'Drive',
+    provider: 'drive',
+    ownerModel: 'OrganizationUser',
+    organizationId,
+    userId: dana.id,
+  });
   const connected = [
-    await buildProjectIntegrationRecord(project, drive),
     await buildProjectIntegrationRecord(project, slack),
+    await buildProjectIntegrationRecord(project, drive, dana),
   ];
   await withPage(
     <ProjectDetailPage projectId={project.id} view="integrations" />,
@@ -259,10 +260,13 @@ test("a project names the integrations connected to it when their owner's list f
     },
     async () => {
       await within(await screen.findByTestId('connectable-scope-Organization')).findByRole('alert');
-      screen.getByRole('button', { name: 'Configure Drive' });
       screen.getByRole('button', { name: 'Configure Slack' });
-      expect(screen.queryByRole('button', { name: 'Disconnect Drive' })).toBeNull();
+      screen.getByRole('button', { name: 'Configure Drive' });
+      const [, theirs] = screen.getAllByTestId(/^connected-project-integration-/);
+      within(theirs).getByText('Drive', { selector: 'span' });
+      within(theirs).getByText('Dana Member');
       screen.getByRole('button', { name: 'Disconnect Slack' });
+      screen.getByRole('button', { name: 'Disconnect Drive' });
     },
   );
 });

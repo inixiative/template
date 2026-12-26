@@ -89,6 +89,7 @@ for (const [role, expected] of [
       fireEvent.click(button);
       const select = (await screen.findByLabelText('Role')) as HTMLSelectElement;
       expect(Array.from(select.options, (option) => option.value)).toEqual([...expected]);
+      expect(select.value).toBe('member');
     });
   });
 }
