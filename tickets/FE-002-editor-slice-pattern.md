@@ -1,10 +1,21 @@
 # FE-002: Editor Slice Pattern
 
-**Status**: 🆕 Not Started
-**Assignee**: Unassigned
+**Status**: 🚧 In Progress (`feat/editors-slice`, `R-2026-12-26-11`)
+**Assignee**: Aron / Gemini Neon
 **Priority**: Medium
 **Created**: 2026-04-02
-**Updated**: 2026-04-02
+**Updated**: 2026-12-26
+
+---
+
+## Implementation Notes (2026-12-26)
+
+Implemented in `packages/ui/src/store/slices/editors.ts` (`makeEditorSlice`, `editorKey`, `EDITOR_DRAFT`) and composed into `useAppStore` (`docs/claude/ZUSTAND.md#7-editorsslice`):
+
+- **Deterministic composite key:** `editorKey({ ownerId, id: string | typeof EDITOR_DRAFT, side? })` replaces bare `'new'` / UUID keys so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and polymorphic sides/parties without colliding with record IDs.
+- **Undo/redo + derived `isDirty`:** Each `EditorEntry<T>` stores `{ key, baseline, past, present, future, isDirty }` (`isDirty` derived via `isEqualValue(present, baseline)` from `@inixiative/json-rules`, no `lodash`). Actions: `open`, `update` (with optional `{ replace: true }` typing coalescing), `undo`, `redo`, `reset`, `markSaved` (reconciling concurrent in-flight edits when `submitted` is passed), `remove`, `clear`.
+- **Session clearing:** `fetchAndHydrateMe` atomically clears `editors` on user/spoof changes and prunes revoked owner memberships on same-user refreshes; `AuthSlice.logout` clears all editor state synchronously. Tenant switches preserve owner-scoped drafts.
+- **First namespace:** `emailTemplate` (consumers wired in the follow-up email editor PR).
 
 ---
 

@@ -38,6 +38,9 @@
 - [6. NavigationSlice](#6-navigationslice)
   - [State](#state)
   - [Actions](#actions)
+- [7. EditorsSlice](#7-editorsslice)
+  - [Composite Key](#composite-key)
+  - [State & Actions](#state--actions)
 - [Access Patterns](#access-patterns)
   - [Reading State](#reading-state)
   - [Calling Actions](#calling-actions)
@@ -67,12 +70,13 @@ Composable state slices with Zustand for consistent state management across all 
 admin, and superadmin all import the same `useAppStore` — there is no per-app
 store composition.
 
-The store composes **six slices** in order. It starts with QueryClientAndWebsocket,
-then adds Auth, Navigation, Permissions, Tenant and UI.
+The store composes **seven slices** in order. It starts with QueryClientAndWebsocket,
+then adds Auth, Editors, Navigation, Permissions, Tenant and UI.
 
 ```typescript
 // packages/ui/src/store/index.ts
 import { createAuthSlice } from '@template/ui/store/slices/auth';
+import { createEditorsSlice } from '@template/ui/store/slices/editors';
 import { createQueryClientAndWebsocketSlice } from '@template/ui/store/slices/queryClientAndWebsocket';
 import { createNavigationSlice } from '@template/ui/store/slices/navigation';
 import { createPermissionsSlice } from '@template/ui/store/slices/permissions';
@@ -86,6 +90,7 @@ export const useAppStore = create<AppStore>()(
   devtools((...a) => ({
     ...createQueryClientAndWebsocketSlice(...a),
     ...createAuthSlice(...a),
+    ...createEditorsSlice(...a),
     ...createNavigationSlice(...a),
     ...createPermissionsSlice(...a),
     ...createTenantSlice(...a),
@@ -98,7 +103,7 @@ export const useAppStore = create<AppStore>()(
 (`packages/ui/src/store/types/index.ts`):
 
 ```typescript
-export type AppStore = QueryClientAndWebsocketSlice & AuthSlice & NavigationSlice & PermissionsSlice & TenantSlice & UISlice;
+export type AppStore = QueryClientAndWebsocketSlice & AuthSlice & EditorsSlice & NavigationSlice & PermissionsSlice & TenantSlice & UISlice;
 ```
 
 Apps consume it directly:
@@ -413,6 +418,43 @@ Kept search params win over the target's own query on conflicts; the current has
 
 ---
 
+## 7. EditorsSlice
+
+**Location:** `packages/ui/src/store/slices/editors.ts` (constructor: `packages/ui/src/store/editors/makeEditorSlice.ts`, key: `packages/ui/src/store/editors/editorKey.ts`, type: `packages/ui/src/store/types/editors.ts`)
+
+Per-model in-memory draft and undo/redo history for real editors. Keeps unsaved edits across route navigation and tenant switches without React context providers. Never store secrets, passwords, or credentials in `editors`.
+
+### Composite Key
+
+Every entry is addressed by a deterministic composite `EditorKey`:
+
+```typescript
+import { EDITOR_DRAFT, editorKey } from '@template/ui/store';
+
+// Existing record
+const existingKey = { ownerId: organization.id, id: template.id };
+
+// New unsaved draft scoped to its owner (and optional side/party discriminator)
+const draftKey = { ownerId: organization.id, id: EDITOR_DRAFT };
+const sideDraftKey = { ownerId: space.id, id: EDITOR_DRAFT, side: 'source' };
+```
+
+`editorKey(key)` serializes `[kind, ownerId, recordId, side]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and sides without colliding with UUIDv7 record IDs.
+
+### State & Actions
+
+Each model namespace (built with `makeEditorSlice(name, set, get)`) stores `records: Record<string, EditorEntry<T>>`, where each entry holds `{ key, baseline, past, present, future, isDirty }` (`isDirty` is derived via `isEqualValue(present, baseline)` from `@inixiative/json-rules`):
+
+- `open(key, initial)` — creates a clean entry, refreshes `baseline` if the entry is clean, or preserves `present` + history if dirty.
+- `update(key, patch, { replace? })` — applies a patch and pushes `present` onto `past`. Start a coalesced typing burst with a normal `update()`, then pass `{ replace: true }` on follow-up edits in that burst to replace `present` in place (popping the top of `past` if edited back to it, and pushing normally if `past` is empty or `future` is non-empty). Throws if `open()` was not called first.
+- `undo(key)` / `redo(key)` — steps through `past` / `future` and recomputes `isDirty`.
+- `reset(key)` — reverts `present` to `baseline` and clears history.
+- `markSaved(key, saved, submitted?)` — updates `baseline` and clears history, or preserves concurrent edits made while the save was in flight when `submitted` is passed.
+- `remove(key)` / `clear()` — drops one entry or the namespace.
+- `editors.clearAll()` / `editors.pruneOwners(ownerIds)` — cleared atomically in `fetchAndHydrateMe` on identity/spoof change (and in `AuthSlice` on logout) and pruned when a same-user `/me` refresh drops an owner membership.
+
+---
+
 ## Access Patterns
 
 ### Reading State
@@ -480,6 +522,7 @@ await useAppStore.getState().auth.initialize();
 
 ```
 AuthSlice ──┬──> PermissionsSlice (setup on /me, clear on logout)
+            ├──> EditorsSlice (clearAll on logout, user switch, and spoof)
             ├──> TenantSlice (switchToPublicContext on logout)
             ├──> QueryClientAndWebsocketSlice (websocket identity)
             └──> NavigationSlice (navigate to /login on logout)
@@ -530,7 +573,7 @@ devtools((...a) => ({ ...slices }), { name: 'SharedAppStore' })
 
 **DO:** Compose slices in the shared store type:
 ```typescript
-export type AppStore = QueryClientAndWebsocketSlice & AuthSlice & NavigationSlice & PermissionsSlice & TenantSlice & UISlice;
+export type AppStore = QueryClientAndWebsocketSlice & AuthSlice & EditorsSlice & NavigationSlice & PermissionsSlice & TenantSlice & UISlice;
 ```
 
 **DON'T:** Create app-specific slices or per-app stores — the store is composed once in `@template/ui/store` and shared by all apps
@@ -649,15 +692,19 @@ const logout = () => {
 
 ```
 packages/ui/src/store/
+├── editors/
+│   ├── editorKey.ts        # EDITOR_DRAFT symbol, EditorKey, deterministic editorKey()
+│   └── makeEditorSlice.ts  # Generic per-model editor namespace constructor
 ├── slices/
 │   ├── queryClientAndWebsocket.ts # QueryClientAndWebsocketSlice (QueryClient + websocket)
 │   ├── auth.ts         # AuthSlice
+│   ├── editors.ts      # EditorsSlice
 │   ├── navigation.ts   # NavigationSlice
 │   ├── permissions.ts  # PermissionsSlice
 │   ├── tenant.ts       # TenantSlice
 │   └── ui.ts           # UISlice
 ├── types/
-│   ├── queryClientAndWebsocket.ts, auth.ts, navigation.ts, permissions.ts, tenant.ts, ui.ts
+│   ├── queryClientAndWebsocket.ts, auth.ts, editors.ts, navigation.ts, permissions.ts, tenant.ts, ui.ts
 │   └── index.ts        # AppStore intersection + re-exports
 └── index.ts            # Composes useAppStore (shared by all apps)
 

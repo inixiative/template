@@ -66,6 +66,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
     get().permissions.clear();
     get().tenant.switchToPublicContext();
     clearAuthenticatedQueries(get().queryClient);
+    get().editors.clearAll();
   };
 
   return {
@@ -112,7 +113,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         const result = await signInFn(client, method);
         if (result.status === 'authenticated') {
           clearAuthenticatedQueries(get().queryClient);
-          await fetchAndHydrateMe(set, get);
+          await fetchAndHydrateMe(set, get, { clearEditors: true });
           syncWsAuth();
         }
         return result;
@@ -121,7 +122,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       completeOAuthSignIn: async (oneTimeToken: string) => {
         await signInWithOneTimeToken(client, oneTimeToken);
         clearAuthenticatedQueries(get().queryClient);
-        await fetchAndHydrateMe(set, get);
+        await fetchAndHydrateMe(set, get, { clearEditors: true });
         syncWsAuth();
       },
 
@@ -143,7 +144,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         if (result.status === 'verification-pending') clearLocalAuth();
         if (result.status === 'authenticated') {
           clearAuthenticatedQueries(get().queryClient);
-          await fetchAndHydrateMe(set, get);
+          await fetchAndHydrateMe(set, get, { clearEditors: true });
           syncWsAuth();
         }
         return result;
@@ -159,9 +160,8 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         })),
 
       setSpoof: async (email: string | null) => {
+        await fetchAndHydrateMe(set, get, { spoofUserEmail: email, clearEditors: true });
         clearAuthenticatedQueries(get().queryClient);
-        set((state: AppStore) => ({ auth: { ...state.auth, spoofUserEmail: email } }));
-        await fetchAndHydrateMe(set, get);
         const token = fetchStoredTokenAndClearIfExpired();
         if (token) {
           if (email) get().websocket.spoof(token, email);

@@ -1,0 +1,229 @@
+/**
+ * @atlas
+ * @kind test
+ * @partOf primitive:ui
+ * @uses none
+ */
+import { beforeEach, describe, expect, it } from 'bun:test';
+import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
+import { createTestStore } from '@template/ui/test';
+
+const ORGANIZATION_A = '01950000-0000-7000-8000-000000000001';
+const ORGANIZATION_B = '01950000-0000-7000-8000-000000000002';
+const ORGANIZATION_A_MEMBER = '01950000-0000-7000-8000-000000000003';
+const TEMPLATE_1 = '01950000-0000-7000-8000-000000000011';
+
+describe('editorKey', () => {
+  it('produces deterministic composite keys for drafts, records, owners, and sides', () => {
+    const draftA = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT });
+    const draftB = editorKey({ ownerId: ORGANIZATION_B, id: EDITOR_DRAFT });
+    const draftMember = editorKey({ ownerId: ORGANIZATION_A_MEMBER, id: EDITOR_DRAFT });
+    const draftSource = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: 'source' });
+    const draftTarget = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: 'target' });
+    const recordA = editorKey({ ownerId: ORGANIZATION_A, id: TEMPLATE_1 });
+    const literalDraftRecord = editorKey({ ownerId: ORGANIZATION_A, id: 'draft' });
+
+    expect(draftA).toBe(editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT }));
+    expect(
+      new Set([draftA, draftB, draftMember, draftSource, draftTarget, recordA, literalDraftRecord])
+        .size,
+    ).toBe(7);
+  });
+
+  it('prevents collisions when side contains delimiters', () => {
+    const first = editorKey({ ownerId: ORGANIZATION_A, id: 'a:b', side: 'c' });
+    const second = editorKey({ ownerId: ORGANIZATION_A, id: 'a', side: 'b:c' });
+    expect(first).not.toBe(second);
+  });
+
+  it('rejects empty ownerId, id, or side', () => {
+    expect(() => editorKey({ ownerId: '   ', id: EDITOR_DRAFT })).toThrow();
+    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: '' })).toThrow();
+    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: ' ' })).toThrow();
+  });
+});
+
+describe('editors slice', () => {
+  let store: ReturnType<typeof createTestStore>;
+  const recordKey: EditorKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
+  const draftKey: EditorKey = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
+
+  const entryFor = (key: EditorKey) =>
+    store.getState().editors.emailTemplate.records[editorKey(key)];
+
+  beforeEach(() => {
+    store = createTestStore();
+  });
+
+  it('opens clean entries, refreshes clean baselines, and preserves dirty edits on reopen', () => {
+    const { open, update } = store.getState().editors.emailTemplate;
+    open(recordKey, { subject: 'Hello', mjml: '<mjml />' });
+    const opened = entryFor(recordKey);
+    expect(opened?.isDirty).toBe(false);
+    expect(opened?.present).toEqual({ subject: 'Hello', mjml: '<mjml />' });
+
+    // Reopening with identical baseline is a no-op (keeps object reference)
+    open(recordKey, { subject: 'Hello', mjml: '<mjml />' });
+    expect(entryFor(recordKey)).toBe(opened);
+
+    // Clean entry adopts a newer server baseline
+    open(recordKey, { subject: 'Updated on server', mjml: '<mjml />' });
+    expect(entryFor(recordKey)?.present.subject).toBe('Updated on server');
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    // Dirty entry keeps unsaved edits when server baseline refreshes
+    update(recordKey, { subject: 'Local edit' });
+    open(recordKey, { subject: 'Server refresh', mjml: '<mjml />' });
+    expect(entryFor(recordKey)?.present.subject).toBe('Local edit');
+    expect(entryFor(recordKey)?.baseline.subject).toBe('Server refresh');
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    // If the server baseline converges to the user's edits, isDirty clears
+    open(recordKey, { subject: 'Local edit', mjml: '<mjml />' });
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+  });
+
+  it('tracks undo/redo history, clears future on new edits, and derives isDirty accurately', () => {
+    const { open, update, undo, redo } = store.getState().editors.emailTemplate;
+    expect(() => update(recordKey, { subject: 'No open' })).toThrow(/before calling open/);
+
+    open(recordKey, { subject: 'v0', mjml: 'body0' });
+    update(recordKey, { subject: 'v0' }); // identical value is a no-op
+    expect(entryFor(recordKey)?.past).toHaveLength(0);
+
+    update(recordKey, { subject: 'v1' });
+    update(recordKey, { subject: 'v2' });
+    expect(entryFor(recordKey)?.past).toHaveLength(2);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    undo(recordKey);
+    expect(entryFor(recordKey)?.present.subject).toBe('v1');
+    expect(entryFor(recordKey)?.future).toHaveLength(1);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    undo(recordKey);
+    expect(entryFor(recordKey)?.present.subject).toBe('v0');
+    expect(entryFor(recordKey)?.past).toHaveLength(0);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    // Boundary undo is a no-op
+    undo(recordKey);
+    expect(entryFor(recordKey)?.present.subject).toBe('v0');
+
+    redo(recordKey);
+    expect(entryFor(recordKey)?.present.subject).toBe('v1');
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    // New edit drops redo branch
+    update(recordKey, { subject: 'v1b' });
+    expect(entryFor(recordKey)?.future).toHaveLength(0);
+
+    // Editing back to baseline clears isDirty
+    update(recordKey, { subject: 'v0' });
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+  });
+
+  it('coalesces typing with replace: true, pops duplicate top-of-past, and preserves undone states', () => {
+    const { open, update, undo, redo } = store.getState().editors.emailTemplate;
+    open(draftKey, { subject: '', mjml: '' });
+
+    // Start a burst with a normal update, then coalesce follow-up keystrokes with replace: true
+    update(draftKey, { subject: 'H' });
+    update(draftKey, { subject: 'He' }, { replace: true });
+    update(draftKey, { subject: 'Hello' }, { replace: true });
+
+    expect(entryFor(draftKey)?.past).toEqual([{ subject: '', mjml: '' }]);
+    expect(entryFor(draftKey)?.present.subject).toBe('Hello');
+
+    // Backspacing back to the pre-burst snapshot pops the duplicate top of past (no no-op undo)
+    update(draftKey, { subject: '' }, { replace: true });
+    expect(entryFor(draftKey)?.past).toEqual([]);
+    expect(entryFor(draftKey)?.future).toEqual([]);
+    expect(entryFor(draftKey)?.isDirty).toBe(false);
+
+    // After undo (future non-empty), replace: true does not overwrite the undone snapshot
+    update(draftKey, { subject: 'A' });
+    update(draftKey, { subject: 'B' });
+    undo(draftKey);
+    expect(entryFor(draftKey)?.present.subject).toBe('A');
+    update(draftKey, { subject: 'C' }, { replace: true });
+    expect(entryFor(draftKey)?.past).toEqual([
+      { subject: '', mjml: '' },
+      { subject: 'A', mjml: '' },
+    ]);
+    undo(draftKey);
+    expect(entryFor(draftKey)?.present.subject).toBe('A');
+    redo(draftKey);
+    expect(entryFor(draftKey)?.present.subject).toBe('C');
+  });
+
+  it('resets edits to baseline and reconciles markSaved with concurrent edits and optional fields', () => {
+    const { open, update, reset, markSaved, undo } = store.getState().editors.emailTemplate;
+    open(recordKey, { subject: 'v0', mjml: 'b0' });
+    update(recordKey, { subject: 'v1' });
+    reset(recordKey);
+    expect(entryFor(recordKey)?.present).toEqual({ subject: 'v0', mjml: 'b0' });
+    expect(entryFor(recordKey)?.past).toHaveLength(0);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    // Save with concurrent typing: user edits subject while save of { subject: 'v1', mjml: 'b1' } is in flight
+    update(recordKey, { subject: 'v1', mjml: 'b1' });
+    const submitted = entryFor(recordKey)?.present;
+    update(recordKey, { subject: 'v2-while-saving' });
+
+    markSaved(recordKey, { subject: 'v1', mjml: 'b1-normalized' }, submitted);
+    expect(entryFor(recordKey)?.baseline).toEqual({ subject: 'v1', mjml: 'b1-normalized' });
+    expect(entryFor(recordKey)?.present).toEqual({
+      subject: 'v2-while-saving',
+      mjml: 'b1-normalized',
+    });
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    // Undo after reconciled save steps back to the saved server snapshot
+    undo(recordKey);
+    expect(entryFor(recordKey)?.present).toEqual({ subject: 'v1', mjml: 'b1-normalized' });
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    // Undoing an optional field while saving must omit the key rather than leaving previewText: undefined
+    update(recordKey, { previewText: 'Teaser' });
+    const withOptional = entryFor(recordKey)?.present;
+    undo(recordKey);
+    markSaved(recordKey, { subject: 'v1', mjml: 'b1-normalized' }, withOptional);
+    expect(Object.hasOwn(entryFor(recordKey)?.present ?? {}, 'previewText')).toBe(false);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+  });
+
+  it('ignores markSaved after an entry was removed or cleared', () => {
+    const { open, update, remove, markSaved } = store.getState().editors.emailTemplate;
+    open(recordKey, { subject: 'v0', mjml: 'b0' });
+    update(recordKey, { subject: 'v1' });
+    remove(recordKey);
+
+    markSaved(recordKey, { subject: 'v1', mjml: 'b0' });
+    expect(entryFor(recordKey)).toBeUndefined();
+  });
+
+  it('keeps drafts isolated per owner across tenant switches, prunes revoked owners, and clears on logout', async () => {
+    const draftOrganizationB: EditorKey = { ownerId: ORGANIZATION_B, id: EDITOR_DRAFT };
+    const { open, update } = store.getState().editors.emailTemplate;
+
+    open(draftKey, { subject: '', mjml: '' });
+    update(draftKey, { subject: 'Organization A draft' });
+    open(draftOrganizationB, { subject: '', mjml: '' });
+    update(draftOrganizationB, { subject: 'Organization B draft' });
+
+    // Switching tenant context preserves owner-keyed drafts
+    store.getState().tenant.switchToUserContext();
+    expect(entryFor(draftKey)?.present.subject).toBe('Organization A draft');
+    expect(entryFor(draftOrganizationB)?.present.subject).toBe('Organization B draft');
+
+    // Pruning a revoked owner drops only that owner's entries
+    store.getState().editors.pruneOwners(new Set([ORGANIZATION_A]));
+    expect(entryFor(draftKey)).toBeUndefined();
+    expect(entryFor(draftOrganizationB)?.present.subject).toBe('Organization B draft');
+
+    // Logout clears all editor state
+    await store.getState().auth.logout();
+    expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
+  });
+});
