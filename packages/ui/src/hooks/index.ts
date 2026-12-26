@@ -58,7 +58,6 @@ export {
   useListSearchFilterAndOrderState,
 } from './useListSearchFilterAndOrderState';
 export { useLoadedData } from './useLoadedData';
-export { useLocalization } from './useLocalization';
 export { useMediaQuery } from './useMediaQuery';
 export {
   createOptimisticListTarget,

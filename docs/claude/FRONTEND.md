@@ -98,27 +98,9 @@ More on the apps: [APPS.md](APPS.md).
 
 ### Messages
 
-Pagination and SearchableSelect keep English copy in a sibling `*.localization.ts` file. Use `defineLocalization` from `@template/shared/localization` for a block of messages. Give the block a stable ID independent of its filename and preserve the key when wording changes. Use a fresh key when the meaning changes. The UI test scans the apps and packages for duplicate IDs and checks that shipped blocks contain only English.
+Keep English labels and accessible names together in a sibling `*.localization.ts` file. Export a plain object with `as const` and read it directly from the component.
 
-```ts
-const pagination = defineLocalization({
-  id: 'ui.pagination',
-  locales: { en: {
-    range: 'Showing {from, number}–{to, number} of {total, number}',
-    rows: { label: 'Rows', accessibleName: 'Rows per page' },
-  } },
-});
-
-const copy = useLocalization(pagination);
-const formatRange = useMemo(() => makeMessageFormatter(copy.range), [copy.range]);
-formatRange({ from: 1001, to: 1010, total: 12345 });
-```
-
-The result is “Showing 1,001–1,010 of 12,345”. FormatJS reads the named ICU parameters and formats each number. A translation can reorder the parameters. It must keep their names and types. Render the result as React text. The email renderer uses lens-scoped `{{data.field}}` tokens and escapes HTML, which would display `A&B` as `A&amp;B` in a React text node.
-
-Only English ships. For independently localized content, `resolveLocalization(block, 'fr-CA')` starts with English, applies French, then applies Canadian French. Missing keys inherit. Empty strings stay empty.
-
-Use `localizationSchema` for ICU messages. Use `localizedContentSchema` for literal record text so braces stay literal. Keep content under its owning record’s permissions and cache key. Keep URLs, form values and rule paths independent of wording.
+Pagination keeps `['Showing', 'of']` in its copy map. The component formats the numbers and joins the words and values in English order. SearchableSelect uses its map for default labels and keeps the caller’s overrides. Email template variables belong to the email renderer.
 
 ### Page conventions
 

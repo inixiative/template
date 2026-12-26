@@ -29,9 +29,10 @@ describe('Pagination', () => {
     expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeDefined();
   });
 
-  it('formats a large range as a whole English message', () => {
+  it('groups counts and keeps the last page label accessible', () => {
     renderPage(101, 12345, 10);
     expect(screen.getByText('Showing 1,001–1,010 of 12,345')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Page 1,235' })).toBeDefined();
   });
 
   it.each([

@@ -10,7 +10,6 @@ import { mapGroups } from '@template/shared/utils/mapGroups';
 import { searchableSelect } from '@template/ui/components/primitives/SearchableSelect.localization';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
-import { useLocalization } from '@template/ui/hooks/useLocalization';
 import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
@@ -80,15 +79,14 @@ const itemClassName = cn(
 );
 
 export const SearchableSelect = <TValue extends string>(props: SearchableSelectProps<TValue>) => {
-  const copy = useLocalization(searchableSelect);
   const {
     options,
     selectedOptions,
     onSearch,
     wrapList = (list) => list,
-    placeholder = copy.selection.placeholder,
-    searchPlaceholder = copy.search.placeholder,
-    emptyText = copy.search.empty,
+    placeholder = searchableSelect.selection.placeholder,
+    searchPlaceholder = searchableSelect.search.placeholder,
+    emptyText = searchableSelect.search.empty,
     statusText,
     disabled,
     className,
@@ -217,7 +215,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <div className="border-b p-1">
             <Ariakit.Combobox
               ref={searchRef}
-              aria-label={copy.search.label}
+              aria-label={searchableSelect.search.label}
               autoSelect
               onKeyDownCapture={withholdKeyFromList}
               placeholder={searchPlaceholder}
@@ -227,7 +225,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <ListArea onClick={returnFocusFromControl}>
             {unlistedOptions.length > 0 ? (
               <Ariakit.ComboboxList
-                aria-label={copy.search.selected}
+                aria-label={searchableSelect.search.selected}
                 className="max-h-32 overflow-y-auto border-b p-1"
               >
                 {unlistedOptions.map(renderItem)}
@@ -236,7 +234,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
             {wrapList(
               <>
                 <Ariakit.ComboboxList
-                  aria-label={copy.search.options}
+                  aria-label={searchableSelect.search.options}
                   className="max-h-64 overflow-y-auto p-1"
                 >
                   {renderOptions()}
