@@ -431,4 +431,85 @@ describe('prefetchBatchQueries', () => {
       message: 'Rate limit exceeded',
     });
   });
+
+  it('cancels the grouped 429 retry when queryClient.clear() runs during Retry-After sleep', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    });
+    let batchAttempts = 0;
+
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      batchAttempts += 1;
+      return Response.json(
+        { message: 'Rate limit exceeded' },
+        { status: 429, headers: { 'Retry-After': '0.05' } },
+      );
+    }) as unknown as typeof fetch);
+
+    const prefetching = prefetchBatchQueries(queryClient, [
+      withOwnFetch(organizations, { count: 0 }),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    queryClient.clear();
+    await prefetching;
+    await new Promise((resolve) => setTimeout(resolve, 70));
+
+    expect(batchAttempts).toBe(1);
+  });
+
+  it('does not leak retry:false onto a later refetch after a grouped 429 fails', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    });
+    let ownAttempts = 0;
+    const query: PrefetchableBatchQuery = {
+      ...organizations,
+      queryFn: async () => {
+        ownAttempts += 1;
+        throw new Error('server down');
+      },
+    };
+
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () =>
+      Response.json(
+        { message: 'Rate limit exceeded' },
+        { status: 429, headers: { 'Retry-After': '0' } },
+      )) as unknown as typeof fetch);
+
+    await prefetchBatchQueries(queryClient, [query]);
+    expect(ownAttempts).toBe(0);
+
+    await queryClient.refetchQueries({ queryKey: organizations.queryKey, type: 'all' });
+    expect(ownAttempts).toBe(2);
+  });
+
+  it('honors per-key queryClient.setQueryDefaults retry settings', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryDefaults(organizations.queryKey, { retry: 2, retryDelay: 0 });
+    let ownAttempts = 0;
+    const query: PrefetchableBatchQuery = {
+      ...organizations,
+      queryFn: async () => {
+        ownAttempts += 1;
+        throw new Error('still failing');
+      },
+    };
+    answerBatches(() => [{ status: 403, body: { error: 'Forbidden' } }]);
+
+    await prefetchBatchQueries(queryClient, [query]);
+    expect(ownAttempts).toBe(2);
+  });
+
+  it('still retries an inner 429 sub-entry from a 200 batch envelope', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    });
+    const calls = { count: 0 };
+    answerBatches(() => [{ status: 429, body: { message: 'Route rate limit' } }]);
+
+    await prefetchBatchQueries(queryClient, [withOwnFetch(organizations, calls)]);
+
+    expect(calls.count).toBe(1);
+    expect(queryClient.getQueryData(organizations.queryKey)).toEqual(ownBody);
+  });
 });

@@ -20,8 +20,11 @@ export const createAppQueryClient = (): QueryClient => {
       onError: (error, query) => {
         if (doesQueryMetaSkipErrorToast(query.meta)) return;
         // why: initial load failures inside Skeleton render an inline ErrorCard;
-        // only toast when data is already on screen (failed refresh) or no Skeleton covers the query.
-        if (hasInlineErrorCard(query.meta) && query.state.data === undefined) return;
+        // inspect active observers because co-observers (e.g. useLoadedData) overwrite query.meta.
+        const hasMountedErrorCard = query.observers.some((observer) =>
+          hasInlineErrorCard(observer.options.meta),
+        );
+        if (hasMountedErrorCard && query.state.data === undefined) return;
         showApiErrorToast(error);
       },
     }),

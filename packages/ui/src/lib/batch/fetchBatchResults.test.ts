@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { clearToken, setToken } from '@template/ui/lib/auth/token';
-import { fetchBatchResults, parseRetryAfterMs } from '@template/ui/lib/batch/fetchBatchResults';
+import { fetchBatchResults } from '@template/ui/lib/batch/fetchBatchResults';
 import { useAppStore } from '@template/ui/store';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 
@@ -131,22 +131,62 @@ describe('fetchBatchResults', () => {
     expect(
       await fetchBatchResults([{ path: '/api/v1/me' }, { path: '/api/v1/me/organizations' }]),
     ).toEqual([
-      { status: 429, body: { message: 'Rate limit exceeded' } },
-      { status: 429, body: { message: 'Rate limit exceeded' } },
+      { status: 429, body: { message: 'Rate limit exceeded' }, groupedRateLimit: true },
+      { status: 429, body: { message: 'Rate limit exceeded' }, groupedRateLimit: true },
     ]);
     expect(attempts).toBe(2);
   });
-});
 
-describe('parseRetryAfterMs', () => {
-  it('parses delta-seconds, HTTP dates, and falls back to 1000ms', () => {
-    expect(parseRetryAfterMs('0')).toBe(0);
-    expect(parseRetryAfterMs('2')).toBe(2_000);
-    expect(parseRetryAfterMs('1.5')).toBe(1_500);
-    expect(parseRetryAfterMs(null)).toBe(1_000);
-    expect(parseRetryAfterMs('not-a-date')).toBe(1_000);
-    const future = new Date(Date.now() + 5_000).toUTCString();
-    expect(parseRetryAfterMs(future)).toBeGreaterThan(0);
-    expect(parseRetryAfterMs(future)).toBeLessThanOrEqual(5_500);
+  it('falls back to a rate-limit message when a double 429 returns an empty text body', async () => {
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
+      (async () =>
+        new Response('', {
+          status: 429,
+          headers: { 'Retry-After': '0' },
+        })) as unknown as typeof fetch,
+    );
+
+    expect(await fetchBatchResults([{ path: '/api/v1/me' }])).toEqual([
+      { status: 429, body: { message: 'Rate limit exceeded' }, groupedRateLimit: true },
+    ]);
+  });
+
+  it('aborts the Retry-After sleep without sending a second request when signal aborts', async () => {
+    let attempts = 0;
+    const controller = new AbortController();
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      attempts += 1;
+      return Response.json(
+        { message: 'Rate limit exceeded' },
+        { status: 429, headers: { 'Retry-After': '0.2' } },
+      );
+    }) as unknown as typeof fetch);
+
+    const pending = fetchBatchResults([{ path: '/api/v1/me' }], { signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller.abort();
+    expect(await pending).toEqual([undefined]);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(attempts).toBe(1);
+  });
+
+  it('skips the grouped 429 retry if auth or spoof state changes during Retry-After sleep', async () => {
+    let attempts = 0;
+    setToken('jwt-user-a', new Date(Date.now() + 60_000));
+    setSpoofUserEmail('alice@example.test');
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      attempts += 1;
+      return Response.json(
+        { message: 'Rate limit exceeded' },
+        { status: 429, headers: { 'Retry-After': '0.04' } },
+      );
+    }) as unknown as typeof fetch);
+
+    const pending = fetchBatchResults([{ path: '/api/v1/me' }]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    setSpoofUserEmail('bob@example.test');
+
+    expect(await pending).toEqual([undefined]);
+    expect(attempts).toBe(1);
   });
 });
