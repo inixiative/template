@@ -300,6 +300,18 @@ describe('SettingTreeView & SettingField', () => {
 
     // Number input: Backspace clearing a 1-digit value keeps input empty and disables Save
     const retriesInput = screen.getByLabelText('Max Retries') as HTMLInputElement;
+    const descriptions = (element: HTMLElement) =>
+      element
+        .getAttribute('aria-describedby')
+        ?.split(' ')
+        .map((id) => document.getElementById(id)?.textContent);
+    expect(descriptions(retriesInput)).toEqual(['Numeric input']);
+    expect(descriptions(localeSelect)).toContain(
+      'Real compiled setting key including membership scopes',
+    );
+    expect(descriptions(within(tzField).getByRole('combobox'))).toContain(
+      'Real compiled setting key across tenant models',
+    );
     expect(retriesInput.value).toBe('3');
     fireEvent.click(screen.getByLabelText('Feature Enabled'));
     expect(saveButton.disabled).toBe(false);
@@ -307,7 +319,8 @@ describe('SettingTreeView & SettingField', () => {
     fireEvent.change(retriesInput, { target: { value: '' } });
     expect(retriesInput.value).toBe('');
     expect(saveButton.disabled).toBe(true);
-    expect(screen.getByRole('alert').textContent).toContain('Enter a valid number');
+    expect(retriesInput.getAttribute('aria-invalid')).toBe('true');
+    expect(descriptions(retriesInput)).toEqual(['Numeric input', 'Enter a valid number']);
 
     fireEvent.change(retriesInput, { target: { value: '7' } });
     expect(retriesInput.value).toBe('7');
@@ -321,10 +334,16 @@ describe('SettingTreeView & SettingField', () => {
 
     // A value failing the leaf's conditions disables Save, with the condition's message
     fireEvent.change(retriesInput, { target: { value: '70' } });
+    expect(descriptions(retriesInput)).toEqual(['Numeric input', 'At most 10 retries']);
     expect(screen.getByRole('alert').textContent).toContain('At most 10 retries');
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.change(retriesInput, { target: { value: '71' } });
+    expect(retriesInput.getAttribute('aria-invalid')).toBe('true');
     expect(saveButton.disabled).toBe(true);
     fireEvent.change(retriesInput, { target: { value: '7' } });
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(retriesInput.getAttribute('aria-invalid')).toBe('false');
+    expect(descriptions(retriesInput)).toEqual(['Numeric input']);
     expect(saveButton.disabled).toBe(false);
 
     // Re-enable disabled row by choosing a new option via SearchableSelect

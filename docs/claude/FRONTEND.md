@@ -9,6 +9,8 @@
 - [State Management](#state-management)
 - [App Differences](#app-differences)
 - [Conventions](#conventions)
+  - [Messages](#messages)
+  - [Page conventions](#page-conventions)
 
 <!-- toc:end -->
 
@@ -93,6 +95,32 @@ Full slice reference: [ZUSTAND.md](ZUSTAND.md).
 More on the apps: [APPS.md](APPS.md).
 
 ## Conventions
+
+### Messages
+
+Pagination and SearchableSelect keep English copy in a sibling `*.localization.ts` file. Use `defineLocalization` from `@template/shared/localization` for a block of messages. Give the block a stable ID independent of its filename and preserve the key when wording changes. Use a fresh key when the meaning changes. The UI test scans the apps and packages for duplicate IDs and checks that shipped blocks contain only English.
+
+```ts
+const pagination = defineLocalization({
+  id: 'ui.pagination',
+  locales: { en: {
+    range: 'Showing {from, number}–{to, number} of {total, number}',
+    rows: { label: 'Rows', accessibleName: 'Rows per page' },
+  } },
+});
+
+const copy = useLocalization(pagination);
+const formatRange = useMemo(() => makeMessageFormatter(copy.range), [copy.range]);
+formatRange({ from: 1001, to: 1010, total: 12345 });
+```
+
+The result is “Showing 1,001–1,010 of 12,345”. FormatJS reads the named ICU parameters and formats each number. A translation can reorder the parameters. It must keep their names and types. Render the result as React text. The email renderer uses lens-scoped `{{data.field}}` tokens and escapes HTML, which would display `A&B` as `A&amp;B` in a React text node.
+
+Only English ships. For independently localized content, `resolveLocalization(block, 'fr-CA')` starts with English, applies French, then applies Canadian French. Missing keys inherit. Empty strings stay empty.
+
+Use `localizationSchema` for ICU messages. Use `localizedContentSchema` for literal record text so braces stay literal. Keep content under its owning record’s permissions and cache key. Keep URLs, form values and rule paths independent of wording.
+
+### Page conventions
 
 - Compose state as store slices; never add a per-app store ([ZUSTAND.md](ZUSTAND.md)).
 - Web and admin are tenant-context aware; superadmin is user-context first and never forces a tenant.
