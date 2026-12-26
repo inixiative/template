@@ -16,25 +16,35 @@ export type { EditorKey };
 
 export type EditorEntry<T extends object> = {
   key: EditorKey;
+  versions: readonly T[];
+  index: number;
+  savedIndex: number | null;
   baseline: T;
-  past: readonly T[];
-  present: T;
-  future: readonly T[];
+  versionStartedAt: number;
   isDirty: boolean;
 };
 
-export type EditorUpdateOptions = {
-  replace?: boolean;
+export type EditorUpdateOptions<T extends object> = {
+  /** Required on the first edit for a key so v0 (`baseline`) is recorded lazily. */
+  baseline?: T;
+  /** Force a new version immediately even within the coalesce window. */
+  commit?: boolean;
+  /** Override wall-clock timestamp (ms), primarily for deterministic tests. */
+  now?: number;
+};
+
+export type EditorSliceOptions = {
+  coalesceMs?: number;
+  maxVersions?: number;
 };
 
 export type EditorNamespace<T extends object> = {
   records: Readonly<Record<string, EditorEntry<T>>>;
-  open: (key: EditorKey, initial: T) => void;
-  update: (key: EditorKey, patch: Partial<T>, options?: EditorUpdateOptions) => void;
+  update: (key: EditorKey, patch: Partial<T>, options?: EditorUpdateOptions<T>) => void;
   undo: (key: EditorKey) => void;
   redo: (key: EditorKey) => void;
-  reset: (key: EditorKey) => void;
-  markSaved: (key: EditorKey, saved: T, submitted?: T) => void;
+  reset: (key: EditorKey, toIndex?: number) => void;
+  markSaved: (key: EditorKey, saved: T, submitted?: T, now?: number) => void;
   remove: (key: EditorKey) => void;
   clear: () => void;
 };

@@ -11,41 +11,38 @@ import type { AppStore } from '@template/ui/store/types';
 import type {
   EditorEntry,
   EditorNamespace,
+  EditorSliceOptions,
   EditorsNamespaces,
   EditorUpdateOptions,
 } from '@template/ui/store/types/editors';
 import { isEmptyObject, omit } from 'es-toolkit';
 import type { StoreApi } from 'zustand';
 
+// Provenance: R-2026-12-26-11 — 5s checkpoint window and 500-version cap set by Aron.
+export const DEFAULT_EDITOR_COALESCE_MS = 5_000;
+export const DEFAULT_EDITOR_MAX_VERSIONS = 500;
+
 type EditorValueOf<K extends keyof EditorsNamespaces> =
   EditorsNamespaces[K] extends EditorNamespace<infer T> ? T : never;
 
-const nextPastForUpdate = <T extends object>(
-  existing: EditorEntry<T>,
+const appendVersion = <T extends object>(
+  versions: readonly T[],
+  index: number,
+  savedIndex: number | null,
   next: T,
-  replace: boolean,
-): readonly T[] => {
-  if (!replace || existing.past.length === 0 || existing.future.length > 0) {
-    return [...existing.past, existing.present];
+  maxVersions: number,
+): { versions: readonly T[]; index: number; savedIndex: number | null } => {
+  const truncated = [...versions.slice(0, index + 1), next];
+  const keptSavedIndex = savedIndex !== null && savedIndex <= index ? savedIndex : null;
+  const overflow = Math.max(0, truncated.length - maxVersions);
+  if (overflow === 0) {
+    return { versions: truncated, index: truncated.length - 1, savedIndex: keptSavedIndex };
   }
-  const topOfPast = existing.past[existing.past.length - 1];
-  if (topOfPast && isEqualValue(next, topOfPast)) return existing.past.slice(0, -1);
-  return existing.past;
+  const trimmed = truncated.slice(overflow);
+  const shiftedSavedIndex =
+    keptSavedIndex !== null && keptSavedIndex >= overflow ? keptSavedIndex - overflow : null;
+  return { versions: trimmed, index: trimmed.length - 1, savedIndex: shiftedSavedIndex };
 };
-
-const applyTransition = <T extends object>(
-  existing: EditorEntry<T>,
-  next: T,
-  baseline: T,
-  replace = false,
-): EditorEntry<T> => ({
-  ...existing,
-  baseline,
-  past: nextPastForUpdate(existing, next, replace),
-  present: next,
-  future: [],
-  isDirty: !isEqualValue(next, baseline),
-});
 
 const reconcileSaved = <T extends object>(saved: T, current: T, submitted?: T): T => {
   if (!submitted || isEqualValue(current, submitted)) return saved;
@@ -67,8 +64,12 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
   name: K,
   set: StoreApi<AppStore>['setState'],
   get: StoreApi<AppStore>['getState'],
+  sliceOptions?: EditorSliceOptions,
 ): EditorNamespace<EditorValueOf<K>> => {
   type T = EditorValueOf<K>;
+
+  const coalesceMs = sliceOptions?.coalesceMs ?? DEFAULT_EDITOR_COALESCE_MS;
+  const maxVersions = Math.max(2, sliceOptions?.maxVersions ?? DEFAULT_EDITOR_MAX_VERSIONS);
 
   const records = (): Readonly<Record<string, EditorEntry<T>>> =>
     get().editors[name].records as Readonly<Record<string, EditorEntry<T>>>;
@@ -90,97 +91,203 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
   return {
     records: {},
 
-    open: (key: EditorKey, initial: T) => {
+    update: (key: EditorKey, patch: Partial<T>, options?: EditorUpdateOptions<T>) => {
       const serializedKey = editorKey(key);
+      const now = options?.now ?? Date.now();
       const existing = records()[serializedKey];
+
       if (!existing) {
+        const baseline = options?.baseline;
+        if (!baseline) {
+          throw new Error(
+            `Editor "${name}": cannot update "${serializedKey}" without options.baseline on first edit`,
+          );
+        }
+        const next = { ...baseline, ...patch };
+        if (isEqualValue(next, baseline)) return;
         writeEntry(serializedKey, {
           key,
-          baseline: initial,
-          past: [],
-          present: initial,
-          future: [],
-          isDirty: false,
+          versions: [baseline, next],
+          index: 1,
+          savedIndex: 0,
+          baseline,
+          versionStartedAt: now,
+          isDirty: true,
         });
         return;
       }
-      if (isEqualValue(existing.baseline, initial)) return;
-      if (!existing.isDirty) {
-        writeEntry(serializedKey, applyTransition(existing, initial, initial));
+
+      const current = existing.versions[existing.index];
+      if (!current) return;
+      const next = { ...current, ...patch };
+      if (isEqualValue(next, current)) return;
+
+      const atTip = existing.index === existing.versions.length - 1;
+      const canCoalesce =
+        !options?.commit &&
+        atTip &&
+        existing.index > 0 &&
+        existing.index !== existing.savedIndex &&
+        now - existing.versionStartedAt < coalesceMs;
+
+      if (canCoalesce) {
+        const previous = existing.versions[existing.index - 1];
+        if (previous && isEqualValue(next, previous)) {
+          const versions = existing.versions.slice(0, existing.index);
+          const index = existing.index - 1;
+          writeEntry(serializedKey, {
+            ...existing,
+            versions,
+            index,
+            isDirty: !isEqualValue(previous, existing.baseline),
+          });
+          return;
+        }
+        const versions = [...existing.versions.slice(0, existing.index), next];
+        writeEntry(serializedKey, {
+          ...existing,
+          versions,
+          isDirty: !isEqualValue(next, existing.baseline),
+        });
         return;
       }
+
+      const appended = appendVersion(
+        existing.versions,
+        existing.index,
+        existing.savedIndex,
+        next,
+        maxVersions,
+      );
       writeEntry(serializedKey, {
         ...existing,
-        baseline: initial,
-        isDirty: !isEqualValue(existing.present, initial),
+        ...appended,
+        versionStartedAt: now,
+        isDirty: !isEqualValue(next, existing.baseline),
       });
-    },
-
-    update: (key: EditorKey, patch: Partial<T>, options?: EditorUpdateOptions) => {
-      const serializedKey = editorKey(key);
-      const existing = records()[serializedKey];
-      if (!existing) {
-        throw new Error(`Editor "${name}": cannot update "${serializedKey}" before calling open()`);
-      }
-      const next = { ...existing.present, ...patch };
-      if (isEqualValue(next, existing.present)) return;
-      writeEntry(
-        serializedKey,
-        applyTransition(existing, next, existing.baseline, Boolean(options?.replace)),
-      );
     },
 
     undo: (key: EditorKey) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
-      if (!existing || existing.past.length === 0) return;
-      const previous = existing.past[existing.past.length - 1];
-      if (!previous) return;
+      if (!existing || existing.index <= 0) return;
+      const index = existing.index - 1;
+      const target = existing.versions[index];
+      if (!target) return;
       writeEntry(serializedKey, {
         ...existing,
-        past: existing.past.slice(0, -1),
-        present: previous,
-        future: [existing.present, ...existing.future],
-        isDirty: !isEqualValue(previous, existing.baseline),
+        index,
+        isDirty: !isEqualValue(target, existing.baseline),
       });
     },
 
     redo: (key: EditorKey) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
-      if (!existing || existing.future.length === 0) return;
-      const [next, ...rest] = existing.future;
-      if (!next) return;
+      if (!existing || existing.index >= existing.versions.length - 1) return;
+      const index = existing.index + 1;
+      const target = existing.versions[index];
+      if (!target) return;
       writeEntry(serializedKey, {
         ...existing,
-        past: [...existing.past, existing.present],
-        present: next,
-        future: rest,
-        isDirty: !isEqualValue(next, existing.baseline),
+        index,
+        isDirty: !isEqualValue(target, existing.baseline),
       });
     },
 
-    reset: (key: EditorKey) => {
-      const serializedKey = editorKey(key);
-      const existing = records()[serializedKey];
-      if (!existing || isEqualValue(existing.present, existing.baseline)) return;
-      writeEntry(serializedKey, applyTransition(existing, existing.baseline, existing.baseline));
-    },
-
-    markSaved: (key: EditorKey, saved: T, submitted?: T) => {
+    reset: (key: EditorKey, toIndex?: number) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
       if (!existing) return;
-      const present = reconcileSaved(saved, existing.present, submitted);
-      if (!isEqualValue(present, existing.present)) {
-        writeEntry(serializedKey, applyTransition(existing, present, saved));
+
+      if (toIndex !== undefined) {
+        if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= existing.versions.length) {
+          throw new RangeError(
+            `Editor "${name}": reset index ${toIndex} out of range (0..${existing.versions.length - 1})`,
+          );
+        }
+        if (toIndex === existing.index) return;
+        const target = existing.versions[toIndex];
+        if (!target) return;
+        writeEntry(serializedKey, {
+          ...existing,
+          index: toIndex,
+          isDirty: !isEqualValue(target, existing.baseline),
+        });
         return;
       }
-      if (isEqualValue(existing.baseline, saved)) return;
+
+      if (existing.savedIndex !== null) {
+        if (existing.index === existing.savedIndex) return;
+        const target = existing.versions[existing.savedIndex];
+        if (!target) return;
+        writeEntry(serializedKey, {
+          ...existing,
+          index: existing.savedIndex,
+          isDirty: !isEqualValue(target, existing.baseline),
+        });
+        return;
+      }
+
+      const current = existing.versions[existing.index];
+      if (current && isEqualValue(current, existing.baseline)) {
+        writeEntry(serializedKey, { ...existing, savedIndex: existing.index, isDirty: false });
+        return;
+      }
+
+      const appended = appendVersion(
+        existing.versions,
+        existing.index,
+        null,
+        existing.baseline,
+        maxVersions,
+      );
       writeEntry(serializedKey, {
         ...existing,
+        ...appended,
+        savedIndex: appended.index,
+        versionStartedAt: Date.now(),
+        isDirty: false,
+      });
+    },
+
+    markSaved: (key: EditorKey, saved: T, submitted?: T, now = Date.now()) => {
+      const serializedKey = editorKey(key);
+      const existing = records()[serializedKey];
+      if (!existing) return;
+      const current = existing.versions[existing.index];
+      if (!current) return;
+
+      const reconciled = reconcileSaved(saved, current, submitted);
+      if (isEqualValue(reconciled, current)) {
+        const nextSavedIndex = isEqualValue(current, saved) ? existing.index : null;
+        if (existing.savedIndex === nextSavedIndex && isEqualValue(existing.baseline, saved)) {
+          return;
+        }
+        writeEntry(serializedKey, {
+          ...existing,
+          baseline: saved,
+          savedIndex: nextSavedIndex,
+          isDirty: !isEqualValue(current, saved),
+        });
+        return;
+      }
+
+      const isDirty = !isEqualValue(reconciled, saved);
+      const appended = appendVersion(
+        existing.versions,
+        existing.index,
+        existing.savedIndex,
+        reconciled,
+        maxVersions,
+      );
+      writeEntry(serializedKey, {
+        ...existing,
+        ...appended,
         baseline: saved,
-        isDirty: !isEqualValue(present, saved),
+        savedIndex: isDirty ? null : appended.index,
+        versionStartedAt: now,
+        isDirty,
       });
     },
 

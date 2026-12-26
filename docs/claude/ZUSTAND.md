@@ -443,15 +443,18 @@ const sideDraftKey = { ownerId: space.id, id: EDITOR_DRAFT, side: 'source' };
 
 ### State & Actions
 
-Each model namespace (built with `makeEditorSlice(name, set, get)`) stores `records: Record<string, EditorEntry<T>>`, where each entry holds `{ key, baseline, past, present, future, isDirty }` (`isDirty` is derived via `isEqualValue(present, baseline)` from `@inixiative/json-rules`):
+Each model namespace (built with `makeEditorSlice(name, set, get, options?)`) stores `records: Record<string, EditorEntry<T>>` lazily on first edit — untouched records never enter Zustand. Each entry holds a linear version timeline:
 
-- `open(key, initial)` — creates a clean entry, updates `baseline` and pushes `present -> initial` onto `past` on a clean refetch (preserving undo history), or preserves `present` + history if dirty.
-- `update(key, patch, { replace? })` — applies a patch and pushes `present` onto `past`. Start a coalesced typing burst with a normal `update()`, then pass `{ replace: true }` on follow-up edits in that burst to replace `present` in place (popping the top of `past` if edited back to it, and pushing normally if `past` is empty or `future` is non-empty). Throws if `open()` was not called first.
-- `undo(key)` / `redo(key)` — steps through `past` / `future` and recomputes `isDirty` against `baseline`.
-- `reset(key)` — reverts `present` to `baseline` using the same undoable transition as `update()` (pushes `present` onto `past`, clears `future`, sets `isDirty: false`), so an accidental reset is undoable.
-- `markSaved(key, saved, submitted?)` — updates `baseline` to `saved` while preserving `past` (so undo still steps back past a save and flips `isDirty` back to `true`); reconciles concurrent edits made while the save was in flight when `submitted` is passed and pushes `present` onto `past` if server normalization changed `present`.
+`{ key, versions, index, savedIndex, baseline, versionStartedAt, isDirty }`
+
+- `update(key, patch, { baseline?, commit?, now? })` — creates `[baseline, next]` lazily on the first real edit. Edits within `coalesceMs` (default `5_000` ms) at the tip of `versions` (and not sitting on `savedIndex`) update `versions[index]` in place (popping the tip if edited back to `versions[index - 1]`). Editing from an earlier `index` erases forward history (`versions.slice(0, index + 1)`). Pass `{ commit: true }` to force a distinct checkpoint immediately. History is capped at `maxVersions` (default `500`), shifting `index` and `savedIndex` when oldest versions drop.
+- `undo(key)` / `redo(key)` — moves `index - 1` / `index + 1` and recomputes `isDirty` against `baseline`.
+- `reset(key, toIndex?)` — jumps `index` to `toIndex ?? savedIndex` (preserving other versions in the array; if `savedIndex` was pruned by branching, appends `baseline` and sets `index = savedIndex`).
+- `markSaved(key, saved, submitted?)` — records `savedIndex = index` and updates `baseline` without wiping earlier versions (so `undo` steps back past saves and flips `isDirty` back to `true`). Reconciles concurrent in-flight edits when `submitted` is passed.
 - `remove(key)` / `clear()` — explicitly drops one entry (and its history) or the namespace.
-- `editors.clearAll()` — called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, user switch, and spoof changes. Tenant switches keep owner-keyed drafts intact.
+- `editors.clearAll()` — called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, login/signup/OAuth, spoof, and `refreshMe` user-ID change. Tenant switches keep owner-keyed drafts intact.
+
+In React components, use `useEditor(namespace, key, baseline)` from `@template/ui/hooks` to read `value` (falling back to `baseline` when untouched) and call `update` / `undo` / `redo` / `reset` / `markSaved` / `remove`.
 
 Composed namespaces (`EditorsNamespaces`): `emailTemplate`, `emailComponent`, and `segment` (typed directly from `@template/sdk` create bodies + `@inixiative/json-rules` `Condition`).
 

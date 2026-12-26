@@ -467,9 +467,10 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
     client.setQueryData(publicMetaKey, { banner: 'ok' });
     store
       .getState()
-      .editors.emailTemplate.open(
+      .editors.emailTemplate.update(
         { ownerId: 'org-1', id: EDITOR_DRAFT },
-        { slug: 'welcome', name: 'Welcome', subject: 'Draft', mjml: '' },
+        { subject: 'Draft' },
+        { baseline: { slug: 'welcome', name: 'Welcome', subject: '', mjml: '' } },
       );
   };
 
