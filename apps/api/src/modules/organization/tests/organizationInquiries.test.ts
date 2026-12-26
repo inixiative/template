@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Inquiry,
   Organization,
@@ -29,7 +30,6 @@ const mount: MountFn[] = [(app) => app.route('/api/v1/organization', organizatio
 
 describe('GET /api/v1/organization/:id/inquiries/sent', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOrgUser: OrganizationUser;
@@ -54,7 +54,6 @@ describe('GET /api/v1/organization/:id/inquiries/sent', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -176,7 +175,6 @@ describe('GET /api/v1/organization/:id/inquiries/sent', () => {
 
 describe('POST /api/v1/organization/:id/inquiries — create and send with autoResolve', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   const originalAutoResolve = inquiryServices.inviteOrganizationUser.autoResolve;
 
@@ -191,7 +189,6 @@ describe('POST /api/v1/organization/:id/inquiries — create and send with autoR
 
     const harness = createTestApp({ mockUser: adminUser, mockOrganizationUsers: [adminOu], mount });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   beforeEach(() => {
@@ -288,7 +285,6 @@ describe('POST /api/v1/organization/:id/inquiries — create and send with autoR
 
 describe('POST /api/v1/organization/:id/inquiries — inviteOrganizationUser (low roles)', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
 
   beforeEach(async () => {
@@ -302,7 +298,6 @@ describe('POST /api/v1/organization/:id/inquiries — inviteOrganizationUser (lo
 
     const harness = createTestApp({ mockUser: adminUser, mockOrganizationUsers: [adminOu], mount });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -420,7 +415,6 @@ describe('POST /api/v1/organization/:id/inquiries — inviteOrganizationUser (lo
 
 describe('POST /api/v1/organization/:id/inquiries — createSpace', () => {
   let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
 
   beforeEach(async () => {
@@ -438,7 +432,6 @@ describe('POST /api/v1/organization/:id/inquiries — createSpace', () => {
       mount,
     });
     ownerFetch = ownerHarness.fetch;
-    db = ownerHarness.db;
   });
 
   afterEach(async () => {
@@ -483,7 +476,6 @@ describe('POST /api/v1/organization/:id/inquiries — createSpace', () => {
 
 describe('GET /api/v1/organization/:id/inquiries/received', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOu: OrganizationUser;
@@ -504,7 +496,6 @@ describe('GET /api/v1/organization/:id/inquiries/received', () => {
 
     const harness = createTestApp({ mockUser: admin, mockOrganizationUsers: [adminOu], mount });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import {
@@ -17,7 +18,6 @@ type ReadManyOrgsResponse = z.infer<typeof meReadManyOrganizationsRoute.response
 
 describe('GET /me/organizations', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
 
   beforeEach(async () => {
@@ -29,7 +29,6 @@ describe('GET /me/organizations', () => {
       mount: [(app) => app.route('/api/v1/me', meRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

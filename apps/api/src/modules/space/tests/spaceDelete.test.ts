@@ -19,7 +19,6 @@ import { del } from '#tests/utils/request';
 
 describe('DELETE /api/v1/space/:id', () => {
   let _fetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -47,11 +46,10 @@ describe('DELETE /api/v1/space/:id', () => {
       mount: [(app) => app.route('/api/v1/space', spaceRouter)],
     });
     _fetch = harness.fetch;
-    testDb = harness.db;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   it('soft deletes the space', async () => {

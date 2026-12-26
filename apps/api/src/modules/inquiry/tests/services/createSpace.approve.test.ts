@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -21,7 +22,6 @@ import { parseSuccessBody, post } from '#tests/utils/request';
 const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
 describe('handler: createSpace — approve', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let adminFetch: ReturnType<typeof createTestApp>['fetch'];
 
@@ -34,7 +34,6 @@ describe('handler: createSpace — approve', () => {
 
     const harness = createTestApp({ mockUser: superadmin, mount });
     adminFetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

@@ -99,7 +99,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(ownerApp.db);
+    await cleanupTouchedTables(db);
   });
 
   describe('GET /api/v1/setting/info', () => {
@@ -229,7 +229,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
       expect(freshRows[0]?.id).not.toBe(tzId);
 
       // AuditLog recorded create, updates, and delete
-      const auditLogs = await ownerApp.db.auditLog.findMany({
+      const auditLogs = await db.auditLog.findMany({
         where: { subjectModel: AuditSubjectModel.Setting, subjectSettingId: tzId },
         orderBy: { createdAt: 'asc' },
       });
@@ -267,7 +267,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
       expect(orgUserPatch.status).toBe(200);
       const { data: orgUserRows } = await parseSuccessBody<Setting[]>(orgUserPatch);
       expect(orgUserRows[0]?.resourceId).toBe(ownerMember.id);
-      const memberAudit = await ownerApp.db.auditLog.findMany({
+      const memberAudit = await db.auditLog.findMany({
         where: {
           subjectModel: AuditSubjectModel.Setting,
           subjectSettingId: orgUserRows[0]?.id ?? '',
@@ -531,7 +531,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
       }
 
       // Second GET serves from Redis without querying Postgres
-      const findManySpy = spyOn(ownerApp.db.setting, 'findMany');
+      const findManySpy = spyOn(db.setting, 'findMany');
       try {
         const secondGet = await ownerApp.fetch(
           get(`/api/v1/organization/${organization.id}/settings`),

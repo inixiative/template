@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Inquiry, Organization } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -19,7 +20,6 @@ import { parseSuccessBody, post } from '#tests/utils/request';
 const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
 describe('handler: inviteOrganizationUser', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
 
   beforeEach(async () => {
@@ -27,8 +27,6 @@ describe('handler: inviteOrganizationUser', () => {
     const { entity: o } = await createOrganization();
     org = o;
     await createOrganizationUser({ role: 'admin' }, { user: sourceUser, organization: org });
-
-    db = createTestApp({ mockUser: sourceUser, mount }).db;
   });
 
   afterEach(async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Integration,
   IntegrationFamily,
@@ -28,7 +29,6 @@ import { del, get, parseErrorBody, parseSuccessBody, patch, post } from '#tests/
 
 describe('IntegrationFamily', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let organization: Organization;
 
@@ -67,7 +67,6 @@ describe('IntegrationFamily', () => {
       ],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

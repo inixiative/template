@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Inquiry,
   Organization,
@@ -29,7 +30,6 @@ const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
 describe('POST /api/v1/inquiry/:id/send', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOrgUser: OrganizationUser;
@@ -51,7 +51,6 @@ describe('POST /api/v1/inquiry/:id/send', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -169,7 +168,6 @@ describe('POST /api/v1/inquiry/:id/send', () => {
 
 describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let admin: User;
   let adminOrgUser: OrganizationUser;
@@ -198,7 +196,6 @@ describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   beforeEach(() => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { CronJob, Organization, User } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import {
@@ -17,7 +18,6 @@ useRealJobsQueue();
 describe('adminRouter', () => {
   let memberFetch: ReturnType<typeof createTestApp>['fetch'];
   let superadminFetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let cronJob: CronJob;
   let deletedOrganization: Organization;
 
@@ -29,7 +29,6 @@ describe('adminRouter', () => {
     const mount: MountFn = (app) => app.route('/api/admin', adminRouter);
     const memberHarness = createTestApp({ mockUser: member, mount: [mount] });
     memberFetch = memberHarness.fetch;
-    db = memberHarness.db;
     superadminFetch = createTestApp({ mockUser: superadmin, mount: [mount] }).fetch;
 
     const { entity: organization } = await createOrganization();

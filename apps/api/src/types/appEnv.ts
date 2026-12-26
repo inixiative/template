@@ -8,7 +8,6 @@ import type { LensNarrowing } from '@inixiative/json-rules';
 import type {
   AccessorName,
   OrganizationUserWithEntitlements,
-  Prisma,
   SpaceUserWithEntitlements,
 } from '@template/db';
 import type { Organization, Space, User } from '@template/db/generated/client/client';
@@ -18,7 +17,6 @@ import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
 export type AppVars = {
   app: OpenAPIHono<AppEnv>;
-  txn: Prisma.TransactionClient | undefined;
   user: User | null;
   organizationUsers: OrganizationUserWithEntitlements[] | null;
   organizations: Organization[] | null;

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { EmailTemplate, Organization, User } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import {
@@ -27,7 +28,6 @@ const mount: MountFn[] = [
 describe('changing the kind of an email others override', () => {
   let superadminFetch: ReturnType<typeof createTestApp>['fetch'];
   let tenantFetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let superadmin: User;
 
@@ -40,13 +40,12 @@ describe('changing the kind of an email others override', () => {
       mount,
     });
     tenantFetch = tenant.fetch;
-    testDb = tenant.db;
     superadmin = (await createUser({ platformRole: PlatformRole.superadmin })).entity;
     superadminFetch = createTestApp({ mockUser: superadmin, mount }).fetch;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   const createDefault = async (slug: string) =>

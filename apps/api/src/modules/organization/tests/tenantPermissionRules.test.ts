@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization, User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -37,7 +38,6 @@ describe('tenantPermissionRules', () => {
   let asOwner: ReturnType<typeof createTestApp>['fetch'];
   let asAdmin: ReturnType<typeof createTestApp>['fetch'];
   let asStranger: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let owner: User;
 
@@ -57,7 +57,6 @@ describe('tenantPermissionRules', () => {
 
     const ownerApp = appFor({ mockUser: owner, mockOrganizationUsers: [ownerRow.entity] });
     asOwner = ownerApp.fetch;
-    db = ownerApp.db;
     asAdmin = appFor({
       mockUser: adminRow.context.user,
       mockOrganizationUsers: [adminRow.entity],
