@@ -103,7 +103,7 @@ Database layer with Prisma client, hooks, extensions, and encryption.
 **Isomorphic utilities** shared between frontend and backend. Originally contained frontend code, now focused only on true cross-platform utilities.
 
 **Current contents:**
-- `logger/` - Consola-based logging (works in Node + browser)
+- `logger/` - Consola (local/test) and Pino logging (works in Node + browser)
 - `errors/` - Error types and utilities
 
 **Historical note:** Previously contained frontend components, hooks, and state management. All frontend code migrated to `@template/ui` for better organization (see below).

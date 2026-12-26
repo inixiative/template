@@ -58,12 +58,12 @@ Init provisions a project in two phases, and Launch is the cut-over between them
 
 **Launched:** nothing may clobber a database again. Releases apply committed migrations only (`prisma migrate deploy`), schema changes go through `db:migrate`, and `setup.sh` skips push and seed. Details: [DATABASE.md](DATABASE.md#schema-changes-push-before-launch-migrations-after).
 
-**Launch** (`init/tasks/launch.ts`, `LaunchView`) runs preflight checks over the required sections, creates the baseline migration (`prisma/migrations/0_init`), checks each deployed database matches the schema and records the baseline as applied there, then flips `launched = true` in `project.config.ts` (the baseline steps land with [#197](https://github.com/inixiative/template/pull/197)).
+**Launch** (`init/tasks/launch.ts`, `LaunchView`) runs preflight checks over the required sections, creates the baseline migration (`prisma/migrations/0_init`), checks each deployed database matches the schema and records the baseline as applied there, then flips `launched = true` in `project.config.ts`.
 
 | Piece | Status |
 |-------|--------|
 | Launch preflight + flag, `setup.sh` guard, `release.sh` branch on the flag | Built |
-| Baseline migration created and recorded on deployed databases at launch | [#197](https://github.com/inixiative/template/pull/197) |
+| Baseline migration created and recorded on deployed databases at launch | Built |
 | A deploy hook that runs `scripts/db/release.sh` (Railway pre-deploy) | Not built: deployed schema is released by hand |
 | Launch from the headless `init:agent` | Not built (`init:agent` covers project, Infisical, PlanetScale, Railway, `--section=monitoring`) |
 | Post-launch Vercel preview deploys per PR | Not built (`LaunchView` lists it as a post-launch TODO) |
@@ -181,7 +181,7 @@ const runSetup = async (orgId: string) => {
 
 ### 3. Cache Busting on Imports
 
-**Pattern:** Add timestamp query param to dynamic imports to bypass Node/Bun module cache.
+**Pattern:** Add a monotonic counter query param to dynamic imports to bypass Node/Bun module cache (`Date.now()` has millisecond resolution and collides across tight `markComplete` loops, returning stale modules and clobbering earlier writes).
 
 **Location:** `init/utils/fetchProjectConfig.ts`
 
@@ -192,13 +192,11 @@ const runSetup = async (orgId: string) => {
 
 **Implementation:**
 ```typescript
-export const fetchProjectConfig = async (): Promise<ProjectConfig> => {
-  const configPath = join(process.cwd(), 'project.config.ts');
+let cacheBustCounter = 0;
 
-  // Bust import cache with timestamp to get fresh config
-  const module = await import(configPath + '?t=' + Date.now());
-  return module.projectConfig;
-};
+// In fetchProjectConfig():
+cacheBustCounter += 1;
+const module = await import(`${configPath}?n=${cacheBustCounter}`);
 ```
 
 ### 4. Derived State with useMemo
@@ -681,7 +679,7 @@ onCancel: () => void;
 **Implementation:**
 ```typescript
 // 1. Add viewState for input screen
-type ViewState = 'status' | 'workspace-select' | 'token-input' | 'running';
+type ViewState = 'status' | 'workspace-select' | 'token-input';
 
 // 2. Add state for input value
 const [workspaceToken, setWorkspaceToken] = useState('');
