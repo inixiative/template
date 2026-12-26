@@ -235,7 +235,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 - **Nest `Skeleton`s when one part of the page needs several reads.** That part stays a skeleton until all of them land, and every read starts at once. If an inner read fails first, its "Try again" works once the outer one has landed.
 - **Never hand it a disabled read on its own.** It would be a skeleton forever. The one allowed case is a nested read held back until the outer `Skeleton` has loaded, as the settings card does.
 - **Text that must stay readable while it loads** goes in a `label`, `th`, `dt`, `legend` or `CardHeader`, as the provider names on `IntegrationsPage` do in a `dt`. Everything else in a skeleton is blank.
-- **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches. `useLoadedIntegrations` does the same for the integration lists of several owners.
+- **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches.
 - **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
 - **Saving is not its job.** While a save runs the reader keeps seeing what they typed, so the button that saves shows it.
 

@@ -4,11 +4,11 @@
  * @partOf feature:project, superadmin
  * @uses primitive:routeTemplates
  */
-import { ProjectIntegrationScalarSchema } from '@template/db';
 import { labelledId, lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { labelledIntegration } from '#/modules/integration/schemas/integrationSchemas';
 import { Modules } from '#/modules/modules';
+import { projectIntegrationResponseSchema } from '#/modules/projectIntegration/schemas/projectIntegrationSchemas';
 
 export const adminProjectIntegrationReadManyRoute = readRoute({
   model: Modules.projectIntegration,
@@ -25,5 +25,5 @@ export const adminProjectIntegrationReadManyRoute = readRoute({
       },
     },
   },
-  responseSchema: ProjectIntegrationScalarSchema,
+  responseSchema: projectIntegrationResponseSchema,
 });

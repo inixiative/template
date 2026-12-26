@@ -5,7 +5,6 @@
  * @uses primitive:sdk, primitive:testFactories
  */
 import { expect, test } from 'bun:test';
-import { buildProjectIntegration } from '@template/db/test';
 import type {
   BatchExecuteData,
   MeReadManyIntegrationsResponse,
@@ -40,6 +39,7 @@ import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
 import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
+import { buildProjectIntegrationRecord } from '@template/ui/test/buildProjectIntegrationRecord';
 import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
@@ -337,9 +337,7 @@ for (const role of ['member', 'owner'] as const) {
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
     });
-    const link = async (integrationId: string) =>
-      (await buildProjectIntegration({ projectId: row.id, integrationId })).entity.__serialize();
-    const connected = await link(github.id);
+    const connected = await buildProjectIntegrationRecord(row, github);
     const projectIntegrations = [connected];
     const endpoint = `/api/v1/project/${row.id}`;
     const projectIntegrationPath = `/api/v1/projectIntegration/${connected.id}`;
@@ -348,9 +346,9 @@ for (const role of ['member', 'owner'] as const) {
       <ProjectDetailPage
         projectId={row.id}
         view="integrations"
-        renderProjectIntegrationResources={({ projectIntegration, integration }) => (
+        renderProjectIntegrationResources={({ projectIntegration: { id, integration } }) => (
           <div>
-            Custom resources for {integration?.name} ({projectIntegration.id})
+            Custom resources for {integration.name} ({id})
           </div>
         )}
       />,
@@ -374,7 +372,7 @@ for (const role of ['member', 'owner'] as const) {
           ...settings(projectIntegrationPath),
           [`POST ${endpoint}/projectIntegrations`]: async (request) => {
             expect(await request.json()).toMatchObject({ integrationId: slack.id });
-            const added = await link(slack.id);
+            const added = await buildProjectIntegrationRecord(row, slack);
             projectIntegrations.push(added);
             writes.push('connect');
             return jsonResponse<ProjectCreateProjectIntegrationResponse>({ data: added }, 201);
@@ -478,7 +476,7 @@ test.each([
   const row = await buildProjectRecord('My Personal', owner);
   const github = await buildIntegrationSummaryRecord({ name: 'GitHub Mine', ...owner });
   const linear = await buildIntegrationSummaryRecord({ name: 'Linear Mine', ...owner });
-  const { entity } = await buildProjectIntegration({ projectId: row.id, integrationId: github.id });
+  const connected = await buildProjectIntegrationRecord(row, github);
   const endpoint = `/api/v1/project/${row.id}`;
   await withPage(
     <ProjectDetailPage projectId={row.id} view="integrations" />,
@@ -489,15 +487,15 @@ test.each([
         [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
         [`GET ${endpoint}/projectIntegrations`]: () =>
           jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
-            paginatedBody([entity.__serialize()], { pageSize: 100 }),
+            paginatedBody([connected], { pageSize: 100 }),
           ),
         'GET /api/v1/me/integrations': () =>
           jsonResponse<MeReadManyIntegrationsResponse>(
             paginatedBody([github, linear], { pageSize: 100 }),
           ),
-        ...settings(`/api/v1/projectIntegration/${entity.id}`),
+        ...settings(`/api/v1/projectIntegration/${connected.id}`),
         [`POST ${endpoint}/projectIntegrations`]: refuse,
-        [`DELETE /api/v1/projectIntegration/${entity.id}`]: refuse,
+        [`DELETE /api/v1/projectIntegration/${connected.id}`]: refuse,
       },
     },
     async () => {

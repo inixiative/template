@@ -34,7 +34,6 @@ export const ProjectIntegrationsSection = ({
     <div className="space-y-6" data-testid="project-integrations-section">
       <ConnectedProjectIntegrationsCard
         project={project}
-        scopes={scopes}
         renderProjectIntegrationResources={renderProjectIntegrationResources}
       />
       <ConnectableIntegrationsCard project={project} scopes={scopes} />
