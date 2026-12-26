@@ -9,8 +9,6 @@
 - [State Management](#state-management)
 - [App Differences](#app-differences)
 - [Conventions](#conventions)
-  - [Messages](#messages)
-  - [Page conventions](#page-conventions)
 
 <!-- toc:end -->
 
@@ -95,14 +93,6 @@ Full slice reference: [ZUSTAND.md](ZUSTAND.md).
 More on the apps: [APPS.md](APPS.md).
 
 ## Conventions
-
-### Messages
-
-Keep English labels and accessible names together in a sibling `*.localization.ts` file. Export a plain object with `as const` and read it directly from the component.
-
-Pagination keeps `['Showing', 'of']` in its copy map. The component formats the numbers and joins the words and values in English order. SearchableSelect uses its map for default labels and keeps the caller’s overrides. Email template variables belong to the email renderer.
-
-### Page conventions
 
 - Compose state as store slices; never add a per-app store ([ZUSTAND.md](ZUSTAND.md)).
 - Web and admin are tenant-context aware; superadmin is user-context first and never forces a tenant.

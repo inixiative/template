@@ -7,7 +7,6 @@
 
 import * as Ariakit from '@ariakit/react';
 import { mapGroups } from '@template/shared/utils/mapGroups';
-import { searchableSelect } from '@template/ui/components/primitives/SearchableSelect.localization';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
@@ -84,9 +83,9 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     selectedOptions,
     onSearch,
     wrapList = (list) => list,
-    placeholder = searchableSelect.selection.placeholder,
-    searchPlaceholder = searchableSelect.search.placeholder,
-    emptyText = searchableSelect.search.empty,
+    placeholder = 'Select…',
+    searchPlaceholder = 'Search…',
+    emptyText = 'No results found.',
     statusText,
     disabled,
     className,
@@ -215,7 +214,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <div className="border-b p-1">
             <Ariakit.Combobox
               ref={searchRef}
-              aria-label={searchableSelect.search.label}
+              aria-label="Search options"
               autoSelect
               onKeyDownCapture={withholdKeyFromList}
               placeholder={searchPlaceholder}
@@ -225,7 +224,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <ListArea onClick={returnFocusFromControl}>
             {unlistedOptions.length > 0 ? (
               <Ariakit.ComboboxList
-                aria-label={searchableSelect.search.selected}
+                aria-label="Selected"
                 className="max-h-32 overflow-y-auto border-b p-1"
               >
                 {unlistedOptions.map(renderItem)}
@@ -233,10 +232,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
             ) : null}
             {wrapList(
               <>
-                <Ariakit.ComboboxList
-                  aria-label={searchableSelect.search.options}
-                  className="max-h-64 overflow-y-auto p-1"
-                >
+                <Ariakit.ComboboxList aria-label="Options" className="max-h-64 overflow-y-auto p-1">
                   {renderOptions()}
                 </Ariakit.ComboboxList>
                 {statusText && visibleOptions?.length ? (
