@@ -47,6 +47,5 @@ export const ownerArtifactPermissionsQuery = (c: Context<AppEnv>) => {
       ],
     } satisfies Prisma.ArtifactPermissionWhereInput,
     include: { artifact: true },
-    defaultOrderBy: { createdAt: 'desc' as const },
   };
 };

@@ -5,7 +5,7 @@
  * @uses none
  */
 import { Icon } from '@iconify/react';
-import type { OrderByItem } from '@template/shared/utils/orderBy';
+import type { OrderByItem } from '@template/shared/orderBy';
 import { EmptyState, type EmptyStateProps } from '@template/ui/components/primitives/EmptyState';
 import { Pagination, type PaginationProps } from '@template/ui/components/primitives/Pagination';
 import { SkeletonSized } from '@template/ui/components/primitives/SkeletonSized';

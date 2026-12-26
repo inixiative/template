@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseOrderByStrings } from '@template/shared/utils/orderBy';
+import { parseOrderByStrings } from '@template/shared/orderBy';
 import { buildFilterQuery } from '@template/ui/lib/buildFilterQuery';
 import {
   currentUrlWithListStateParams,
@@ -25,21 +25,6 @@ describe('listPageStateFromUrl — page/pageSize hardening', () => {
       orderBy: ['name:asc'],
     });
     expect(listPageStateFromUrl('?orderBy=bogus&orderBy=age:sideways')).toEqual({});
-  });
-});
-
-describe('parseOrderByStrings — wire validation', () => {
-  it('keeps explicit asc and desc and normalizes case', () => {
-    expect(parseOrderByStrings(['name:desc', 'organizationUser.role:ASC'])).toEqual([
-      { field: 'name', direction: 'desc' },
-      { field: 'organizationUser.role', direction: 'asc' },
-    ]);
-  });
-
-  it('drops malformed entries with missing or invalid directions', () => {
-    expect(parseOrderByStrings(['name', 'age:sideways', 'createdAt:desc'])).toEqual([
-      { field: 'createdAt', direction: 'desc' },
-    ]);
   });
 });
 
@@ -103,14 +88,6 @@ describe('URL round-trip', () => {
     const restored = listPageStateFromUrl(searchString);
     expect(restored.page).toBeUndefined(); // page 1 not in URL
     expect(restored.pageSize).toBe(20);
-  });
-});
-
-// --- parseOrderByStrings ---
-
-describe('parseOrderByStrings', () => {
-  it('handles empty', () => {
-    expect(parseOrderByStrings([])).toEqual([]);
   });
 });
 

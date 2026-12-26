@@ -4,7 +4,8 @@
  * @partOf primitive:ui
  * @uses none
  */
-import type { OrderByItem } from '@template/shared/utils/orderBy';
+import type { OrderByItem } from '@template/shared/orderBy';
+import type { TableSortProps } from '@template/ui/components/primitives/Table';
 import { buildFilterQuery, type FilterState } from '@template/ui/lib/buildFilterQuery';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { omit } from 'es-toolkit';
@@ -19,6 +20,7 @@ export type ListSearchFilterAndOrderState = {
   search: string;
   filters: Record<string, FilterState>;
   orderBy: OrderByItem[];
+  sort: TableSortProps;
   setSearch: (s: string) => void;
   setFilter: (field: string, state: FilterState | null) => void;
   toggleOrderBy: (field: string) => void;
@@ -79,10 +81,17 @@ export const useListSearchFilterAndOrderState = (
     [search, searchableFields, filters, orderBy],
   );
 
+  const sort: TableSortProps = useMemo(
+    () => ({ orderBy, onToggle: toggleOrderBy }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderBy],
+  );
+
   return {
     search,
     filters,
     orderBy,
+    sort,
     setSearch,
     setFilter,
     toggleOrderBy,

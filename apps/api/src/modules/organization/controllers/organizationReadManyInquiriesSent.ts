@@ -26,7 +26,6 @@ export const organizationReadManyInquiriesSentController = makeController(
         ]),
       },
       orNullFields: ['expiresAt'],
-      defaultOrderBy: { createdAt: 'desc' },
       include: includeInquiryResponse,
     });
     return respond.ok(data, { pagination });

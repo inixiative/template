@@ -7,6 +7,7 @@
 import { resolveRef } from '@template/sdk/lenses/resolveRef';
 import type { SdkSchema } from '@template/sdk/lenses/sdkSchema';
 import openApiSpec from '@template/sdk/openapi.gen.json';
+import { parseOrderByStrings } from '@template/shared/orderBy';
 import { uniqMap } from '@template/shared/utils/uniqMap';
 
 export type EnumFilter = {
@@ -108,7 +109,7 @@ const extractOrderableFields = (schema: SpecNode): string[] => {
   const resolved = resolveRef(schema);
   for (const variant of resolved?.anyOf ?? [resolved]) {
     const values = stringValues(variant?.enum ?? variant?.items?.enum);
-    if (values) return uniqMap(values, (v) => v.split(':')[0]);
+    if (values) return uniqMap(parseOrderByStrings(values), ({ field }) => field);
   }
   return [];
 };

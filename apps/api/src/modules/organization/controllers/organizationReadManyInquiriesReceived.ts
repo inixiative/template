@@ -28,7 +28,6 @@ export const organizationReadManyInquiriesReceivedController = makeController(
         status: { notIn: [InquiryStatus.draft, InquiryStatus.canceled] },
       },
       orNullFields: ['expiresAt'],
-      defaultOrderBy: { createdAt: 'desc' },
       include: includeInquiryResponse,
     });
     return respond.ok(data, { pagination });

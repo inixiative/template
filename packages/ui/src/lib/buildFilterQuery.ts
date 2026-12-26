@@ -16,8 +16,8 @@ import {
   type ScalarFieldOperator,
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
+import { formatOrderByItems, type OrderByItem } from '@template/shared/orderBy';
 import { castArray } from '@template/shared/utils/castArray';
-import { formatOrderByItems, type OrderByItem } from '@template/shared/utils/orderBy';
 import { isEmptyObject } from 'es-toolkit';
 
 // Values carry their real type end to end: serializeBracketQuery marks null/boolean with `[:]`,

@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { formatOrderByItems, parseOrderByStrings } from '@template/shared/utils/orderBy';
+import { formatOrderByItems, parseOrderByStrings } from '@template/shared/orderBy';
 import { isEmptyObject } from 'es-toolkit';
 
 export type ListPageState = {

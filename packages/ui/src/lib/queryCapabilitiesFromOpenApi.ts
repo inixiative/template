@@ -5,7 +5,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import type { OrderByItem } from '@template/shared/utils/orderBy';
+import type { OrderByItem } from '@template/shared/orderBy';
 import { type EnumFilter, fieldsFromOpenApiOperationId } from '@template/ui/lib/fieldsFromOpenApi';
 
 export type ListQueryCapabilities = {

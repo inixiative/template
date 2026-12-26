@@ -5,28 +5,10 @@
  * @uses none
  */
 import { type LensNarrowing, toManyHop, walkLensPath } from '@inixiative/json-rules';
+import { isCursorOrderableField } from '@template/db/lens/isCursorOrderableField';
 import { searchablePaths } from '@template/db/lens/searchablePaths';
 
 const NON_ORDERABLE_TYPES = new Set(['Json', 'Bytes']);
-// why: Prisma BoolFilter and Enum*Filter do not support gt/lt needed for keyset cursor seeks
-const NON_CURSOR_ORDERABLE_TYPES = new Set(['Json', 'Bytes', 'Boolean']);
-
-type OrderableFieldShape = {
-  readonly kind: string;
-  readonly type?: string;
-  readonly isRequired?: boolean;
-  readonly isList?: boolean;
-};
-
-export const isCursorOrderableField = (field: OrderableFieldShape | undefined): boolean =>
-  Boolean(
-    field &&
-      field.kind === 'scalar' &&
-      field.isRequired &&
-      !field.isList &&
-      field.type !== undefined &&
-      !NON_CURSOR_ORDERABLE_TYPES.has(field.type),
-  );
 
 export type OrderablePathsOptions = {
   cursor?: boolean;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { isCursorOrderableField } from '@template/db/lens/isCursorOrderableField';
 import { lensFor } from '@template/db/lens/lensFor';
 import { orderablePaths } from '@template/db/lens/orderablePaths';
 
@@ -105,6 +106,33 @@ describe('orderablePaths', () => {
         { cursor: true },
       );
       expect(userPaths).toEqual(['email']);
+    });
+
+    it('rejects unknown scalar types and non-gt/lt kinds via json-rules operator catalog', () => {
+      expect(
+        isCursorOrderableField({
+          kind: 'scalar',
+          type: 'Unsupported',
+          isRequired: true,
+          isList: false,
+        }),
+      ).toBe(false);
+      expect(
+        isCursorOrderableField({
+          kind: 'scalar',
+          type: 'Boolean',
+          isRequired: true,
+          isList: false,
+        }),
+      ).toBe(false);
+      expect(
+        isCursorOrderableField({
+          kind: 'scalar',
+          type: 'DateTime',
+          isRequired: true,
+          isList: false,
+        }),
+      ).toBe(true);
     });
   });
 });

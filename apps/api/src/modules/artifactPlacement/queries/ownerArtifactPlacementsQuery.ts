@@ -44,5 +44,4 @@ const ownerArtifactPlacementsWhere = async (
 export const ownerArtifactPlacementsQuery = async (c: Context<AppEnv>) => ({
   where: await ownerArtifactPlacementsWhere(c, contextArtifactOwner(c)),
   include: { artifact: true, containerArtifact: true },
-  defaultOrderBy: { createdAt: 'desc' as const },
 });

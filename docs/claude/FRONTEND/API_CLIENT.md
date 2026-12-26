@@ -218,11 +218,18 @@ const searchFor = useDebouncedCallback(organizations.setSearch, 300);
 
 <Input defaultValue={organizations.search} onChange={(event) => searchFor(event.target.value)} />
 <Skeleton query={organizations.query}>
-  {(page) => <Table … pagination={organizations.pagination} {...organizations.layoutProps} />}
+  {(page) => (
+    <Table
+      …
+      pagination={organizations.pagination}
+      sort={organizations.sort}
+      {...organizations.layoutProps}
+    />
+  )}
 </Skeleton>
 ```
 
-Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `pagination`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`.
+Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `pagination`, `sort`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`. Add `sortKey` on sortable `Table` columns and pass `sort={paginated.sort}` (also returned by `useInfiniteData`) to cycle `none → asc → desc → none`.
 
 ### useInfiniteData — Infinite Scroll
 
