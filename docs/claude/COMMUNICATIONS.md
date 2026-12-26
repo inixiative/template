@@ -355,11 +355,17 @@ other lens. Everything a template does with a path or a rule goes through it:
 - **The builder** — `emailSurface` composes the four exposed surfaces under a presentation root
   `Email` for the lens route: the maps each slot's projection shows, plus a narrowing whose
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
-  path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
-  with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
+  path). The picker uses `resolve(source)` to describe fields and `lensScopeSurface(lens, { at })`
+  to list values and collections in that same narrowed lens. Fetched options are keyed at the slot's path under `Email`
   (`emailSurfaceSourceValues`). `emailRuleDecoration` offers what
   this template's lens admits: the recipient presets ("Recipient has tag" and "Recipient is in segment"),
   then one branch per slot present.
+- **Inserting a variable.** The [email story](../../packages/ui/src/stories/email/EmailDrafts.stories.tsx)
+  supplies an authorized source and its labels to `EmailVariablePicker`. The shared `LensFieldPicker`
+  displays paths. Entering a collection opens a nested scope. Only choosing a value inserts text,
+  with enclosing loops supplied by `useEmailVariableScope`. Bare roots such as `{{data}}` have no
+  field to render. Replacing the source resets the scope without editing the body. The editor owns
+  the selection and [drafts](ZUSTAND.md#editor-drafts). The story simulates saves and sends no email.
 
 **The lens is the row owner's.** `emailLensOwnerOf(owner)` (`packages/email/src/render/owner.ts`) turns
 an email row's owner reference into the lens owner the scope binds: an `Organization` or a `Space` is

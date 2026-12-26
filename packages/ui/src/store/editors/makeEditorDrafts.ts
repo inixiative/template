@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { isEqual } from 'es-toolkit';
+import { isEqualValue } from '@inixiative/json-rules';
 import { createStore } from 'zustand/vanilla';
 
 type Draft<T> = {
@@ -16,7 +16,7 @@ type Draft<T> = {
 const differences = <T extends object>(values: Partial<T>, baseline: Partial<T>) => {
   const changes = { ...values };
   for (const key in changes) {
-    if (isEqual(changes[key], baseline[key])) delete changes[key];
+    if (isEqualValue(changes[key], baseline[key])) delete changes[key];
   }
   return changes;
 };
