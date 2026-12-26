@@ -28,7 +28,6 @@
     "./rules": "./src/rules/index.ts",
     "./localization": "./src/localization/index.ts",
     "./localization/*": "./src/localization/*.ts",
-    "./dates": "./src/dates.ts",
     "./logger": "./src/logger/index.ts",
     "./logger/*": "./src/logger/*.ts",
     "./adapter": "./src/adapter/index.ts",

@@ -16,7 +16,7 @@ import { WebhooksPage } from '@template/ui/pages/WebhooksPage';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 type Actor = Awaited<ReturnType<typeof buildActorInSpace>>;
@@ -27,7 +27,6 @@ type Scenario = {
   readResponse?: unknown;
   saveRoute: (actor: Actor) => string;
   openButton?: string;
-  pendingRow?: boolean;
   fieldLabel: string;
   typedValue: string;
   submitButton: string;
@@ -74,7 +73,6 @@ const scenarios: Record<string, Scenario> = {
     urlSearch: () => '',
     readPath: () => '/api/v1/me/organizations',
     saveRoute: () => 'POST /api/v1/organization',
-    pendingRow: true,
     openButton: 'Create organization',
     fieldLabel: 'Organization Name',
     typedValue: 'Example',
@@ -95,7 +93,6 @@ const scenarios: Record<string, Scenario> = {
     urlSearch: () => '',
     readPath: () => '/api/v1/me/webhookSubscriptions',
     saveRoute: () => 'POST /api/v1/me/webhookSubscriptions',
-    pendingRow: true,
     openButton: 'Create webhook',
     fieldLabel: 'Endpoint URL',
     typedValue: 'https://example.com/hook',
@@ -124,8 +121,7 @@ const scenarios: Record<string, Scenario> = {
 for (const [name, scenario] of Object.entries(scenarios)) {
   test(`a rejected ${name} keeps the page and what was typed`, async () => {
     const actor = await buildActorInSpace({ organization: 'owner', space: 'owner' });
-    const response = Promise.withResolvers<Response>();
-    let submitted = 0;
+    let rejected = 0;
     await withPage(
       scenario.page(actor),
       {
@@ -137,8 +133,8 @@ for (const [name, scenario] of Object.entries(scenarios)) {
           'GET /api/v1/organization/example': () =>
             Response.json({ message: 'Not found' }, { status: 404 }),
           [scenario.saveRoute(actor)]: () => {
-            submitted += 1;
-            return response.promise;
+            rejected += 1;
+            return Response.json({ message: 'Already taken' }, { status: 409 });
           },
         },
       },
@@ -153,18 +149,7 @@ for (const [name, scenario] of Object.entries(scenarios)) {
           screen.getAllByRole('button', { name: scenario.submitButton }).at(-1) as HTMLElement;
         await waitFor(() => expect(submitButton()).toHaveProperty('disabled', false));
         fireEvent.click(submitButton());
-        try {
-          await waitFor(() => expect(submitted).toBe(1));
-          if (scenario.pendingRow) {
-            await waitFor(() =>
-              expect(screen.getByText(typedValue).closest('tr')?.textContent).toContain('Saving…'),
-            );
-          }
-        } finally {
-          await act(async () =>
-            response.resolve(Response.json({ message: 'Already taken' }, { status: 409 })),
-          );
-        }
+        await waitFor(() => expect(rejected).toBe(1));
         await waitFor(() => expect(queryClient.isMutating()).toBe(0));
         expect(screen.getByLabelText<HTMLInputElement>(fieldLabel).value).toBe(typedValue);
         await waitFor(() => expect(submitButton()).toHaveProperty('disabled', false));

@@ -30,7 +30,6 @@ import {
   usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
-import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { tokenContextQueries } from '@template/ui/lib/tokenContextQueries';
 import { useAppStore } from '@template/ui/store';
@@ -97,7 +96,9 @@ const TokenSection = ({
       label: 'Created',
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
-        <span className="text-muted-foreground">{dateDisplay.instant(item.createdAt)}</span>
+        <span className="text-muted-foreground">
+          {new Date(item.createdAt).toLocaleDateString()}
+        </span>
       ),
     },
     {
@@ -106,7 +107,7 @@ const TokenSection = ({
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
         <span className="text-muted-foreground">
-          {item.lastUsedAt ? dateDisplay.instant(item.lastUsedAt) : 'Never'}
+          {item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleDateString() : 'Never'}
         </span>
       ),
     },
@@ -115,7 +116,7 @@ const TokenSection = ({
       label: 'Expires',
       render: (item: Token) => (
         <span className="text-muted-foreground">
-          {item.expiresAt ? dateDisplay.instant(item.expiresAt) : 'Never'}
+          {item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'Never'}
         </span>
       ),
     },

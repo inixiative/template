@@ -4,14 +4,12 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-
 import { Icon } from '@iconify/react';
 import type { MeTwoFactorResponses } from '@template/sdk';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
-import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { useState } from 'react';
 
 type PasskeySummary = MeTwoFactorResponses[200]['data']['passkeys'][number];
@@ -25,7 +23,7 @@ type PasskeyListSectionProps = {
   onDelete: (id: string) => Promise<void>;
 };
 
-const formatDate = (iso: string | null) => (iso ? dateDisplay.instant(iso) : 'Never');
+const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 'Never');
 
 export const PasskeyListSection = ({
   passkeys,

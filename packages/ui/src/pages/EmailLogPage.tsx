@@ -4,7 +4,6 @@
  * @partOf primitive:ui, feature:email
  * @uses primitive:sdk
  */
-
 import { CommunicationStatus } from '@template/db/generated/client/enums';
 import {
   type AdminCommunicationLogReadManyResponses,
@@ -24,7 +23,6 @@ import {
 import { usePaginatedData } from '@template/ui/hooks';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { enumToSelectOptions, formatEnumLabel } from '@template/ui/lib/enumOptions';
 import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { useState } from 'react';
@@ -50,7 +48,7 @@ const communicationLogColumns = [
     key: 'createdAt',
     label: 'Created',
     skeleton: <SkeletonText width="9rem" />,
-    render: ({ createdAt }: ListedCommunicationLog) => dateDisplay.timestamp(createdAt),
+    render: ({ createdAt }: ListedCommunicationLog) => new Date(createdAt).toLocaleString(),
   },
   {
     key: 'address',

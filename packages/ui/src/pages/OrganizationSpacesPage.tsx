@@ -13,7 +13,6 @@ import {
 import { Button, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { useAppStore } from '@template/ui/store';
 
 type Space = OrganizationReadManySpacesResponse['data'][number];
@@ -66,7 +65,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
       key: 'createdAt',
       label: 'Created',
       skeleton: <SkeletonText width="5.5rem" />,
-      render: (space: Space) => dateDisplay.instant(space.createdAt),
+      render: (space: Space) => new Date(space.createdAt).toLocaleDateString(),
     },
   ];
 

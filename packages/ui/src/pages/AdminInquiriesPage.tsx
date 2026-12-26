@@ -4,7 +4,6 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-
 import {
   type AdminInquiryReadManyResponses,
   adminInquiryReadMany,
@@ -21,7 +20,6 @@ import {
 } from '@template/ui/components/inquiries';
 import { usePaginatedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import { dateDisplay } from '@template/ui/lib/dateDisplay';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
 import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
@@ -144,14 +142,15 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
                 {
                   key: 'sentAt',
                   label: 'Sent',
-                  render: (inq: Inquiry) => (inq.sentAt ? dateDisplay.instant(inq.sentAt) : '—'),
+                  render: (inq: Inquiry) =>
+                    inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—',
                   skeleton: <SkeletonText width="5.5rem" />,
                 },
                 {
                   key: 'expiresAt',
                   label: 'Expires',
                   render: (inq: Inquiry) =>
-                    inq.expiresAt ? dateDisplay.instant(inq.expiresAt) : '—',
+                    inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—',
                   skeleton: <SkeletonText width="5.5rem" />,
                 },
               ]}
@@ -266,8 +265,8 @@ const adminAllInquiryCellsFor = (inquiry: Inquiry): AdminAllInquiryCells => {
     ) : (
       inquiryPartyDisplayName(inquiry, 'target')
     ),
-    sentAt: inquiry.sentAt ? dateDisplay.instant(inquiry.sentAt) : '—',
-    expiresAt: inquiry.expiresAt ? dateDisplay.instant(inquiry.expiresAt) : '—',
+    sentAt: inquiry.sentAt ? new Date(inquiry.sentAt).toLocaleDateString() : '—',
+    expiresAt: inquiry.expiresAt ? new Date(inquiry.expiresAt).toLocaleDateString() : '—',
     sourceControls: <InquirySourceControls inquiry={inquiryItem} />,
     targetControls: <InquiryTargetControls inquiry={inquiryItem} />,
   };

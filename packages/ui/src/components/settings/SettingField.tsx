@@ -20,7 +20,6 @@ import {
   SearchableSelect,
   Select,
 } from '@template/ui/components/primitives';
-import { formatDateTimeLocal } from '@template/ui/lib/formatDateTimeLocal';
 import { settingConstraintError } from '@template/ui/lib/settingConstraintError';
 import { cn } from '@template/ui/lib/utils';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -37,6 +36,13 @@ export type SettingFieldProps = {
   isResetting?: boolean;
   disabled?: boolean;
   disabledText?: string;
+};
+
+const formatDateTimeLocal = (value: unknown): string => {
+  const parsed = parseAttributeDate(value);
+  if (!parsed) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
 };
 
 const formatNumberText = (value: unknown): string =>
