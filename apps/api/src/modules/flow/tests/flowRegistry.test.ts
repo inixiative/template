@@ -47,7 +47,7 @@ const callerFor: Record<
 
 describe('flow registry', () => {
   afterEach(async () => {
-    if (db) await cleanupTouchedTables(db);
+    await cleanupTouchedTables(db);
   });
 
   for (const definition of Object.values(flowRegistry)) {

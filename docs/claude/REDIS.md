@@ -176,8 +176,8 @@ Lua scripts are queries: each lives in its module's `queries/` folder (`lanes/qu
 `redis-lua-scripts-live-in-queries-folder` CI rule holds the line.
 
 These are **identity** limits — abuse protection keyed on who is calling. A batch's sub-requests
-are not counted (the batch request paid once; the skip keys on the registry-resolved batch
-transaction, not the spoofable `x-batch-id` header). A **cost** limit — AI calls, anything that bounds
+are not counted (the batch request paid once; the skip keys on a registered entry in
+`batchRegistry`, not the spoofable `x-batch-id` header). A **cost** limit — AI calls, anything that bounds
 spend — is a separate detector that must still run inside a batch; it is not an `apiRateLimit` rule.
 
 The identity a rule keys on is one of the functions in `apps/api/src/middleware/rateLimit/rateLimitKeys.ts`:

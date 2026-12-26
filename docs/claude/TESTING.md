@@ -506,7 +506,7 @@ const harness = createTestApp({
   mount: [(app) => app.route('/api/v1/user', userRouter)],
 });
 
-const { fetch, db } = harness;
+const { fetch } = harness;
 ```
 
 If `mockUser.platformRole === 'superadmin'`, the test harness automatically calls `permix.setSuperadmin(true)`, enabling the superadmin bypass on all permission checks. Use this to test `resolve` on admin-targeted inquiries or any route that requires superadmin.

@@ -21,7 +21,6 @@ import { saveEmailTemplate } from '@template/email/render';
 import { lensFromFieldTypes } from '@template/email/rules';
 import { planEmailDeliveries } from '#/jobs/handlers/planEmailDeliveries';
 import { emailRegistry } from '#/lib/email';
-import { createTestApp } from '#tests/createTestApp';
 
 const ADAPTER = 'test-recorder';
 
@@ -91,7 +90,7 @@ describe('planEmailDeliveries handler', () => {
     sent.length = 0;
   });
 
-  const ctx = () => ({ db: db, log: () => {} }) as never;
+  const ctx = () => ({ db, log: () => {} }) as never;
 
   it('fans out one email per resolved recipient', async () => {
     const { entity: alice } = await createUser({ name: 'Alice' });

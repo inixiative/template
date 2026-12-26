@@ -12,6 +12,7 @@ import type {
 import {
   cleanupTouchedTables,
   createEmailComponent,
+  createEntitlement,
   createOrganizationUser,
   createSpaceUser,
   createToken,
@@ -258,17 +259,15 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       { ownerModel: 'Organization' },
       { organization: org },
     );
-    const entitlement = await db.entitlement.create({
-      data: {
-        resource: 'EmailComponent',
-        sourceModel: 'EmailComponent',
-        sourceId: outer.id,
-        sourceEmailComponentId: outer.id,
-        targetModel: 'Token',
-        targetId: token.id,
-        targetTokenId: token.id,
-        actions: ['manage'],
-      },
+    const { entity: entitlement } = await createEntitlement({
+      resource: 'EmailComponent',
+      sourceModel: 'EmailComponent',
+      sourceId: outer.id,
+      sourceEmailComponentId: outer.id,
+      targetModel: 'Token',
+      targetId: token.id,
+      targetTokenId: token.id,
+      actions: ['manage'],
     });
     const scopedFetch = createTestApp({
       mockUser: grantee,

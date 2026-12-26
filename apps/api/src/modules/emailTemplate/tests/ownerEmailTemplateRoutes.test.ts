@@ -8,7 +8,9 @@ import type {
 } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
+  createEmailComponent,
   createEmailTemplate,
+  createEntitlement,
   createOrganizationUser,
   createToken,
   createUser,
@@ -245,17 +247,15 @@ describe('email template routes at an owner', () => {
       { ownerModel: 'Organization' },
       { organization: org },
     );
-    const entitlement = await db.entitlement.create({
-      data: {
-        resource: 'EmailTemplate',
-        sourceModel: 'EmailTemplate',
-        sourceId: template.id,
-        sourceEmailTemplateId: template.id,
-        targetModel: 'Token',
-        targetId: token.id,
-        targetTokenId: token.id,
-        actions: ['manage'],
-      },
+    const { entity: entitlement } = await createEntitlement({
+      resource: 'EmailTemplate',
+      sourceModel: 'EmailTemplate',
+      sourceId: template.id,
+      sourceEmailTemplateId: template.id,
+      targetModel: 'Token',
+      targetId: token.id,
+      targetTokenId: token.id,
+      actions: ['manage'],
     });
     const grantedFetch = createTestApp({
       mockUser: grantee,
@@ -291,15 +291,15 @@ describe('email template routes at an owner', () => {
     ).toBe(403);
 
     const existingSlug = slug();
-    await db.emailComponent.create({
-      data: {
+    await createEmailComponent(
+      {
         slug: existingSlug,
         locale: 'en',
         mjml: '<mj-text>Original</mj-text>',
         ownerModel: 'Organization',
-        organizationId: org.id,
       },
-    });
+      { organization: org },
+    );
     const withExistingComponent = body(
       `{{#component:${existingSlug}}}<mj-text>Tampered</mj-text>{{/component:${existingSlug}}}`,
     );
