@@ -49,7 +49,12 @@ export default defineConfig({
     { include: '**/types.ts', kind: 'type' }, // bare types.ts not in a types/ folder
     { include: '**/*.config.ts', kind: 'config' },
     { include: ['**/seed.ts', '**/*.seed.ts', '**/seeds/**'], kind: 'seed' },
-    { include: '**/components/**', kind: 'component' },
+    {
+      include: ['**/components/**/*.tsx', 'packages/ui/src/lib/inquiries/typeComponents/**/*.tsx'],
+      kind: 'component',
+    },
+    { include: 'packages/ui/src/components/primitives/**/*.tsx', kind: 'componentPrimitive' },
+    { include: 'packages/ui/src/pages/**/*.tsx', kind: 'page' },
     { include: ['**/store/**', '**/*.store.ts'], kind: 'store' },
     // React hooks only (frontend + ui pkg) — NOT apps/api/src/hooks (those are db lifecycle handlers)
     {

@@ -100,6 +100,7 @@ const reconcileProviderPage = async (
     ids,
   );
   const changes: MembershipChange[] = [];
+  const now = new Date();
   for (const segment of ordered) {
     const rule = branchOnRuleHealth(states.get(segment.id)!.health, {
       degraded: () => null,
@@ -108,7 +109,7 @@ const reconcileProviderPage = async (
     if (rule === null) continue;
     const matching: string[] = [];
     for (const row of rows) {
-      const matches = check(rule, row) === true;
+      const matches = check(rule, row, { now }) === true;
       if (matches) matching.push(row.id);
       // why: the hydrated memberships already hold what was set by hand
       if (!manualMembershipKeys.has(membershipKey(segment.id, row.id)))

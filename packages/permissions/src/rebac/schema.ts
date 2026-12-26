@@ -62,7 +62,7 @@ const emailResourceActions: ResourcePermission['actions'] = {
 const actorsIntegrationOnSharedProject: ActionRule = {
   all: [
     ownerModelIsOneOf(['Organization', 'Space'], 'project.'),
-    ownerModelIsOneOf(['User', 'OrganizationUser', 'SpaceUser'], 'integration.'),
+    ownerModelIsOneOf(['OrganizationUser', 'SpaceUser'], 'integration.'),
     { rel: 'integration', action: 'manage' },
     { rel: 'project', action: 'operate' },
   ],

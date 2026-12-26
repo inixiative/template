@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind component
+ * @kind component, componentSection
  * @partOf feature:project, primitive:ui
  * @uses primitive:sdk
  */
@@ -53,7 +53,13 @@ export const ProjectMembersCard = ({ projectId, organizationId }: ProjectMembers
 
   const projectEntitlementIdsOf = ({ organizationUser }: Member) =>
     organizationUser.targetEntitlements
-      .filter(({ sourceProjectId }) => sourceProjectId === projectId)
+      .filter(
+        ({ sourceProjectId, resource, actions }) =>
+          sourceProjectId === projectId &&
+          resource === 'Project' &&
+          actions.length === 1 &&
+          actions[0] === 'operate',
+      )
       .map(({ id }) => id);
 
   const refreshMembers = () =>

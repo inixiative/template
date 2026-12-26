@@ -93,14 +93,14 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
 
     const scopeWhere = { organizationId: organization.id };
     const offsetController = makeController(offsetRoute, async (c, respond) => {
-      const { data, pagination } = await paginate(c, c.get('db').contact, { where: scopeWhere });
+      const { data, pagination } = await paginate(c, db.contact, { where: scopeWhere });
       return respond.ok(
         data.map(({ id, label }) => ({ id, label })),
         { pagination },
       );
     });
     const cursorController = makeController(cursorRoute, async (c, respond) => {
-      const { data, pagination } = await cursorPaginate(c, c.get('db').contact, {
+      const { data, pagination } = await cursorPaginate(c, db.contact, {
         where: scopeWhere,
         orderBy: { id: 'asc' },
       });
@@ -111,7 +111,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     });
 
     const protectedController = makeController(protectedRoute, async (c, respond) => {
-      const { data, pagination } = await paginate(c, c.get('db').contact, { where: scopeWhere });
+      const { data, pagination } = await paginate(c, db.contact, { where: scopeWhere });
       return respond.ok(
         data.map(({ id, label }) => ({ id, label })),
         { pagination },

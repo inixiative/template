@@ -4,6 +4,7 @@
  * @partOf feature:webhooks, superadmin
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminWebhookSubscriptionReadManyRoute } from '#/modules/webhookSubscription/routes/adminWebhookSubscriptionReadMany';
@@ -11,7 +12,6 @@ import { adminWebhookSubscriptionReadManyRoute } from '#/modules/webhookSubscrip
 export const adminWebhookSubscriptionReadManyController = makeController(
   adminWebhookSubscriptionReadManyRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { ownerModel, userId, organizationId, resourceModel, isActive } = c.req.valid('query');
 
     const { data, pagination } = await paginate(c, db.webhookSubscription, {

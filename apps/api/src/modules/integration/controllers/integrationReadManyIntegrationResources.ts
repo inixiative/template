@@ -4,6 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { paginate } from '#/lib/prisma/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
@@ -12,7 +13,6 @@ import { integrationReadManyIntegrationResourcesRoute } from '#/modules/integrat
 export const integrationReadManyIntegrationResourcesController = makeController(
   integrationReadManyIntegrationResourcesRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate(c, db.integrationResource, {
       where: submodelOwnerWhere(c),
     });

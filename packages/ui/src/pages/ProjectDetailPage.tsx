@@ -101,8 +101,25 @@ export const ProjectDetailPage = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
+  const auth = useAppStore((state) => state.auth);
+  const tenantContext = useAppStore((state) => state.tenant.context);
+  const permissions = useAppStore((state) => state.permissions);
   const projectQuery = projectReadQueryOptions(projectId);
   const project = useLoadedData(projectQuery)?.data;
+  const hydratedProject = useMemo(
+    () =>
+      project &&
+      hydrateSettingTargetForPermissions(
+        'Project',
+        project as unknown as Record<string, unknown>,
+        auth,
+        tenantContext,
+      ),
+    [project, auth, tenantContext],
+  );
+  const canReadIntegrations = Boolean(
+    hydratedProject && permissions.check('project', hydratedProject, 'readIntegrations'),
+  );
 
   const handleBack = () => {
     if (onNavigateBack) {
@@ -122,6 +139,13 @@ export const ProjectDetailPage = ({
 
   const renderIntegrationsView = (loadedProject?: ProjectRecord) => {
     if (!loadedProject) return <CardSkeleton />;
+    if (!canReadIntegrations) {
+      return (
+        <p role="alert" className="text-sm text-muted-foreground">
+          You do not have permission to view integrations for this project.
+        </p>
+      );
+    }
     return (
       <ProjectIntegrationsSection
         project={loadedProject}
@@ -163,16 +187,18 @@ export const ProjectDetailPage = ({
           <Icon icon="lucide:sliders-horizontal" className="mr-1.5 h-4 w-4" />
           Settings
         </Button>
-        <Button
-          type="button"
-          variant={view === 'integrations' ? 'default' : 'ghost'}
-          size="sm"
-          aria-current={view === 'integrations' ? 'page' : undefined}
-          onClick={() => handleSelectView('integrations')}
-        >
-          <Icon icon="lucide:plug" className="mr-1.5 h-4 w-4" />
-          Integrations
-        </Button>
+        {(!project || canReadIntegrations) && (
+          <Button
+            type="button"
+            variant={view === 'integrations' ? 'default' : 'ghost'}
+            size="sm"
+            aria-current={view === 'integrations' ? 'page' : undefined}
+            onClick={() => handleSelectView('integrations')}
+          >
+            <Icon icon="lucide:plug" className="mr-1.5 h-4 w-4" />
+            Integrations
+          </Button>
+        )}
       </nav>
 
       <Skeleton

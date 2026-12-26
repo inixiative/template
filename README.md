@@ -147,6 +147,7 @@ export const organizationCreateWebhookSubscriptionRoute = createRoute({
 
 ```ts
 // apps/api/src/modules/organization/controllers/organizationCreateWebhookSubscription.ts
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationCreateWebhookSubscriptionRoute } from '#/modules/organization/routes/organizationCreateWebhookSubscription';
@@ -154,7 +155,6 @@ import { organizationCreateWebhookSubscriptionRoute } from '#/modules/organizati
 export const organizationCreateWebhookSubscriptionController = makeController(
   organizationCreateWebhookSubscriptionRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const org = contextResource<'organization'>(c);
     const body = c.req.valid('json');
 
@@ -176,7 +176,7 @@ export const organizationCreateWebhookSubscriptionController = makeController(
 - **`webhookSubscriptionCreateBodySchema` / `webhookSubscriptionReadResponseSchema`:** Derived from the generated Prisma Zod schemas (`WebhookSubscriptionScalarInputSchema.pick({ resourceModel: true, url: true })` and `WebhookSubscriptionScalarSchema`) in [`webhookSubscriptionSchemas.ts`](./apps/api/src/modules/webhookSubscription/schemas/webhookSubscriptionSchemas.ts).
 - **`makeController(route, handler)`:** Passes the Hono request context `c` and only the status responders the route declared (`respond.created` here; calling an undeclared status fails TypeScript compilation), then validates the outgoing payload against `responseSchema` at runtime. Used across all 280 route controllers in `apps/api/src/`.
 - **`contextResource<'organization'>(c)` and `c.req.valid('json')`:** `contextResource` reads the parent `Organization` already loaded by route middleware; `makeController` checks `create` before the handler runs, and `c.req.valid('json')` returns the request body validated against `bodySchema`.
-- **`c.get('db')`:** Request-scoped Prisma client ([`packages/db/src/client.ts`](./packages/db/src/client.ts)) whose writes run `before`/`after` hooks (writing audit logs in the same transaction and queuing webhooks on commit) and whose reads skip soft-deleted rows; see [`docs/claude/HOOKS.md`](./docs/claude/HOOKS.md) and [`docs/claude/DATABASE.md`](./docs/claude/DATABASE.md).
+- **`db`:** The one Prisma client ([`packages/db/src/client.ts`](./packages/db/src/client.ts)), imported wherever it is used. It finds the open transaction by itself; its writes run `before`/`after` hooks (writing audit logs in the same transaction and queuing webhooks on commit) and its reads skip soft-deleted rows; see [`docs/claude/HOOKS.md`](./docs/claude/HOOKS.md) and [`docs/claude/DATABASE.md`](./docs/claude/DATABASE.md).
 
 Other request-layer primitives wired across the API: structured errors via [`makeError`](./apps/api/src/lib/errors/makeError.ts) (called in 135 `apps/api` source files; [`docs/claude/ERRORS.md`](./docs/claude/ERRORS.md)), bracket-notation filtering and pagination (`?searchFields[email][contains]=@example.com`; [`docs/claude/API_ROUTES.md`](./docs/claude/API_ROUTES.md)), batch requests ([`docs/claude/BATCH.md`](./docs/claude/BATCH.md)), WebSockets ([`docs/claude/WEBSOCKETS.md`](./docs/claude/WEBSOCKETS.md)), and field-level encryption with key rotation ([`docs/claude/ENCRYPTION.md`](./docs/claude/ENCRYPTION.md)).
 

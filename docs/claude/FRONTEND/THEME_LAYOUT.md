@@ -165,7 +165,7 @@ Same pattern for secondary, tertiary, quaternary and accent. **Browser support:*
 
 ### ThemeSelector
 
-**Location:** `packages/ui/src/components/primitives/ThemeSelector.tsx`
+**Location:** `packages/ui/src/components/settings/ThemeSelector.tsx`
 
 Light / dark / system button group bound to `ui.theme`. Shown by `AppearanceCard` on the user's profile page.
 

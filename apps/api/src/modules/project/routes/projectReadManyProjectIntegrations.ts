@@ -6,16 +6,20 @@
  */
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
+import { labelledIntegration } from '#/modules/integration/schemas/integrationSchemas';
 import { Modules } from '#/modules/modules';
-import { projectProjectIntegrationResponseSchema } from '#/modules/project/schemas/projectSchemas';
+import { projectIntegrationResponseSchema } from '#/modules/projectIntegration/schemas/projectIntegrationSchemas';
 
 export const projectReadManyProjectIntegrationsRoute = readRoute({
   model: Modules.project,
   submodel: Modules.projectIntegration,
   many: true,
   paginate: true,
-  filterLens: { parent: lensFor('ProjectIntegration') },
+  filterLens: {
+    parent: lensFor('ProjectIntegration'),
+    root: { relations: { integration: labelledIntegration } },
+  },
   permission: 'readIntegrations',
-  responseSchema: projectProjectIntegrationResponseSchema,
-  description: 'Lists the integrations linked to a project, each with its name and owner.',
+  responseSchema: projectIntegrationResponseSchema,
+  description: 'Lists the integrations linked to a project, each with its family and owner.',
 });

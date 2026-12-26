@@ -26,7 +26,7 @@ type Member = OrganizationReadManyUsersResponse['data'][number];
 const buildProjectEntitlement = async (
   projectId: string,
   { userId, organizationId }: Pick<Member['organizationUser'], 'userId' | 'organizationId'>,
-  action: 'operate' | 'manage' = 'operate',
+  action: 'read' | 'operate' | 'manage' = 'operate',
 ) => {
   const { entity } = await buildEntitlement({
     resource: 'Project',
@@ -79,7 +79,10 @@ const setup = async (role: Member['organizationUser']['role']) => {
           [`POST ${entitlements}`]: async (request) => {
             writes.push(await request.json());
             const added = await buildProjectEntitlement(project.id, dana.organizationUser);
-            dana.organizationUser.targetEntitlements = [elsewhere, added];
+            dana.organizationUser.targetEntitlements = [
+              ...dana.organizationUser.targetEntitlements,
+              added,
+            ];
             return jsonResponse<OrganizationUserCreateManyEntitlementsResponse>(
               { data: dana.organizationUser.targetEntitlements },
               201,
@@ -119,6 +122,25 @@ test('an admin adds a member to one project and removes them, leaving their othe
     await screen.findByText('No members added yet.');
     await waitFor(() => expect(writes[1]).toBe(1));
     expect(dana.organizationUser.targetEntitlements).toEqual([elsewhere]);
+  });
+});
+
+test('a read-only grant on the project is left alone when adding and removing operate access', async () => {
+  const { dana, elsewhere, project, withProjectSettings, writes } = await setup('owner');
+  const readOnly = await buildProjectEntitlement(project.id, dana.organizationUser, 'read');
+  dana.organizationUser.targetEntitlements = [elsewhere, readOnly];
+  await withProjectSettings(async () => {
+    await screen.findByText('No members added yet.');
+    fireEvent.click(screen.getByLabelText('Add a member'));
+    fireEvent.click(await screen.findByRole('option', { name: /Dana Member/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const remove = await screen.findByRole('button', {
+      name: 'Remove Dana Member from this project',
+    });
+    fireEvent.click(remove);
+    await screen.findByText('No members added yet.');
+    await waitFor(() => expect(writes[1]).toBe(1));
+    expect(dana.organizationUser.targetEntitlements).toEqual([elsewhere, readOnly]);
   });
 });
 

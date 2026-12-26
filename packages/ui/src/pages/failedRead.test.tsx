@@ -217,14 +217,14 @@ test("a project's integrations: one owner's list may fail, but none is offered b
   );
 });
 
-test('connected integrations keep their names, and whose they are, when an owner list fails', async () => {
+test("a project names the integrations connected to it, and whose they are, when their owner's list fails or is not yours to read", async () => {
   const actor = await buildActorInOrganization('owner');
   const { organizationId } = actor;
+  const dana = await buildUserProfile('Dana Member');
   const project = await buildProjectRecord('Rocket', {
     ownerModel: 'Organization',
     organizationId,
   });
-  const dana = await buildUserProfile('Dana Member');
   const slack = await buildIntegrationSummaryRecord({
     name: 'Slack',
     provider: 'slack',
@@ -238,9 +238,9 @@ test('connected integrations keep their names, and whose they are, when an owner
     organizationId,
     userId: dana.id,
   });
-  const links = [
-    await buildProjectIntegrationRecord(project.id, slack),
-    await buildProjectIntegrationRecord(project.id, drive, dana),
+  const connected = [
+    await buildProjectIntegrationRecord(project, slack),
+    await buildProjectIntegrationRecord(project, drive, dana),
   ];
   await withPage(
     <ProjectDetailPage projectId={project.id} view="integrations" />,
@@ -253,16 +253,20 @@ test('connected integrations keep their names, and whose they are, when an owner
           jsonResponse<ProjectReadResponse>({ data: project }),
         [`GET /api/v1/project/${project.id}/projectIntegrations`]: () =>
           jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
-            paginatedBody(links, { pageSize: 100 }),
+            paginatedBody(connected, { pageSize: 100 }),
           ),
         [`GET /api/v1/organization/${organizationId}/integrations`]: serverDown,
       },
     },
     async () => {
-      await screen.findByText('Slack', { selector: 'span' });
+      await within(await screen.findByTestId('connectable-scope-Organization')).findByRole('alert');
+      screen.getByRole('button', { name: 'Configure Slack' });
+      screen.getByRole('button', { name: 'Configure Drive' });
       const [, theirs] = screen.getAllByTestId(/^connected-project-integration-/);
       within(theirs).getByText('Drive', { selector: 'span' });
       within(theirs).getByText('Dana Member');
+      screen.getByRole('button', { name: 'Disconnect Slack' });
+      screen.getByRole('button', { name: 'Disconnect Drive' });
     },
   );
 });

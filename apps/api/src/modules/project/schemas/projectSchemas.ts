@@ -4,17 +4,7 @@
  * @partOf feature:project
  */
 import { z } from '@hono/zod-openapi';
-import {
-  IntegrationScalarSchema,
-  ProjectIntegrationScalarSchema,
-  ProjectScalarInputSchema,
-  ProjectScalarSchema,
-  UserScalarSchema,
-} from '@template/db';
-import {
-  selectIntegrationForProject,
-  selectIntegrationUserForProject,
-} from '#/modules/project/queries/projectIncludes';
+import { ProjectScalarInputSchema, ProjectScalarSchema } from '@template/db';
 
 export const PROJECT_IMMUTABLE_FIELDS = [
   'ownerModel',
@@ -35,10 +25,3 @@ export const projectCreateBodySchema = ProjectScalarInputSchema.omit({
 export const projectUpdateBodySchema = projectCreateBodySchema.partial();
 
 export const projectReadResponseSchema = ProjectScalarSchema;
-
-// why: whoever reads a project may not read every integration linked to it, so only what names one is sent.
-export const projectProjectIntegrationResponseSchema = ProjectIntegrationScalarSchema.extend({
-  integration: IntegrationScalarSchema.pick(selectIntegrationForProject).extend({
-    user: UserScalarSchema.pick(selectIntegrationUserForProject).nullable(),
-  }),
-});

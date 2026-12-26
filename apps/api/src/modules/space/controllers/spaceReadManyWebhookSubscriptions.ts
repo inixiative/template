@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { paginate } from '#/lib/prisma/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
@@ -12,8 +13,6 @@ import { spaceReadManyWebhookSubscriptionsRoute } from '#/modules/space/routes/s
 export const spaceReadManyWebhookSubscriptionsController = makeController(
   spaceReadManyWebhookSubscriptionsRoute,
   async (c, respond) => {
-    const db = c.get('db');
-
     const { data, pagination } = await paginate(c, db.webhookSubscription, {
       where: submodelOwnerWhere(c),
     });

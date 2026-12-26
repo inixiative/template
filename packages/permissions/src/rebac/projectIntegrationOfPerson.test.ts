@@ -113,6 +113,24 @@ describe("a person's integration on a project no person owns", () => {
     ]);
   });
 
+  it('refuses a bare User integration on a shared project for everyone', async () => {
+    const userIntegration = {
+      id: 'personal-user-integration',
+      provider: 'slack',
+      ownerModel: 'User',
+      organizationId: null,
+      spaceId: null,
+      userId: member.id,
+      user: member,
+    };
+    expect(
+      linkActions(await actingAs(member.id, Role.member), organizationProject, userIntegration),
+    ).toEqual(['read', 'delete']);
+    expect(
+      linkActions(await actingAs('admin', Role.admin), organizationProject, userIntegration),
+    ).toEqual(['read', 'delete']);
+  });
+
   it('is seen and removed by an admin, never run', async () => {
     const admin = await actingAs('admin', Role.admin);
     expect(linkActions(admin, organizationProject, membersIntegration('slack'))).toEqual([

@@ -334,7 +334,10 @@ for (const role of ['member', 'owner'] as const) {
       organizationId: actor.organizationId,
       spaceId: actor.spaceId,
     } as const;
-    const row = await buildProjectRecord('Edge Service', space);
+    const row = {
+      ...(await buildProjectRecord('Edge Service', space)),
+      readAccess: 'tenant' as const,
+    };
     const github = await buildIntegrationSummaryRecord({ name: 'GitHub Space', ...space });
     const linear = await buildIntegrationSummaryRecord({ name: 'Linear Space', ...space });
     const slack = await buildIntegrationSummaryRecord({
@@ -342,7 +345,7 @@ for (const role of ['member', 'owner'] as const) {
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
     });
-    const connected = await buildProjectIntegrationRecord(row.id, github);
+    const connected = await buildProjectIntegrationRecord(row, github);
     const projectIntegrations = [connected];
     const endpoint = `/api/v1/project/${row.id}`;
     const projectIntegrationPath = `/api/v1/projectIntegration/${connected.id}`;
@@ -351,9 +354,9 @@ for (const role of ['member', 'owner'] as const) {
       <ProjectDetailPage
         projectId={row.id}
         view="integrations"
-        renderProjectIntegrationResources={({ projectIntegration }) => (
+        renderProjectIntegrationResources={({ projectIntegration: { id, integration } }) => (
           <div>
-            Custom resources for {projectIntegration.integration.name} ({projectIntegration.id})
+            Custom resources for {integration.name} ({id})
           </div>
         )}
       />,
@@ -377,7 +380,7 @@ for (const role of ['member', 'owner'] as const) {
           ...settings(projectIntegrationPath),
           [`POST ${endpoint}/projectIntegrations`]: async (request) => {
             expect(await request.json()).toMatchObject({ integrationId: slack.id });
-            const added = await buildProjectIntegrationRecord(row.id, slack);
+            const added = await buildProjectIntegrationRecord(row, slack);
             projectIntegrations.push(added);
             writes.push('connect');
             return jsonResponse<ProjectCreateProjectIntegrationResponse>({ data: added }, 201);
@@ -541,7 +544,7 @@ test.each([
   const row = await buildProjectRecord('My Personal', owner);
   const github = await buildIntegrationSummaryRecord({ name: 'GitHub Mine', ...owner });
   const linear = await buildIntegrationSummaryRecord({ name: 'Linear Mine', ...owner });
-  const connected = await buildProjectIntegrationRecord(row.id, github);
+  const connected = await buildProjectIntegrationRecord(row, github);
   const endpoint = `/api/v1/project/${row.id}`;
   await withPage(
     <ProjectDetailPage projectId={row.id} view="integrations" />,
@@ -666,6 +669,38 @@ test.each([
       await pages[firstPage]();
       await pages[secondPage]();
       await pages[firstPage]();
+    },
+  );
+});
+
+test('a public-only reader does not see the Integrations tab or fetch project integrations', async () => {
+  const actor = await buildActor();
+  const project = {
+    ...(await buildProjectRecord('Public Showcase', {
+      ownerModel: 'Organization',
+      organizationId: '01900000-0000-7000-8000-000000000099',
+    })),
+    readAccess: 'public' as const,
+  };
+  let fetchedIntegrations = false;
+  await withPage(
+    <ProjectDetailPage projectId={project.id} view="integrations" />,
+    {
+      actor,
+      path: `/projects/${project.id}/integrations`,
+      routes: {
+        [`GET /api/v1/project/${project.id}`]: () =>
+          jsonResponse<ProjectReadResponse>({ data: project }),
+        [`GET /api/v1/project/${project.id}/projectIntegrations`]: () => {
+          fetchedIntegrations = true;
+          return Response.json({ message: 'Forbidden' }, { status: 403 });
+        },
+      },
+    },
+    async () => {
+      await screen.findByText('You do not have permission to view integrations for this project.');
+      expect(button('Integrations')).toBeNull();
+      expect(fetchedIntegrations).toBe(false);
     },
   );
 });

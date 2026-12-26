@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses feature:project
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceUserCreateProjectRoute } from '#/modules/spaceUser/routes/spaceUserCreateProject';
@@ -11,7 +12,6 @@ import { spaceUserCreateProjectRoute } from '#/modules/spaceUser/routes/spaceUse
 export const spaceUserCreateProjectController = makeController(
   spaceUserCreateProjectRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const member = contextResource<'spaceUser'>(c);
     const project = await db.project.create({
       data: {

@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma, feature:auth
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { type HydratedRecord, hydrate } from '@template/db';
+import { db, type HydratedRecord, hydrate } from '@template/db';
 import type { TokenOwnerModel } from '@template/db/generated/client/enums';
 import type { DelegatePermissions } from '@template/permissions';
 import { omit } from 'es-toolkit';
@@ -37,7 +37,6 @@ type CreateTokenParams = DelegatePermissions & {
 };
 
 export const createToken = async (c: Context<AppEnv>, params: CreateTokenParams) => {
-  const db = c.get('db');
   const row = omit(params, ['name', 'expiresAt']);
   const permix = c.get('permix');
   assertNotSuperadminTokenWithTwoFactor(c);

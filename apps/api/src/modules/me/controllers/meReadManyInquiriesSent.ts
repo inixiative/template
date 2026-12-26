@@ -3,7 +3,7 @@
  * @kind controller
  * @partOf feature:users
  */
-import { wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicSideIsOneOf } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +13,6 @@ import { meReadManyInquiriesSentRoute } from '#/modules/me/routes/meReadManyInqu
 export const meReadManyInquiriesSentController = makeController(
   meReadManyInquiriesSentRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
         ...wherePolymorphicSideIsOneOf('Inquiry', 'sourceModel', [

@@ -4,6 +4,7 @@
  * @partOf feature:segment
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { notDeletedIncludes, notDeletedWhere } from '@template/db/extensions/softDeleteScope';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
@@ -16,7 +17,6 @@ const includeMemberCustomer = { customerRelationship: { include: includeCustomer
 export const segmentReadManySegmentMembersExcludedController = makeController(
   segmentReadManySegmentMembersExcludedRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const segment = contextResource<'segment'>(c);
 
     // why: only the member rows are read deleted; a deleted customer stays hidden
