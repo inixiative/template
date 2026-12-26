@@ -36,6 +36,7 @@ import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateIn
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
 import { useAppStore } from '@template/ui/store';
 
@@ -119,8 +120,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       key: 'createdAt',
       label: 'Joined',
       skeleton: <SkeletonText width="5.5rem" />,
-      render: (orgUser: OrganizationUser) =>
-        new Date(orgUser.organizationUser.createdAt).toLocaleDateString(),
+      render: (orgUser: OrganizationUser) => formatLocalDate(orgUser.organizationUser.createdAt),
     },
     {
       key: 'actions',
