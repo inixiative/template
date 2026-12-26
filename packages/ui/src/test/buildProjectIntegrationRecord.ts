@@ -15,6 +15,7 @@ import { omit } from 'es-toolkit';
 export const buildProjectIntegrationRecord = async (
   project: ProjectRecord,
   integration: IntegrationSummaryRecord,
+  user: ProjectIntegrationRecord['integration']['user'] = null,
 ): Promise<ProjectIntegrationRecord> => {
   const { entity } = await buildProjectIntegration({
     projectId: project.id,
@@ -22,6 +23,6 @@ export const buildProjectIntegrationRecord = async (
   });
   return {
     ...entity.__serialize(),
-    integration: omit(integration, ['configuration', 'targetEntitlements']),
+    integration: { ...omit(integration, ['configuration', 'targetEntitlements']), user },
   };
 };

@@ -110,6 +110,13 @@ export const emailTemplateRegistry: Record<string, EmailEntry> = assertSubstitut
     recipients: userRecipient('id'),
     data: lensFromFieldTypes({ passwordResetUrl: 'String' }),
   },
+
+  'account-setup': {
+    entity: userEntity,
+    sender: { type: 'platform' },
+    recipients: userRecipient('id'),
+    data: lensFromFieldTypes({ passwordResetUrl: 'String' }),
+  },
 });
 
 export const renderPolicyFor = (

@@ -8,10 +8,10 @@
 import { fetchEmailTemplateLens } from '@template/email/registry';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { spaceLensEmailTemplateRoute } from '#/modules/space/routes/spaceLensEmailTemplate';
+import { spaceReadLensEmailTemplateRoute } from '#/modules/space/routes/spaceReadLensEmailTemplate';
 
-export const spaceLensEmailTemplateController = makeController(
-  spaceLensEmailTemplateRoute,
+export const spaceReadLensEmailTemplateController = makeController(
+  spaceReadLensEmailTemplateRoute,
   async (c, respond) => {
     const { slug, locale } = c.req.valid('query');
     const space = contextResource<'space'>(c);

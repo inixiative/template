@@ -24,7 +24,7 @@ export const InviteUserModal = memo(
     roles = ['member', 'admin', 'owner'],
   }: InviteUserModalProps) => {
     const [email, setEmail] = useState('');
-    const [role, setRole] = useState(roles[0] ?? 'member');
+    const [role, setRole] = useState(roles.includes('member') ? 'member' : (roles[0] ?? 'member'));
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();

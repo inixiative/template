@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { isProjectCompatibleWithIntegration } from '@template/shared/integrations/projectIntegrationOwner';
 import {
   Button,
   Card,
@@ -24,7 +25,7 @@ import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
-  type ConnectableIntegrationScope,
+  connectableIntegrationScopesForProject,
   type IntegrationSummaryRecord,
   type ProjectRecord,
   projectCreateProjectIntegrationMutationFn,
@@ -62,19 +63,14 @@ const skeletonItem = (
   />
 );
 
-type ConnectableIntegrationsCardProps = {
-  project: ProjectRecord;
-  scopes: ConnectableIntegrationScope[];
-};
+type ConnectableIntegrationsCardProps = { project: ProjectRecord };
 
-export const ConnectableIntegrationsCard = ({
-  project,
-  scopes,
-}: ConnectableIntegrationsCardProps) => {
+export const ConnectableIntegrationsCard = ({ project }: ConnectableIntegrationsCardProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
   const permissions = useAppStore((state) => state.permissions);
+  const scopes = connectableIntegrationScopesForProject(project, auth);
 
   const connectMutation = useMutation({
     mutationFn: (integrationId: string) =>
@@ -159,6 +155,7 @@ export const ConnectableIntegrationsCard = ({
                           projectIntegrations &&
                           integrations?.filter(
                             (integration) =>
+                              isProjectCompatibleWithIntegration(project, integration) &&
                               !projectIntegrations.data.some(
                                 (row) => row.integrationId === integration.id,
                               ),

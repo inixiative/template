@@ -12,6 +12,8 @@ import type {
   OrganizationCreateProjectResponse,
   OrganizationReadManyIntegrationsResponse,
   OrganizationReadManyProjectsResponse,
+  OrganizationReadManyUsersResponse,
+  OrganizationUserReadManyIntegrationsResponse,
   OrganizationUserReadManyProjectsResponse,
   ProjectCreateProjectIntegrationResponse,
   ProjectIntegrationReadManySettingsResponse,
@@ -24,6 +26,7 @@ import type {
   SpaceReadManyProjectsResponse,
 } from '@template/sdk';
 import { organizationReadManyProjectsQueryKey } from '@template/sdk';
+import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import type { SettingCatalog } from '@template/shared/settings';
 import {
   connectableIntegrationScopesForProject,
@@ -43,7 +46,7 @@ import { buildProjectIntegrationRecord } from '@template/ui/test/buildProjectInt
 import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
-import { withPage } from '@template/ui/test/withPage';
+import { type PageRun, withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 
@@ -286,6 +289,8 @@ for (const role of ['admin', 'owner'] as const) {
         routes: {
           [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
           ...settings(endpoint),
+          [`GET /api/v1/organization/${actor.organizationId}/users`]: () =>
+            jsonResponse<OrganizationReadManyUsersResponse>(paginatedBody([], { pageSize: 1000 })),
           [`PATCH ${endpoint}`]: async (request) => {
             expect(await request.json()).toMatchObject({ name: 'New name' });
             row.name = 'New name';
@@ -329,7 +334,10 @@ for (const role of ['member', 'owner'] as const) {
       organizationId: actor.organizationId,
       spaceId: actor.spaceId,
     } as const;
-    const row = await buildProjectRecord('Edge Service', space);
+    const row = {
+      ...(await buildProjectRecord('Edge Service', space)),
+      readAccess: 'tenant' as const,
+    };
     const github = await buildIntegrationSummaryRecord({ name: 'GitHub Space', ...space });
     const linear = await buildIntegrationSummaryRecord({ name: 'Linear Space', ...space });
     const slack = await buildIntegrationSummaryRecord({
@@ -436,6 +444,66 @@ test('only personal projects belonging to the actor offer their integrations', a
     ).map((scope) => scope.ownerModel);
   expect(await scopes(other.me.id)).toEqual([]);
   expect(await scopes(me.id)).toEqual(['User']);
+});
+
+test('a project no person owns offers yours only when a provider takes one from each user', async () => {
+  const actor = await buildActorInOrganization('member');
+  const { organizationId, me } = actor;
+  const yours = { ownerModel: 'OrganizationUser', organizationId, userId: me.id } as const;
+  const row: ProjectRecord = {
+    ...(await buildProjectRecord('Atlas', { ownerModel: 'Organization', organizationId })),
+    operateAccess: 'tenant',
+  };
+  const linear = await buildIntegrationSummaryRecord({
+    name: 'Linear Mine',
+    provider: 'linear',
+    ...yours,
+  });
+  const slack = await buildIntegrationSummaryRecord({
+    name: 'Slack Mine',
+    provider: 'slack',
+    ...yours,
+  });
+  const endpoint = `/api/v1/project/${row.id}`;
+  const withProjectIntegrations = (run: PageRun) =>
+    withPage(
+      <ProjectDetailPage projectId={row.id} view="integrations" />,
+      {
+        actor,
+        path: `/projects/${row.id}/integrations?org=${organizationId}`,
+        routes: {
+          [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+          [`GET ${endpoint}/projectIntegrations`]: () =>
+            jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+              paginatedBody([], { pageSize: 100 }),
+            ),
+          [`GET /api/v1/organization/${organizationId}/integrations`]: () =>
+            jsonResponse<OrganizationReadManyIntegrationsResponse>(
+              paginatedBody([], { pageSize: 100 }),
+            ),
+          [`GET /api/v1/organizationUser/${me.organizationUsers[0].id}/integrations`]: () =>
+            jsonResponse<OrganizationUserReadManyIntegrationsResponse>(
+              paginatedBody([linear, slack], { pageSize: 100 }),
+            ),
+        },
+      },
+      run,
+    );
+
+  await withProjectIntegrations(async () => {
+    await screen.findByTestId('connectable-scope-Organization');
+    expect(screen.queryByTestId('connectable-scope-OrganizationUser')).toBeNull();
+  });
+
+  INTEGRATION_ONE_PER.linear = ['projectPerUser'];
+  try {
+    await withProjectIntegrations(async () => {
+      await screen.findByRole('button', { name: 'Connect Linear Mine' });
+      expect(screen.queryByText('Slack Mine')).toBeNull();
+    });
+  } finally {
+    delete INTEGRATION_ONE_PER.linear;
+  }
 });
 
 test('a rejected personal project edit shows an inline error and keeps the value', async () => {
@@ -601,6 +669,38 @@ test.each([
       await pages[firstPage]();
       await pages[secondPage]();
       await pages[firstPage]();
+    },
+  );
+});
+
+test('a public-only reader does not see the Integrations tab or fetch project integrations', async () => {
+  const actor = await buildActor();
+  const project = {
+    ...(await buildProjectRecord('Public Showcase', {
+      ownerModel: 'Organization',
+      organizationId: '01900000-0000-7000-8000-000000000099',
+    })),
+    readAccess: 'public' as const,
+  };
+  let fetchedIntegrations = false;
+  await withPage(
+    <ProjectDetailPage projectId={project.id} view="integrations" />,
+    {
+      actor,
+      path: `/projects/${project.id}/integrations`,
+      routes: {
+        [`GET /api/v1/project/${project.id}`]: () =>
+          jsonResponse<ProjectReadResponse>({ data: project }),
+        [`GET /api/v1/project/${project.id}/projectIntegrations`]: () => {
+          fetchedIntegrations = true;
+          return Response.json({ message: 'Forbidden' }, { status: 403 });
+        },
+      },
+    },
+    async () => {
+      await screen.findByText('You do not have permission to view integrations for this project.');
+      expect(button('Integrations')).toBeNull();
+      expect(fetchedIntegrations).toBe(false);
     },
   );
 });

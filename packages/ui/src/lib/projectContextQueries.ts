@@ -43,6 +43,7 @@ import {
   spaceUserReadManyProjects,
   spaceUserReadManyProjectsQueryKey,
 } from '@template/sdk';
+import { isAnyProviderOnePer } from '@template/shared/integrations/integrationOnePer';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
@@ -248,7 +249,7 @@ export const projectListQueryKeysForProject = (
   }
 };
 
-export type ConnectableIntegrationScope = {
+type ConnectableIntegrationScope = {
   key: string;
   label: string;
   ownerModel: IntegrationOwnerModel;
@@ -256,27 +257,29 @@ export type ConnectableIntegrationScope = {
 };
 
 /**
- * Returns the ordered containment scopes whose Integrations are legally connectable to `project`
- * (mirroring `projectIntegrationOwner` DB hook invariants):
- * - User -> [Personal] (only when the acting user owns the personal project)
- * - Organization -> [Organization]
- * - Space -> [Space, Organization]
- * - OrganizationUser -> [Your integrations in {org} (when self), Organization]
- * - SpaceUser -> [Your integrations in {space} (when self), Space, Your integrations in {org} (when self), Organization]
+ * Returns the owners whose Integrations to look through for one to connect to `project`, nearest
+ * first. `isProjectCompatibleWithIntegration` says which of those Integrations may connect.
+ * - User -> [Personal*]
+ * - Organization, OrganizationUser -> [Your integrations in {org}*, Organization]
+ * - Space, SpaceUser -> [Your integrations in {space}*, Space, Your integrations in {org}*, Organization]
+ *
+ * *Only on your own project, or on one no person owns when some provider is `projectPerUser`.
  */
 export const connectableIntegrationScopesForProject = (
   project: ProjectRecord,
   auth: IntegrationScopeAuth,
 ): ConnectableIntegrationScope[] => {
   const scopes: ConnectableIntegrationScope[] = [];
-  const isOwnMemberProject = Boolean(project.userId && auth.user?.id === project.userId);
+  const offersYourOwn = project.userId
+    ? project.userId === auth.user?.id
+    : isAnyProviderOnePer('projectPerUser');
   const orgName = project.organizationId
     ? (auth.organizations?.[project.organizationId]?.name ?? 'Organization')
     : 'Organization';
   const spaceName = project.spaceId ? (auth.spaces?.[project.spaceId]?.name ?? 'Space') : 'Space';
 
   if (project.ownerModel === 'User') {
-    if (isOwnMemberProject) {
+    if (offersYourOwn) {
       scopes.push({
         key: 'user',
         label: 'Personal integrations',
@@ -287,7 +290,7 @@ export const connectableIntegrationScopesForProject = (
     return scopes;
   }
 
-  if (project.ownerModel === 'SpaceUser' && project.spaceId && isOwnMemberProject) {
+  if (project.spaceId && offersYourOwn) {
     const spaceMember = auth.spaceUsers?.[project.spaceId];
     if (spaceMember) {
       scopes.push({
@@ -299,7 +302,7 @@ export const connectableIntegrationScopesForProject = (
     }
   }
 
-  if ((project.ownerModel === 'Space' || project.ownerModel === 'SpaceUser') && project.spaceId) {
+  if (project.spaceId) {
     scopes.push({
       key: `space:${project.spaceId}`,
       label: `${spaceName} integrations`,
@@ -308,11 +311,7 @@ export const connectableIntegrationScopesForProject = (
     });
   }
 
-  if (
-    (project.ownerModel === 'OrganizationUser' || project.ownerModel === 'SpaceUser') &&
-    project.organizationId &&
-    isOwnMemberProject
-  ) {
+  if (project.organizationId && offersYourOwn) {
     const orgMember = auth.organizationUsers?.[project.organizationId];
     if (orgMember) {
       scopes.push({

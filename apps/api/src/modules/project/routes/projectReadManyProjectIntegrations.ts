@@ -19,6 +19,7 @@ export const projectReadManyProjectIntegrationsRoute = readRoute({
     parent: lensFor('ProjectIntegration'),
     root: { relations: { integration: labelledIntegration } },
   },
-  permission: 'read',
+  permission: 'readIntegrations',
   responseSchema: projectIntegrationResponseSchema,
+  description: 'Lists the integrations linked to a project, each with its family and owner.',
 });

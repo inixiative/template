@@ -142,6 +142,6 @@ Not blocked by INFRA-004 or INFRA-002 any more: the app-event → websocket brid
 
 ## Open
 
-- **Segment builder.** `SegmentsPage` is a read-only table and rules-builder is wired only for the email surface; `segmentLensFor(owner)` exists server-side. The builder is the INFRA-017 / INFRA-024 consumer FEAT-021 already names. Once it ships, inline rule authoring on a variant is the builder embedded in the variant form.
+- **Segment builder.** `SegmentsPage` is a read-only table and rules-builder is not on it yet; `segment/readLens` serves what it needs. The builder is the INFRA-017 / INFRA-024 consumer FEAT-021 already names. Once it ships, inline rule authoring on a variant is the builder embedded in the variant form.
 - **Inline segment volume.** Every rollout and every inline rule is a `Segment` plus its `SegmentMember` rows and a place in the reconcile sweep. That is the price of one materializer, and it is the right price; the first thing to measure is sweep time as flag-owned dynamic segments accumulate, and whether disabled flags' inline segments should be frozen (flipped static) rather than reconciled.
 - **Reach display.** Reach per variant is the segment's reach, which ignores position (an earlier row may have captured some of it). Whether the UI shows raw reach, effective reach, or both.

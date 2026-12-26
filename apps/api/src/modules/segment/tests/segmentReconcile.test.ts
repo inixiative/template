@@ -54,6 +54,7 @@ import {
 } from '#/modules/segment/services/reconcileCustomerRelationships';
 import {
   acmeEmailDomainRule,
+  createEmailFromSpace,
   segmentMemberCustomerRelationshipIds,
 } from '#/modules/segment/tests/fixtures';
 
@@ -212,6 +213,32 @@ describe('segment reconcile', () => {
     );
     await emitAppEvent('tagAttachment.created', { tagAttachment: attachment });
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
+  });
+
+  it('a rule on a date counted back from today saves, and follows a customer as they change', async () => {
+    const emailedInLast30Days = {
+      field: 'customerUser.communicationsReceived',
+      arrayOperator: 'any',
+      condition: { field: 'sentAt', dateOperator: 'within', value: { ago: { days: 30 } } },
+    };
+    await createEmailFromSpace(space, acme, 5);
+    await createEmailFromSpace(space, other, 60);
+
+    const segment = await saveSegment(
+      {
+        ownerModel: ProviderModel.Space,
+        type: SegmentType.dynamic,
+        conditions: emailedInLast30Days,
+      },
+      { space },
+    );
+    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
+
+    await createEmailFromSpace(space, other, 1);
+    await reconcileCustomerRelationships([acmeRelationship, otherRelationship]);
+    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
+      [acmeRelationship.id, otherRelationship.id].sort(),
+    );
   });
 
   it('a static segment is computed when saved and holds until its conditions change', async () => {

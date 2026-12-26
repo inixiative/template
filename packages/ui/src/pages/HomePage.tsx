@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { buttonVariants } from '@template/ui/components/primitives/Button';
 import { useAppStore } from '@template/ui/store';
 
@@ -24,11 +25,11 @@ export const HomePage = ({ subtitle, showSignUp = true }: HomePageProps) => {
         </h1>
         {subtitle && <p className="text-muted-foreground mb-8">{subtitle}</p>}
         <div className="flex gap-4 justify-center">
-          <a href="/login" className={buttonVariants()}>
+          <a href={AUTH_PATHS.login} className={buttonVariants()}>
             Log In
           </a>
           {showSignUp ? (
-            <a href="/signup" className={buttonVariants({ variant: 'outline' })}>
+            <a href={AUTH_PATHS.signUp} className={buttonVariants({ variant: 'outline' })}>
               Sign Up
             </a>
           ) : null}
