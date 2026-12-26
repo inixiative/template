@@ -66,8 +66,8 @@ describe('editors slice', () => {
     store = createTestStore();
   });
 
-  it('opens clean entries, refreshes clean baselines, and preserves dirty edits on reopen', () => {
-    const { open, update } = store.getState().editors.emailTemplate;
+  it('opens clean entries, preserves history on clean refetches, and preserves dirty edits on reopen', () => {
+    const { open, update, undo } = store.getState().editors.emailTemplate;
     open(recordKey, templateDraft());
     const opened = entryFor(recordKey);
     expect(opened?.isDirty).toBe(false);
@@ -77,10 +77,15 @@ describe('editors slice', () => {
     open(recordKey, templateDraft());
     expect(entryFor(recordKey)).toBe(opened);
 
-    // Clean entry adopts a newer server baseline
+    // Clean entry adopts a newer server baseline while keeping undo history intact
     open(recordKey, templateDraft({ subject: 'Updated on server' }));
     expect(entryFor(recordKey)?.present.subject).toBe('Updated on server');
+    expect(entryFor(recordKey)?.past).toEqual([templateDraft()]);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    undo(recordKey);
+    expect(entryFor(recordKey)?.present.subject).toBe('Hello');
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
 
     // Dirty entry keeps unsaved edits when server baseline refreshes
     update(recordKey, { subject: 'Local edit' });
@@ -166,40 +171,68 @@ describe('editors slice', () => {
     expect(entryFor(draftKey)?.present.subject).toBe('C');
   });
 
-  it('resets edits to baseline and reconciles markSaved with concurrent edits and optional fields', () => {
-    const { open, update, reset, markSaved, undo } = store.getState().editors.emailTemplate;
+  it('treats reset as undoable and preserves undo/redo history across markSaved', () => {
+    const { open, update, reset, markSaved, undo, redo } = store.getState().editors.emailTemplate;
     const initial = templateDraft({ subject: 'v0', mjml: 'b0' });
     open(recordKey, initial);
     update(recordKey, { subject: 'v1' });
+
+    // Reset reverts to baseline as an undoable transition
     reset(recordKey);
     expect(entryFor(recordKey)?.present).toEqual(initial);
-    expect(entryFor(recordKey)?.past).toHaveLength(0);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
+    expect(entryFor(recordKey)?.past).toEqual([
+      initial,
+      templateDraft({ subject: 'v1', mjml: 'b0' }),
+    ]);
 
-    // Save with concurrent typing: user edits subject while save is in flight
-    update(recordKey, { subject: 'v1', mjml: 'b1' });
-    const submitted = entryFor(recordKey)?.present;
-    update(recordKey, { subject: 'v2-while-saving' });
+    // Repeating reset when already at baseline is a no-op
+    const afterReset = entryFor(recordKey);
+    reset(recordKey);
+    expect(entryFor(recordKey)).toBe(afterReset);
 
-    const saved = templateDraft({ subject: 'v1', mjml: 'b1-normalized' });
-    markSaved(recordKey, saved, submitted);
-    expect(entryFor(recordKey)?.baseline).toEqual(saved);
-    expect(entryFor(recordKey)?.present).toEqual({
-      ...saved,
-      subject: 'v2-while-saving',
-    });
+    // Cmd+Z recovers from an accidental reset
+    undo(recordKey);
+    expect(entryFor(recordKey)?.present.subject).toBe('v1');
     expect(entryFor(recordKey)?.isDirty).toBe(true);
 
-    // Undo after reconciled save steps back to the saved server snapshot
+    // Saving preserves past so Cmd+Z steps back past the save and flips isDirty back to true
+    const savedV1 = templateDraft({ subject: 'v1', mjml: 'b0' });
+    markSaved(recordKey, savedV1);
+    expect(entryFor(recordKey)?.baseline).toEqual(savedV1);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+    expect(entryFor(recordKey)?.past).toEqual([initial]);
+
     undo(recordKey);
-    expect(entryFor(recordKey)?.present).toEqual(saved);
+    expect(entryFor(recordKey)?.present).toEqual(initial);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    redo(recordKey);
+    expect(entryFor(recordKey)?.present).toEqual(savedV1);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
 
+    // Save with concurrent typing + server normalization pushes previous present onto past
+    update(recordKey, { subject: 'v2', mjml: 'b1' });
+    const submitted = entryFor(recordKey)?.present;
+    update(recordKey, { subject: 'v3-while-saving' });
+    const preSavePresent = entryFor(recordKey)?.present;
+
+    const savedNormalized = templateDraft({ subject: 'v2', mjml: 'b1-normalized' });
+    markSaved(recordKey, savedNormalized, submitted);
+    expect(entryFor(recordKey)?.baseline).toEqual(savedNormalized);
+    expect(entryFor(recordKey)?.present).toEqual({
+      ...savedNormalized,
+      subject: 'v3-while-saving',
+    });
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+    expect(entryFor(recordKey)?.past.at(-1)).toEqual(preSavePresent);
+
     // Undoing an optional field while saving omits the key rather than leaving locale: undefined
-    update(recordKey, { locale: 'en' });
+    update(recordKey, { subject: 'v2', mjml: 'b1-normalized', locale: 'en' });
     const withOptional = entryFor(recordKey)?.present;
     undo(recordKey);
-    markSaved(recordKey, saved, withOptional);
+    update(recordKey, { subject: 'v2', mjml: 'b1-normalized' });
+    markSaved(recordKey, savedNormalized, withOptional);
     expect(Object.hasOwn(entryFor(recordKey)?.present ?? {}, 'locale')).toBe(false);
     expect(entryFor(recordKey)?.isDirty).toBe(false);
   });

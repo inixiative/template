@@ -33,6 +33,20 @@ const nextPastForUpdate = <T extends object>(
   return existing.past;
 };
 
+const applyTransition = <T extends object>(
+  existing: EditorEntry<T>,
+  next: T,
+  baseline: T,
+  replace = false,
+): EditorEntry<T> => ({
+  ...existing,
+  baseline,
+  past: nextPastForUpdate(existing, next, replace),
+  present: next,
+  future: [],
+  isDirty: !isEqualValue(next, baseline),
+});
+
 const reconcileSaved = <T extends object>(saved: T, current: T, submitted?: T): T => {
   if (!submitted || isEqualValue(current, submitted)) return saved;
   let reconciled: Record<string, unknown> = { ...(saved as Record<string, unknown>) };
@@ -92,14 +106,7 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       }
       if (isEqualValue(existing.baseline, initial)) return;
       if (!existing.isDirty) {
-        writeEntry(serializedKey, {
-          key,
-          baseline: initial,
-          past: [],
-          present: initial,
-          future: [],
-          isDirty: false,
-        });
+        writeEntry(serializedKey, applyTransition(existing, initial, initial));
         return;
       }
       writeEntry(serializedKey, {
@@ -117,14 +124,10 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       }
       const next = { ...existing.present, ...patch };
       if (isEqualValue(next, existing.present)) return;
-      const past = nextPastForUpdate(existing, next, Boolean(options?.replace));
-      writeEntry(serializedKey, {
-        ...existing,
-        past,
-        present: next,
-        future: [],
-        isDirty: !isEqualValue(next, existing.baseline),
-      });
+      writeEntry(
+        serializedKey,
+        applyTransition(existing, next, existing.baseline, Boolean(options?.replace)),
+      );
     },
 
     undo: (key: EditorKey) => {
@@ -160,15 +163,8 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
     reset: (key: EditorKey) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
-      if (!existing) return;
-      if (!existing.isDirty && existing.past.length === 0 && existing.future.length === 0) return;
-      writeEntry(serializedKey, {
-        ...existing,
-        past: [],
-        present: existing.baseline,
-        future: [],
-        isDirty: false,
-      });
+      if (!existing || isEqualValue(existing.present, existing.baseline)) return;
+      writeEntry(serializedKey, applyTransition(existing, existing.baseline, existing.baseline));
     },
 
     markSaved: (key: EditorKey, saved: T, submitted?: T) => {
@@ -176,14 +172,15 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       const existing = records()[serializedKey];
       if (!existing) return;
       const present = reconcileSaved(saved, existing.present, submitted);
-      const isDirty = !isEqualValue(present, saved);
+      if (!isEqualValue(present, existing.present)) {
+        writeEntry(serializedKey, applyTransition(existing, present, saved));
+        return;
+      }
+      if (isEqualValue(existing.baseline, saved)) return;
       writeEntry(serializedKey, {
         ...existing,
         baseline: saved,
-        past: isDirty ? [saved] : [],
-        present,
-        future: [],
-        isDirty,
+        isDirty: !isEqualValue(present, saved),
       });
     },
 

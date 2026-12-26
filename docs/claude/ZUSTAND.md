@@ -445,12 +445,12 @@ const sideDraftKey = { ownerId: space.id, id: EDITOR_DRAFT, side: 'source' };
 
 Each model namespace (built with `makeEditorSlice(name, set, get)`) stores `records: Record<string, EditorEntry<T>>`, where each entry holds `{ key, baseline, past, present, future, isDirty }` (`isDirty` is derived via `isEqualValue(present, baseline)` from `@inixiative/json-rules`):
 
-- `open(key, initial)` — creates a clean entry, refreshes `baseline` if the entry is clean, or preserves `present` + history if dirty.
+- `open(key, initial)` — creates a clean entry, updates `baseline` and pushes `present -> initial` onto `past` on a clean refetch (preserving undo history), or preserves `present` + history if dirty.
 - `update(key, patch, { replace? })` — applies a patch and pushes `present` onto `past`. Start a coalesced typing burst with a normal `update()`, then pass `{ replace: true }` on follow-up edits in that burst to replace `present` in place (popping the top of `past` if edited back to it, and pushing normally if `past` is empty or `future` is non-empty). Throws if `open()` was not called first.
-- `undo(key)` / `redo(key)` — steps through `past` / `future` and recomputes `isDirty`.
-- `reset(key)` — reverts `present` to `baseline` and clears history.
-- `markSaved(key, saved, submitted?)` — updates `baseline` and clears history, or preserves concurrent edits made while the save was in flight when `submitted` is passed.
-- `remove(key)` / `clear()` — drops one entry or the namespace.
+- `undo(key)` / `redo(key)` — steps through `past` / `future` and recomputes `isDirty` against `baseline`.
+- `reset(key)` — reverts `present` to `baseline` using the same undoable transition as `update()` (pushes `present` onto `past`, clears `future`, sets `isDirty: false`), so an accidental reset is undoable.
+- `markSaved(key, saved, submitted?)` — updates `baseline` to `saved` while preserving `past` (so undo still steps back past a save and flips `isDirty` back to `true`); reconciles concurrent edits made while the save was in flight when `submitted` is passed and pushes `present` onto `past` if server normalization changed `present`.
+- `remove(key)` / `clear()` — explicitly drops one entry (and its history) or the namespace.
 - `editors.clearAll()` — called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, user switch, and spoof changes. Tenant switches keep owner-keyed drafts intact.
 
 Composed namespaces (`EditorsNamespaces`): `emailTemplate`, `emailComponent`, and `segment` (typed directly from `@template/sdk` create bodies + `@inixiative/json-rules` `Condition`).
