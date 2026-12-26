@@ -72,15 +72,13 @@ export const SettingField = ({
     lastEmittedNumberRef.current = value;
     setNumberText(formatNumberText(value));
     setNumberError(null);
-    onValidityChangeRef.current?.(true);
   }, [item.valueType, value, resetVersion]);
 
-  const valueError = settingConstraintError(item, value);
+  const error = numberError ?? settingConstraintError(item, value);
   useEffect(() => {
-    onValidityChangeRef.current?.(!valueError);
-  }, [valueError]);
+    onValidityChangeRef.current?.(!error);
+  }, [error]);
 
-  const error = numberError ?? valueError;
   const reason = disabled && disabledText;
   const control = {
     id: inputId,
@@ -163,21 +161,14 @@ export const SettingField = ({
             onChange={(event) => {
               const raw = event.target.value;
               setNumberText(raw);
-              if (raw.trim() === '') {
+              const parsed = Number(raw);
+              if (!raw.trim() || !Number.isFinite(parsed)) {
                 setNumberError('Enter a valid number');
-                onValidityChange?.(false);
                 return;
               }
-              const parsed = Number(raw);
-              if (Number.isFinite(parsed)) {
-                lastEmittedNumberRef.current = parsed;
-                setNumberError(null);
-                onValidityChange?.(true);
-                onChange(parsed);
-              } else {
-                setNumberError('Enter a valid number');
-                onValidityChange?.(false);
-              }
+              lastEmittedNumberRef.current = parsed;
+              setNumberError(null);
+              onChange(parsed);
             }}
           />
         );

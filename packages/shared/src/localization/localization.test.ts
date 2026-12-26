@@ -89,6 +89,15 @@ describe('localization', () => {
     ).toBe(true);
   });
 
+  it('reports conflicting argument types as validation failures in either language', () => {
+    const conflicting = { label: '{x} {x, number}' };
+    for (const locales of [{ en: conflicting }, { en: { label: '{x}' }, fr: conflicting }]) {
+      const block = { id: 'conflict', locales };
+      expect(localizationSchema.safeParse(block).success).toBe(false);
+      expect(localizedContentSchema.safeParse(block).success).toBe(true);
+    }
+  });
+
   it('supports named parameters and ICU plurals as plain text', () => {
     const count = makeMessageFormatter('{name}: {n, plural, one {# member} other {# members}}');
     expect(count({ name: '<Admin>', n: 1 })).toBe('<Admin>: 1 member');

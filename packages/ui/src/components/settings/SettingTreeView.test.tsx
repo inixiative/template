@@ -337,6 +337,9 @@ describe('SettingTreeView & SettingField', () => {
     expect(descriptions(retriesInput)).toEqual(['Numeric input', 'At most 10 retries']);
     expect(screen.getByRole('alert').textContent).toContain('At most 10 retries');
     expect(saveButton.disabled).toBe(true);
+    fireEvent.change(retriesInput, { target: { value: '71' } });
+    expect(retriesInput.getAttribute('aria-invalid')).toBe('true');
+    expect(saveButton.disabled).toBe(true);
     fireEvent.change(retriesInput, { target: { value: '7' } });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(retriesInput.getAttribute('aria-invalid')).toBe('false');

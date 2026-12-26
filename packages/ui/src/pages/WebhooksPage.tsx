@@ -24,6 +24,7 @@ import {
 import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebhookModal';
 import {
   createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
   usePaginatedData,
 } from '@template/ui/hooks';
@@ -84,7 +85,9 @@ export const WebhooksPage = () => {
       label: 'Created',
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: WebhookSubscription) => (
-        <span className="text-muted-foreground">{dateDisplay.instant(item.createdAt)}</span>
+        <span className="text-muted-foreground">
+          {item.id === OPTIMISTIC_LIST_ITEM_ID ? 'Saving…' : dateDisplay.instant(item.createdAt)}
+        </span>
       ),
     },
     {
@@ -96,6 +99,7 @@ export const WebhooksPage = () => {
           <Button
             variant="ghost"
             size="sm"
+            disabled={item.id === OPTIMISTIC_LIST_ITEM_ID}
             aria-label={`Delete ${item.url}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
             confirmation={

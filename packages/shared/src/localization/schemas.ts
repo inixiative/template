@@ -16,13 +16,10 @@ const messages: z.ZodType<Messages> = z.lazy(() =>
 const compatibleTemplates = (english: string, translated: string) => {
   try {
     const source = parse(english, { ignoreTag: true });
-    return (
-      english === translated ||
-      isStructurallySame(source, parse(translated, { ignoreTag: true })).success
-    );
-  } catch (error) {
-    if (error instanceof SyntaxError) return false;
-    throw error;
+    const target = english === translated ? source : parse(translated, { ignoreTag: true });
+    return isStructurallySame(source, target).success;
+  } catch {
+    return false;
   }
 };
 

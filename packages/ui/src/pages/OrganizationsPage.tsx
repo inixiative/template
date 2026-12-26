@@ -28,6 +28,7 @@ import {
 import { CreateOrganizationModal } from '@template/ui/components/organizations/CreateOrganizationModal';
 import {
   createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
   usePaginatedData,
 } from '@template/ui/hooks';
@@ -96,7 +97,10 @@ export const OrganizationsPage = () => {
   });
 
   const openOrganization = useCallback(
-    (org: Organization) => navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof'),
+    (org: Organization) => {
+      if (org.id === OPTIMISTIC_LIST_ITEM_ID) return;
+      navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof');
+    },
     [navigateKeepingSearchParams],
   );
 
@@ -111,6 +115,7 @@ export const OrganizationsPage = () => {
           <Button
             type="button"
             variant="ghost"
+            disabled={org.id === OPTIMISTIC_LIST_ITEM_ID}
             className="h-auto whitespace-normal p-0 text-left font-medium"
             onClick={(event) => {
               event.stopPropagation();
@@ -140,7 +145,8 @@ export const OrganizationsPage = () => {
         label: 'Joined',
         sortKey: 'createdAt',
         skeleton: <SkeletonText width="5.5rem" />,
-        render: (org: Organization) => dateDisplay.instant(org.createdAt),
+        render: (org: Organization) =>
+          org.id === OPTIMISTIC_LIST_ITEM_ID ? 'Saving…' : dateDisplay.instant(org.createdAt),
       },
       {
         key: 'actions',
