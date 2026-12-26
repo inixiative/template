@@ -5,6 +5,7 @@
 ## Contents
 
 - [Package Organization](#package-organization)
+- [Component roles](#component-roles)
 - [Standard Conditional Props](#standard-conditional-props)
 - [UI Primitives](#ui-primitives)
   - [Button](#button)
@@ -60,6 +61,22 @@ packages/ui/src/components/
 **Size:** a page or component file is 300 lines at most, and Biome fails the check above that. `IntegrationsPage` shows the split: the page holds the title and tabs, `IntegrationOwnerSection` one owner's integrations, and under it `ConnectedIntegrations`, `AvailableIntegrations` and `ConnectIntegration` each hold one thing the reader sees.
 
 Whole pages live in `packages/ui/src/pages/` and are mounted by thin app routes (`component: TokensPage`).
+
+## Component roles
+
+Every component has exactly one of three roles, in the `@kind` line of its `@atlas` header (`@kind component, componentSection`):
+
+| Role | What it is | Examples |
+|------|------------|----------|
+| `componentPrimitive` | A building block. Its caller passes in what it shows, and it names no model, permission or signed-in person. It may use the UI package's own plumbing: confirmations, toasts, the active flow's next step, error guidance | `Button`, `Table`, `Modal`, `Page`, `Skeleton`, `RuleBuilder` |
+| `componentSection` | A part of a page that knows this app: a model, a feature, a permission, who is signed in, the app's name or its stored theme | `ProjectDetailsCard`, `LoginForm`, `CreateTokenModal`, `ThemeSelector` |
+| `componentShell` | The frame around the pages, drawn by a root or layout route, and what stands in for a page that cannot be shown (not found, access denied) | `AppShell`, `Sidebar`, `UserMenu`, `Toaster`, `ErrorBoundary`, `Unauthorized` |
+
+Ask in this order: is it drawn around the pages, or in place of one? Then it is the shell. Does it know anything about this app? Then it is a section. Otherwise it is a primitive. The name and the look don't decide: a bare `Card` is a primitive, and a card that shows a project is a section. A page is not a component: a file in `pages/` or a route file is `@kind page` alone.
+
+The role says how far a change reaches and what the component may rely on. A change to a primitive can show on every page, a section's change stays in its part of a page, and the shell must keep working when a page fails. To list them: `bunx atlas query --kind componentPrimitive`.
+
+`components-have-one-role.sh` fails a component with no role or two, and a page that is anything besides `page`.
 
 ## Standard Conditional Props
 
@@ -356,7 +373,7 @@ const contacts = useLoadedData(contactsQuery);
 
 ### Others
 
-`Badge` (`variant`, or `tone` for a tinted, rounded status badge with a dot; see below), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+`Badge` (`variant`, or `tone` for a tinted, rounded status badge with a dot; see below), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`.
 
 A status is always a `Badge` with a `tone`, never its own component or class string. Each tone tints with the theme token of its name (`muted` is `--muted-foreground`); `success`, `warning` and `destructive` take their text from that colour's `-4` shade (`--error-4` for `destructive`), the high-contrast end in both themes. A tone means the same thing everywhere:
 
@@ -396,7 +413,7 @@ export const ProfilePage = () => {
 
 - `SettingTreeView` - Renders a resource's setting tree (`SETTING_TREES`, served by `/api/v1/setting/info`): labelled branches as headings, leaves as `SettingField`s, matching `provider:` kinds for integrations and project links, an optional `path` for one branch, batch Save of changed keys. `SettingsPage` is Settings → Settings (`/settings/settings`): the tree of wherever you are, plus your membership's. See `docs/claude/SETTINGS.md` § Setting trees
 - `ProfileFormCard` - Name / slug card shared by the three profile pages. It holds the user's unsaved edits; without `onSave` it is read-only and shows no slug. `UserProfilePage` puts `AppearanceCard`, the theme picker, below it
-- `AppearanceCard` - The light / dark / system picker
+- `AppearanceCard` - The card around `ThemeSelector`, the light / dark / system picker (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector))
 - `CreateTokenModal` - Token creation modal (API tokens are managed by `TokensPage`, which shows a new key once in `SecretRevealModal`)
 - `CreateWebhookModal` - Webhook subscription creation (managed by `WebhooksPage`)
 - `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: per owner section, a card of connected providers, each with the integrations it holds, and a card of available ones with a search field. Both list the providers in `packages/ui/src/lib/integrationProviders.ts` plus a Custom one (provider `null`). The provider catalog is known before the list loads, so the page draws its real provider names at once and only their status and buttons are a skeleton until it does. Integrations are grouped from one list request per owner (`ownerIntegrationsQueryOptions`, 1000 a page, every page loaded), never one request per provider: a fork's longer catalog would exceed the API rate limit; a provider's status comes from whether the owner holds an integration of it. The personal page shows your own account's integrations. An organization or space page shows only that tenant's: two tabs (`TenantOwnerTabs`, which `ProjectsPage` uses too) when you are a member — the tenant's own and Yours in the tenant (your membership, `ownedByMyMembership`) — or just the tenant's own otherwise; never your personal ones (R-2026-11-29-01). Each connect opens through `useSectionOpen`, so `#connect-<provider>` (the page's own owner) and `#member-connect-<provider>` (which also selects the Yours tab) link straight to it (custom: `#add-custom`, `#member-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
