@@ -1348,7 +1348,7 @@ describe('artifact routes', () => {
     const anonFiltered = await parseSuccessBody<ArtifactPlacement[]>(
       await anonFetch(
         get(
-          `/api/v1/user/${outsider.id}/artifactPlacements?searchFields[containerArtifactId]=${pubFolder.id}&searchFields[artifactId]=${pubOrgDoc.id}`,
+          `/api/v1/user/${outsider.id}/artifactPlacements?searchFields[containerArtifact][id]=${pubFolder.id}&searchFields[artifact][id]=${pubOrgDoc.id}`,
         ),
       ),
     );
@@ -1644,7 +1644,7 @@ describe('artifact routes', () => {
     const filteredPlacementsAsMember = await parseSuccessBody<ArtifactPlacement[]>(
       await memberFetch(
         get(
-          `/api/v1/organization/${organization.id}/artifactPlacements?searchFields[containerArtifactId]=${teamBoard.id}`,
+          `/api/v1/organization/${organization.id}/artifactPlacements?searchFields[containerArtifact][id]=${teamBoard.id}`,
         ),
       ),
     );
@@ -1653,7 +1653,7 @@ describe('artifact routes', () => {
     const filteredPlacementsAsViewer = await parseSuccessBody<ArtifactPlacement[]>(
       await viewerFetch(
         get(
-          `/api/v1/organization/${organization.id}/artifactPlacements?searchFields[containerArtifactId]=${teamBoard.id}`,
+          `/api/v1/organization/${organization.id}/artifactPlacements?searchFields[containerArtifact][id]=${teamBoard.id}`,
         ),
       ),
     );

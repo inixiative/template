@@ -69,4 +69,27 @@ describe('GET /api/v1/space/:id/spaceUsers', () => {
     const { data } = await parseSuccessBody<SpaceUser[]>(response);
     expect(data.map(({ id }) => id).sort()).toEqual([spaceUser.id, memberSpaceUser.id].sort());
   });
+
+  it('searches members by their name and email, and an unknown word finds nobody', async () => {
+    const { entity: memberOrgUser, context } = await createOrganizationUser(
+      { role: 'member' },
+      { organization: org },
+    );
+    const { entity: memberSpaceUser } = await createSpaceUser(
+      { role: 'member' },
+      { user: context.user, organization: org, space, organizationUser: memberOrgUser },
+    );
+    const memberIds = async (search: string) => {
+      const response = await fetch(
+        get(`/api/v1/space/${space.id}/spaceUsers?search=${encodeURIComponent(search)}`),
+      );
+      expect(response.status).toBe(200);
+      const { data } = await parseSuccessBody<SpaceUser[]>(response);
+      return data.map(({ id }) => id);
+    };
+
+    expect(await memberIds(context.user.email)).toEqual([memberSpaceUser.id]);
+    expect(await memberIds('nobodyhasthisname')).toEqual([]);
+    expect(await memberIds(memberSpaceUser.id)).toEqual([]);
+  });
 });

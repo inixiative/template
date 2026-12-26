@@ -53,7 +53,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
   });
   const memberListQuery: IntegrationListQuery = {
     pageSize: 1000,
-    searchFields: { integrationFamilyId: { equals: integrationFamily.id } },
+    searchFields: { integrationFamily: { id: { equals: integrationFamily.id } } },
   };
   const familyMembersQuery = queryOptions({
     queryKey: memberQueries.readManyQueryKey(memberListQuery),

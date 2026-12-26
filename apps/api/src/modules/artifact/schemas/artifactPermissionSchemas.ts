@@ -37,6 +37,6 @@ export const artifactPermissionListFilterLens: LensNarrowing = {
   parent: lensFor('ArtifactPermission'),
   root: {
     omits: ['deletedAt'],
-    relations: { artifact: { omits: ['deletedAt'] } },
+    relations: { artifact: { omits: ['deletedAt'], sources: { id: { label: 'name' } } } },
   },
 };

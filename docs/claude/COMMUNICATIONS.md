@@ -831,9 +831,9 @@ edges are persisted so that "who references X" is an index and a stale rule is n
   `PolymorphismRegistry.RuleReference`; the referenced-side hook registers on it.
 - **A rule-tracked lens has one spelling per reference: the row's `id`, never an FK column.**
   `omitForeignKeys(lens)` (`packages/db/src/lens/omitForeignKeys.ts`, the same shape as `omitSensitiveFieldsFromLens`) omits every FK
-  column `prismaMap` knows from every model, wherever it appears; each rule-tracked lens wraps
+  column of every model (`foreignKeyColumns`, dual polymorphism ids included), wherever it appears; each rule-tracked lens wraps
   itself in it and declares its own id sources. Each model-rooted lens of the email lens
-  (`emailLens`, `packages/email/src/rules/emailLens.ts`) wraps in `omitForeignKeys` and declares
+  (`emailLens`, `packages/email/src/rules/emailLens.ts`) wraps in `omitSensitiveFieldsAndForeignKeys` and declares
   `sources: { id: { label: 'name' } }` (or `sources: { id: true }` for a model without a
   `name`) as a `mapDefaults` entry for each of `RULE_REFERENCEABLE_MODELS`, so the id answers on
   every path to the model. The default

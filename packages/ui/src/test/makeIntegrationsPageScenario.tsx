@@ -20,6 +20,7 @@ import type {
   ProviderFitsOwner,
 } from '@template/ui/components/integrations/integrationConnectFlows';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
+import type { IntegrationSummaryRecord } from '@template/ui/lib/projectContextQueries';
 import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import type { buildActor } from '@template/ui/test/buildActor';
@@ -65,7 +66,7 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
     name: string,
     provider: IntegrationProvider | null,
     ownerModel: IntegrationOwnerModel = 'User',
-    integrationFamilyId?: string,
+    integrationFamily?: IntegrationSummaryRecord['integrationFamily'],
   ) => {
     const owner = omit(owners[ownerModel], ['path']);
     return buildIntegrationSummaryRecord({
@@ -73,7 +74,7 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
       provider,
       ownerModel,
       ...owner,
-      integrationFamilyId,
+      integrationFamily,
     });
   };
   type Row = MeReadManyIntegrationsResponse['data'][number];
@@ -163,7 +164,7 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
           body.name,
           body.provider ?? null,
           owner,
-          body.integrationFamilyId ?? undefined,
+          integrationFamiliesByOwner[owner]?.find(({ id }) => id === body.integrationFamilyId),
         );
         integrationsByOwner[owner] = [...(integrationsByOwner[owner] ?? []), integration];
         return jsonResponse<MeCreateIntegrationResponse>({ data: integration }, 201);

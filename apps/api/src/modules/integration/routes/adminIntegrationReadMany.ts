@@ -4,9 +4,11 @@
  * @partOf feature:integrations, superadmin
  * @uses primitive:routeTemplates
  */
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { integrationReadResponseSchema } from '#/modules/integration/schemas/integrationSchemas';
+import {
+  integrationListFilterLens,
+  integrationReadResponseSchema,
+} from '#/modules/integration/schemas/integrationSchemas';
 import { Modules } from '#/modules/modules';
 
 export const adminIntegrationReadManyRoute = readRoute({
@@ -15,6 +17,6 @@ export const adminIntegrationReadManyRoute = readRoute({
   paginate: true,
   skipId: true,
   admin: true,
-  filterLens: { parent: lensFor('Integration') },
+  filterLens: integrationListFilterLens,
   responseSchema: integrationReadResponseSchema,
 });

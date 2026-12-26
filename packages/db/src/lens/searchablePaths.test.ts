@@ -24,6 +24,19 @@ describe('searchablePaths', () => {
     });
   });
 
+  describe('foreign keys', () => {
+    it('omits foreign keys and dual polymorphism ids, and keeps the row ids', () => {
+      const paths = searchablePaths({
+        parent: inquiryLens,
+        root: {
+          picks: ['id', 'type', 'sourceUserId', 'sourceId'],
+          relations: { sourceUser: { picks: ['id', 'name'] } },
+        },
+      });
+      expect(paths.sort()).toEqual(['id', 'sourceUser.id', 'sourceUser.name', 'type']);
+    });
+  });
+
   describe('picks at root', () => {
     it('returns picked scalar/enum fields', () => {
       const paths = searchablePaths({

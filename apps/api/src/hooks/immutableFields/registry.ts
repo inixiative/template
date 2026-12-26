@@ -3,7 +3,8 @@
  * @kind registry
  * @uses infrastructure:prisma
  */
-import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
+import { ATTRIBUTE_MODELS, type ModelName, toModelName } from '@template/db';
+import { foreignKeyColumns } from '@template/db/lens';
 import { mapKeys, mapValues, uniq } from 'es-toolkit';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
@@ -97,9 +98,6 @@ export const ImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFields
   ),
 };
 
-const inferForeignKeyFields = (modelName: ModelName): string[] =>
-  relationsOfModel(modelName).flatMap(({ foreignKey }) => Object.values(foreignKey ?? {}));
-
 const immutableFieldsCache = new Map<ModelName, readonly string[]>();
 
 export const clearImmutableFieldsCache = (model?: ModelName): void => {
@@ -114,10 +112,9 @@ export const setImmutableFieldsCache = (model: ModelName, fields: readonly strin
 export const immutableFieldsForModel = (model: ModelName): readonly string[] => {
   if (immutableFieldsCache.has(model)) return immutableFieldsCache.get(model)!;
 
-  const inferred = inferForeignKeyFields(model);
   const overrides = ImmutableFieldsOverrides[model];
 
-  let fields = [...GLOBAL_IMMUTABLE_FIELDS, ...inferred];
+  let fields = [...GLOBAL_IMMUTABLE_FIELDS, ...foreignKeyColumns(model)];
   if (overrides?.exclude?.length) fields = fields.filter((f) => !overrides.exclude!.includes(f));
   if (overrides?.include?.length) fields = [...fields, ...overrides.include];
 
