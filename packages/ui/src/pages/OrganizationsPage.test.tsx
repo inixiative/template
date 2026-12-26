@@ -62,7 +62,6 @@ test('clicking sortable column headers requests the sorted list and cycles asc, 
   const [organization] = actor.me.organizations;
   const [organizationUser] = actor.me.organizationUsers;
   if (!organization || !organizationUser) throw new Error('the actor has no organization');
-  const rows = [{ ...organization, organizationUser }];
   const requestedOrderBys: (string | null)[] = [];
 
   await withPage(
@@ -73,9 +72,11 @@ test('clicking sortable column headers requests the sorted list and cycles asc, 
       routes: {
         'GET /api/v1/me': () => jsonResponse<MeReadResponse>({ data: actor.me }),
         'GET /api/v1/me/organizations': (request) => {
-          requestedOrderBys.push(new URL(request.url).searchParams.get('orderBy'));
+          const orderBy = new URL(request.url).searchParams.get('orderBy');
+          requestedOrderBys.push(orderBy);
+          const label = orderBy ? `Org (${orderBy})` : 'Org (default)';
           return jsonResponse<MeReadManyOrganizationsResponse>(
-            paginatedBody(rows, { pageSize: 10 }),
+            paginatedBody([{ ...organization, name: label, organizationUser }], { pageSize: 10 }),
           );
         },
       },
@@ -84,22 +85,26 @@ test('clicking sortable column headers requests the sorted list and cycles asc, 
       const nameHeader = await screen.findByRole('button', { name: 'Organization' });
       const joinedHeader = screen.getByRole('button', { name: 'Joined' });
 
+      await screen.findByText('Org (default)');
       expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
 
       fireEvent.click(nameHeader);
-      await waitFor(() => expect(requestedOrderBys).toContain('name:asc'));
+      await screen.findByText('Org (name:asc)');
+      expect(requestedOrderBys).toContain('name:asc');
       expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
 
       fireEvent.click(nameHeader);
-      await waitFor(() => expect(requestedOrderBys).toContain('name:desc'));
+      await screen.findByText('Org (name:desc)');
+      expect(requestedOrderBys).toContain('name:desc');
       expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('descending');
 
       fireEvent.click(nameHeader);
-      await waitFor(() => expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none'));
-      expect(requestedOrderBys.at(-1)).toBeNull();
+      await screen.findByText('Org (default)');
+      expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
 
       fireEvent.click(joinedHeader);
-      await waitFor(() => expect(requestedOrderBys).toContain('createdAt:asc'));
+      await screen.findByText('Org (createdAt:asc)');
+      expect(requestedOrderBys).toContain('createdAt:asc');
       expect(joinedHeader.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
       expect(nameHeader.closest('th')?.getAttribute('aria-sort')).toBe('none');
     },
