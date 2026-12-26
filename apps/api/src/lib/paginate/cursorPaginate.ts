@@ -8,7 +8,7 @@ import { andWhere } from '@inixiative/json-rules';
 import { type AnyDelegate, fingerprintRawWhereLeaves } from '@template/db';
 import { stableHash } from '@template/shared/utils';
 import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
-import { buildCursorOrderBy } from '#/lib/prisma/buildCursorOrderBy';
+import { buildCursorOrderBy } from '#/lib/paginate/buildCursorOrderBy';
 import {
   type CursorPaginationQuery,
   composeScopedFindMany,
@@ -19,7 +19,7 @@ import {
   type PaginateOptions,
   type PaginateResultItem,
   type PaginationQuery,
-} from '#/lib/prisma/composeScopedFindMany';
+} from '#/lib/paginate/composeScopedFindMany';
 import {
   assertChainMatches,
   assertFilterMatches,
@@ -27,7 +27,7 @@ import {
   decodeCursor,
   encodeCursor,
   hydrateCursorValues,
-} from '#/lib/prisma/keysetCursor';
+} from '#/lib/paginate/keysetCursor';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
 

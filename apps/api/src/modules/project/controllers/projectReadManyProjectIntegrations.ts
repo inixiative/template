@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { projectReadManyProjectIntegrationsRoute } from '#/modules/project/routes/projectReadManyProjectIntegrations';
 import { includeProjectIntegrationResponse } from '#/modules/projectIntegration/queries/projectIntegrationIncludes';

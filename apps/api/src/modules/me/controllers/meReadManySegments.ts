@@ -7,7 +7,7 @@
 
 import { db } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { meReadManySegmentsRoute } from '#/modules/me/routes/meReadManySegments';
 import { includeSegmentRuleReferences } from '#/modules/segment/queries/segmentIncludes';

@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminCommunicationLogReadManyRoute } from '#/modules/communicationLog/routes/adminCommunicationLogReadMany';
 import { ADMIN_COMMUNICATION_LOG_SELECT } from '#/modules/communicationLog/schemas/adminCommunicationLogResponseSchema';

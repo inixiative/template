@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { ownerArtifactsQuery } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import { spaceReadManyArtifactsRoute } from '#/modules/space/routes/spaceReadManyArtifacts';

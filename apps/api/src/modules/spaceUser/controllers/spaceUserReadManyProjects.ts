@@ -5,8 +5,8 @@
  * @uses feature:project
  */
 import { db } from '@template/db';
+import { paginate } from '#/lib/paginate';
 import { fetchSubmodelAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
-import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceUserReadManyProjectsRoute } from '#/modules/spaceUser/routes/spaceUserReadManyProjects';
 

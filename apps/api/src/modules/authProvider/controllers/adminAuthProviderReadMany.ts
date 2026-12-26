@@ -5,7 +5,7 @@
  * @uses none
  */
 import { db } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminAuthProviderReadManyRoute } from '#/modules/authProvider/routes/adminAuthProviderReadMany';
 

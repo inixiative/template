@@ -13,7 +13,7 @@ import { parseOrderByString } from '@template/shared/orderBy';
 import { castArray } from '@template/shared/utils/castArray';
 import { uniqBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
-import type { SortKey } from '#/lib/prisma/keysetCursor';
+import type { SortKey } from '#/lib/paginate/keysetCursor';
 
 type ProjectionOptions = {
   omit?: unknown;

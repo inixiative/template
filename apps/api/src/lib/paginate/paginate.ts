@@ -6,7 +6,7 @@
  */
 import type { AnyDelegate, Args } from '@template/db';
 import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
-import { buildOrderBy } from '#/lib/prisma/buildOrderBy';
+import { buildOrderBy } from '#/lib/paginate/buildOrderBy';
 import {
   composeScopedFindMany,
   type FindManyArgs,
@@ -16,7 +16,7 @@ import {
   type PaginateOptions,
   type PaginateResultItem,
   type PaginationQuery,
-} from '#/lib/prisma/composeScopedFindMany';
+} from '#/lib/paginate/composeScopedFindMany';
 
 type PaginationResult = {
   page: number;

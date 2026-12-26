@@ -4,7 +4,7 @@ import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { lensFor } from '@template/db/lens';
 import { createToken, createUser } from '@template/db/test';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { readRoute } from '#/lib/routeTemplates';
 import { makeController } from '#/lib/utils/makeController';
 import { Modules } from '#/modules/modules';

@@ -4,8 +4,8 @@ import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
 import type { AnyDelegate } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { AppError } from '#/lib/errors';
-import { cursorPaginate } from '#/lib/prisma/cursorPaginate';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
+import { cursorPaginate } from '#/lib/paginate/cursorPaginate';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 

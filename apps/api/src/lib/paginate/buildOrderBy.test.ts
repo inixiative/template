@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { buildOrderBy } from '#/lib/prisma/buildOrderBy';
+import { buildOrderBy } from '#/lib/paginate/buildOrderBy';
 
 describe('buildOrderBy', () => {
   it('appends the id desc tiebreaker', () => {

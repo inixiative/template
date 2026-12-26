@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:integrations
  */
 import { db, type Prisma } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
 import { includeIntegrationResponse } from '#/modules/integration/queries/integrationIncludes';
