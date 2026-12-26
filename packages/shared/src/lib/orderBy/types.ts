@@ -4,6 +4,8 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { PATH_NOTATION_SOURCE } from '@template/shared/utils/isValidPathNotation';
+
 export type SortDirection = 'asc' | 'desc';
 
 export type OrderByItem = {
@@ -11,5 +13,4 @@ export type OrderByItem = {
   direction: SortDirection;
 };
 
-// why: matches isValidPathNotation (camelCase or Prisma _meta segments; rejects snake_case)
-export const ORDER_BY_ITEM_PATTERN = /^_?[a-zA-Z0-9]+(?:\._?[a-zA-Z0-9]+)*:(asc|desc)$/i;
+export const ORDER_BY_ITEM_PATTERN = new RegExp(`^${PATH_NOTATION_SOURCE}:(asc|desc)$`, 'i');

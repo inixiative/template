@@ -7,6 +7,7 @@
 import { z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { type OrderablePathsOptions, orderablePaths } from '@template/db/lens';
+import { formatOrderByItem } from '@template/shared/orderBy';
 import { castArray } from '@template/shared/utils/castArray';
 
 // orderBy scoped to the lens's orderable fields: an enum of `<field>:asc|desc`
@@ -18,7 +19,10 @@ export const buildOrderBySchema = (filterLens: LensNarrowing, options?: Orderabl
   const paths = orderablePaths(filterLens, options);
   if (!paths.length) return undefined;
 
-  const values = paths.flatMap((path) => [`${path}:asc`, `${path}:desc`]) as [string, ...string[]];
+  const values = paths.flatMap((field) => [
+    formatOrderByItem({ field, direction: 'asc' }),
+    formatOrderByItem({ field, direction: 'desc' }),
+  ]) as [string, ...string[]];
   const item = z.enum(values);
   return z
     .union([z.array(item), item])

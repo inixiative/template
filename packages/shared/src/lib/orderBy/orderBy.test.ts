@@ -38,6 +38,7 @@ describe('orderBy wire codec', () => {
       'user name:asc',
       'created_at:desc',
       'user.first_name:asc',
+      'a.b.c.d.e.f:asc',
     ]) {
       expect(ORDER_BY_ITEM_PATTERN.test(bad)).toBe(false);
       expect(parseOrderByString(bad)).toBeUndefined();
