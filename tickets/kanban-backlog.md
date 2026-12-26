@@ -15,6 +15,7 @@ kanban
     FEAT-032-file-browser-ui
     FIN-001-financial-fiat
     FEAT-037-forms
+    API-006-public-vs-private-openapi-and-sdk
   CI project
     INFRA-003-cicd
   Backlog
@@ -71,7 +72,6 @@ kanban
     FEAT-010-addresses
     FEAT-012-notifications
   To triage
-    API-006-public-vs-private-openapi-and-sdk
     AUTH-007-user-one-writer
     AUTH-008-permission-filtered-collections
     AUTH-009-permission-changes-in-batches
@@ -125,6 +125,7 @@ kanban
 - [FEAT-032](./FEAT-032-file-browser-ui.md) — Browse folders, share files and inspect versions.
 - [FIN-001](./FIN-001-financial-fiat.md) — Billing with Polar. [#329](https://github.com/inixiative/template/pull/329) is in review.
 - [FEAT-037](./FEAT-037-forms.md) — Published forms depend on the custom field work in FEAT-020.
+- [API-006](./API-006-public-vs-private-openapi-and-sdk.md) — Before beta ends, separate public and private API docs and resolve SDK packaging before publication.
 
 The email builder and custom fields are on [Aron's board](./kanban-aron.md).
 
@@ -217,10 +218,6 @@ The email builder and custom fields are on [Aron's board](./kanban-aron.md).
 
 These tickets previously lacked a direct link from the boards. Check the linked scope and merged code before scheduling them.
 
-**API**
-
-- [API-006](./API-006-public-vs-private-openapi-and-sdk.md) — Separate public and private OpenAPI definitions and SDKs
-
 **Access**
 
 - [AUTH-007](./AUTH-007-user-one-writer.md) — Keep user writes in one place
@@ -281,10 +278,10 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 
 ## Quick Stats
 
-- **Launch priorities** — 5
+- **Launch priorities** — 6
 - **CI project** — 1
 - **Backlog** — 49
 - **Deferred** — 2
-- **To triage** — 41
+- **To triage** — 40
 
 _Last Updated: 2026-12-26_

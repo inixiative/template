@@ -2,15 +2,19 @@
 
 **Status**: 🆕 Not Started
 **Assignee**: Unassigned
-**Priority**: Low (pre-launch / before exposing public docs or external SDK)
+**Priority**: Required before beta ends and before any public SDK release
 **Created**: 2026-12-19
-**Updated**: 2026-12-19
+**Updated**: 2026-12-26
 
 ---
 
 ## Overview
 
-With API-005 (PR #384), the generated OpenAPI 3.1 spec has become a rich, legible contract carrying `x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized`, `x-forbid-*`, and `x-require-recent-two-factor`. That makes it genuinely useful to publish for external API consumers and to back a public SDK — which forces a clean separation between **public `/api/v1/*`** and **private `/api/admin/*` + `/api/internal/*`** surfaces.
+Before beta ends, remove private operations from the public OpenAPI document and resolve how to generate a publishable SDK. Keep admin, internal and managed operations private, including downstream `Managed*` resources and `managed*` routes wherever they are mounted. Keep ordinary customer operations available even when they refer to a managed service.
+
+### SDK publication blocker
+
+The SDK generator builds from the full application independently of the HTTP docs. `packages/sdk` is private today, exports `./openapi.gen.json` directly and allows subpath imports. Filtering only the docs page would still leave private contracts in a published package. Decide which package stays private and how first-party clients retain their typed operations. Publishing an SDK is optional.
 
 ### Current state
 
@@ -24,36 +28,38 @@ With API-005 (PR #384), the generated OpenAPI 3.1 spec has become a rich, legibl
 
 ## Design Direction (keep it small, zero per-route config)
 
-The path prefix (`/api/admin`, `/api/internal`) is already the boundary — no new route flags or allowlist files should be needed.
+Use one public projection for both the served spec and public SDK generation. Use the existing route registration conventions to identify private operations. Keep runtime authorization independent of documentation visibility.
 
 1. **Filtered public HTTP doc (`GET /openapi/docs`)**
    - Add a small pure filter (`filterPublicOpenApi(doc)`) over `app.getOpenAPI31Document(...)` that strips:
-     - paths starting with `/api/admin` or `/api/internal`,
-     - the `internalSecret` entry from `components.securitySchemes`,
-     - `OpenApiTags.admin` and `OpenApiTags.internal` from `tags`,
+     - admin, internal and managed paths, including private operations under a versioned prefix,
+     - private-only security schemes such as `internalSecret`,
+     - private-only tags,
      - any named `components.schemas` reachable *only* from stripped paths (via a small `$ref` reachability walk, if any exist).
 2. **Full doc for superadmins (and embedded superadmin viewer)**
    - Serve the unfiltered `app.getOpenAPI31Document(...)` behind `validateSuperadmin` (e.g. `GET /api/admin/openapi`, authenticating with the caller's superadmin JWT/token rather than exposing admin/internal shapes anonymously).
    - Optionally embed or link a superadmin-authenticated docs viewer inside `apps/superadmin` pointing at the full spec (passing the superadmin bearer token). Note: keep viewer footprint light — don't add heavy runtime config.
 3. **SDK surface split (the real decision before external exposure)**
    - Today `apps/web`, `apps/admin`, and `apps/superadmin` all consume `packages/sdk` generated from the full spec.
-   - If/when we expose an SDK to external users, `/api/admin/*` and `/api/internal/*` types and client methods cannot ship in the public package.
+   - Exclude admin, internal and managed operations and their private types from the public package.
    - Decide between:
      - **Option A:** Separate public SDK (`packages/sdk` generated from `filterPublicOpenApi`) vs. private monorepo SDK (`packages/sdk-internal` or `packages/sdk-admin` generated from the full spec).
      - **Option B:** Keep `packages/sdk` monorepo-only and publish a separate thin public SDK package generated from the filtered spec.
    - Note: internal services *do* want typed clients for `/api/internal/*` once internal `.openapi(...)` routes exist, so generating from the full spec remains valuable internally.
 4. **Tests (`apps/api/src/routes/openapiSecurity.test.ts`)**
    - Run the full-app authorization & security invariant tests against `app.getOpenAPI31Document(...)`.
-   - Assert `GET /openapi/docs` returns zero `/api/admin` or `/api/internal` paths, omits `internalSecret`, and omits `admin`/`internal` tags.
+   - Assert `GET /openapi/docs` returns only public operations and their dependencies. Include a managed fixture and a shared schema used by both audiences.
    - Assert the superadmin full-doc endpoint rejects non-superadmins with `403` and returns the full spec for superadmins.
 
 ---
 
 ## Tasks
 
-- [ ] Add `filterPublicOpenApi` (~15–30 lines, including `$ref` pruning if admin/internal named schemas exist) and wire `GET /openapi/docs` to it.
+- [ ] Add `filterPublicOpenApi` with private component pruning and wire `GET /openapi/docs` to it.
 - [ ] Add a superadmin-gated full OpenAPI endpoint (e.g. `GET /api/admin/openapi`) and decide whether `apps/superadmin` embeds a viewer for it.
-- [ ] Decide the SDK split before publishing any customer-facing SDK (`public` vs `admin`/`internal` generation).
+- [ ] Resolve the SDK split before beta ends. Verify that first-party apps and internal services still build.
+- [ ] Pack the proposed public SDK locally and test it in a clean consumer. Check the shipped JSON, generated methods, types, schemas and subpath exports for private operations and private-only dependencies. Confirm a public operation still works. Run this check before any public release.
+- [ ] Check WebSocket and flow operation lookup (`resolveOperation`) against the split so existing authorized calls still resolve without making private operations discoverable.
 - [ ] Update `openapiSecurity.test.ts` to cover both full-app invariants and public-doc filtering.
 - [ ] Update `docs/claude/API_ROUTES.md`.
 
