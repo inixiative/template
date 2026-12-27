@@ -22,6 +22,7 @@ import {
   createSpaceUser,
   createUser,
 } from '@template/db/test';
+import { clearRulesCache, setRulesCache } from '#/hooks/rules/registry';
 import { auditActorMiddleware } from '#/middleware/auth/auditActorMiddleware';
 import { auditHistoryWhere } from '#/modules/admin/auditLog/queries/auditHistoryWhere';
 import { artifactRouter } from '#/modules/artifact';
@@ -437,8 +438,8 @@ describe('ResourceBinding routes and invariants', () => {
     });
   });
 
-  describe('registry invariants, owner-target match, not-deleted target, and immutability', () => {
-    it('enforces bindingType registry, owner-target match, URL protocol, kind, MIME, requiresPublic, and immutable connectors', async () => {
+  describe('registry invariants, owner-target match, and immutability', () => {
+    it('enforces the binding type registry, owner-target match, URL protocol, what the artifact must be, and immutable connectors', async () => {
       // Unknown bindingType
       expect(
         (
@@ -583,6 +584,7 @@ describe('ResourceBinding routes and invariants', () => {
           targetModel: 'Organization',
           targetOrganizationId: otherOrganization.id,
           bindingType: 'logo',
+          isUnique: true,
           sourceModel: 'url',
           url: 'https://cdn.example.com/other-organization-logo.png',
         })
@@ -671,7 +673,7 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(trackedFolder.data.targetModel).toBeNull();
 
-      // Private file rejected for requiresPublic binding (both via API and via direct DB hook)
+      // A private file is refused for a logo
       const privateImage = await createFile(
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
@@ -689,19 +691,8 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
-      await expect(
-        createResourceBinding({
-          ownerModel: 'Organization',
-          organizationId: organization.id,
-          sourceModel: 'Artifact',
-          sourceArtifactId: privateImage.id,
-          targetModel: 'Organization',
-          targetOrganizationId: organization.id,
-          bindingType: 'logo',
-        }),
-      ).rejects.toThrow(/public read access/);
 
-      // File with no active FileVersion rejected for MIME-constrained binding
+      // A file with no active version has no contentType to match
       const emptyFile = await createFile(
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
@@ -720,7 +711,7 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
-      // Wrong MIME type (PDF for image/ logo) rejected both via API and via direct DB hook
+      // A PDF is refused for a logo
       const pdfFile = await createFile(
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
@@ -738,17 +729,6 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
-      await expect(
-        createResourceBinding({
-          ownerModel: 'Organization',
-          organizationId: organization.id,
-          sourceModel: 'Artifact',
-          sourceArtifactId: pdfFile.id,
-          targetModel: 'Organization',
-          targetOrganizationId: organization.id,
-          bindingType: 'logo',
-        }),
-      ).rejects.toThrow(/contentType/);
 
       // Direct DB update refuses mutating connector fields (source, target, bindingType)
       const organizationLogo = await parseSuccessBody<ResourceBinding>(
@@ -924,8 +904,8 @@ describe('ResourceBinding routes and invariants', () => {
     });
   });
 
-  describe('single-cardinality soft-delete+create, concurrency, orderedList, audit, and cascade', () => {
-    it('replaces single-cardinality bindings via soft-delete + fresh create (no stale mediaSettings) and serializes concurrent binds', async () => {
+  describe('unique soft-delete+create, concurrency, orderedList, audit, and cascade', () => {
+    it('replaces unique bindings via soft-delete + fresh create (no stale mediaSettings) and serializes concurrent binds', async () => {
       const first = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
@@ -958,12 +938,12 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(oldRow?.deletedAt).not.toBeNull();
 
-      // Reviving the old tombstoned logo while the slot is occupied is refused (409)
+      // Reviving the old tombstoned logo while the slot is occupied is refused by the unique index
       await expect(
         db.withDeleted(() =>
           db.resourceBinding.update({ where: { id: first.data.id }, data: { deletedAt: null } }),
         ),
-      ).rejects.toThrow(/already has an active binding/);
+      ).rejects.toMatchObject({ code: 'P2002' });
 
       // Tombstoning the current logo frees the slot so reviving it succeeds despite the older tombstone
       expect((await adminFetch(del(`/api/v1/resourceBinding/${second.data.id}`))).status).toBe(204);
@@ -1013,7 +993,7 @@ describe('ResourceBinding routes and invariants', () => {
       });
       expect(notDeletedSpaceLogos).toHaveLength(1);
 
-      // DB hook rejects duplicate single-cardinality writes and unregistered bindingTypes directly
+      // A direct write meets the unique index and the row rules
       await expect(
         createResourceBinding({
           ownerModel: 'Space',
@@ -1025,8 +1005,9 @@ describe('ResourceBinding routes and invariants', () => {
           targetOrganizationId: organization.id,
           targetSpaceId: space.id,
           bindingType: 'logo',
+          isUnique: true,
         }),
-      ).rejects.toThrow(/already has an active binding/);
+      ).rejects.toMatchObject({ code: 'P2002' });
 
       await expect(
         createResourceBinding({
@@ -1040,10 +1021,10 @@ describe('ResourceBinding routes and invariants', () => {
           targetSpaceId: space.id,
           bindingType: 'unregisteredType',
         }),
-      ).rejects.toThrow(/Unknown bindingType/);
+      ).rejects.toThrow(/does not support this bindingType/);
     });
 
-    it('maintains gapless order via orderedList, records AuditLog rows, blocks tombstoned targets, and cascades on delete', async () => {
+    it('maintains gapless order via orderedList, records AuditLog rows, and cascades on delete', async () => {
       const fileA = await createFile(ownerFetch, '/api/v1/me/artifacts', 'a.png', {
         readAccess: 'public',
       });
@@ -1125,21 +1106,79 @@ describe('ResourceBinding routes and invariants', () => {
       await db.space.update({ where: { id: space.id }, data: { deletedAt: new Date() } });
       expect(await db.resourceBinding.findMany({ where: { spaceId: space.id } })).toHaveLength(0);
       expect(await db.artifact.findUnique({ where: { id: fileB.id } })).not.toBeNull();
-
-      // Direct DB write targeting a tombstoned Space is refused (cannot block Space revival)
-      await expect(
-        createResourceBinding({
-          ownerModel: 'Space',
-          organizationId: organization.id,
-          spaceId: space.id,
-          sourceModel: 'url',
-          url: 'https://cdn.example.com/tombstoned-space.png',
-          targetModel: 'Space',
-          targetOrganizationId: organization.id,
-          targetSpaceId: space.id,
-          bindingType: 'logo',
-        }),
-      ).rejects.toThrow(/not found/);
     });
+
+    it('collides on a target only while isUnique is true, and isUnique follows the registry', async () => {
+      const logo = {
+        ownerModel: 'Organization',
+        organizationId: organization.id,
+        targetModel: 'Organization',
+        targetOrganizationId: organization.id,
+        bindingType: 'logo',
+        sourceModel: 'url',
+        url: 'https://cdn.example.com/logo.png',
+      } as const;
+      await expect(createResourceBinding(logo)).rejects.toThrow(/isUnique/);
+
+      setRulesCache('ResourceBinding', true);
+      try {
+        await createResourceBinding({ ...logo, isUnique: true });
+        await createResourceBinding({ ...logo, isUnique: false });
+        await createResourceBinding({ ...logo, isUnique: false });
+        await expect(createResourceBinding({ ...logo, isUnique: true })).rejects.toMatchObject({
+          code: 'P2002',
+        });
+      } finally {
+        clearRulesCache('ResourceBinding');
+      }
+    });
+
+    it('refuses to bind an owner root container', async () => {
+      const root = await db.artifact.findFirstOrThrow({
+        where: { kind: 'root', ownerModel: 'User', userId: stranger.id },
+      });
+      const refused = await strangerFetch(
+        post('/api/v1/me/resourceBindings', { sourceModel: 'Artifact', sourceArtifactId: root.id }),
+      );
+      expect(refused.status).toBe(422);
+    });
+
+    for (const change of ['private', 'deleted'] as const) {
+      it(`restores an organization whose logo file was made ${change} by its owner`, async () => {
+        const file = await createFile(strangerFetch, '/api/v1/me/artifacts', 'logo.png', {
+          readAccess: 'public',
+        });
+        const bound = await parseSuccessBody<ResourceBinding>(
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+              bindingType: 'logo',
+              sourceModel: 'Artifact',
+              sourceArtifactId: file.id,
+            }),
+          ),
+        );
+        if (change === 'private') {
+          const placement = await db.artifactPlacement.findFirstOrThrow({
+            where: { artifactId: file.id },
+          });
+          const narrowed = await strangerFetch(
+            patch(`/api/v1/artifactPlacement/${placement.id}`, { readAccess: 'private' }),
+          );
+          expect(narrowed.status).toBe(200);
+        } else {
+          await db.artifact.update({ where: { id: file.id }, data: { deletedAt: new Date() } });
+        }
+
+        await db.organization.update({
+          where: { id: organization.id },
+          data: { deletedAt: new Date() },
+        });
+        const [revived] = await revive(db.organization, { id: organization.id });
+        expect(revived?.deletedAt).toBeNull();
+        expect(
+          await db.resourceBinding.findUnique({ where: { id: bound.data.id } }),
+        ).not.toBeNull();
+      });
+    }
   });
 });

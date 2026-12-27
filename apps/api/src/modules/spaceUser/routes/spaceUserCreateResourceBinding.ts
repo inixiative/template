@@ -16,5 +16,5 @@ export const spaceUserCreateResourceBindingRoute = createRoute({
   bodySchema: resourceBindingCreateBodySchema,
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Creates (or replaces for single-cardinality types) a ResourceBinding owned by this space member seat.',
+    'Creates (or replaces for unique types) a ResourceBinding owned by this space member seat.',
 });

@@ -7,6 +7,7 @@ import { type Condition, Operator } from '@inixiative/json-rules';
 import type { ModelName } from '@template/db';
 import { polymorphismRules } from '#/hooks/falsePolymorphism/toRules';
 import { fullDelegateRules } from '#/hooks/rules/fullDelegateRules';
+import { resourceBindingRules } from '#/hooks/rules/resourceBindingRules';
 
 const both = (model: ModelName, rule: Condition): Condition =>
   polymorphismRules[model] ? { all: [polymorphismRules[model], rule] } : rule;
@@ -38,6 +39,7 @@ export const RulesRegistry: Partial<Record<ModelName, Condition>> = {
   Token: both('Token', fullDelegateRules.Token),
   Project: both('Project', userTakesNoTenantAccess),
   ProjectIntegrationResource: identityResourceRequiresProjectIntegration,
+  ResourceBinding: both('ResourceBinding', resourceBindingRules),
   // Add additional rules here:
   // User: { field: 'name', operator: 'notEmpty', value: true, error: 'name required' },
 };

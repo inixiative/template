@@ -7,7 +7,7 @@ import {
 } from '@template/db/generated/client/enums';
 import { ROLES } from '@template/shared/auth/roles';
 import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
-import { RESOURCE_BINDING_TARGET_MODELS } from '@template/shared/resourceBinding';
+import { RESOURCE_BINDING_TYPES } from '@template/shared/resourceBinding';
 import { SETTING_RESOURCE_MODELS } from '@template/shared/settings';
 
 describe('shared enum mirrors', () => {
@@ -19,8 +19,11 @@ describe('shared enum mirrors', () => {
     expect([...SETTING_RESOURCE_MODELS]).toEqual(Object.values(SettingResourceModel));
   });
 
-  it('RESOURCE_BINDING_TARGET_MODELS lists exactly the Prisma ResourceBindingTargetModel values, in order', () => {
-    expect([...RESOURCE_BINDING_TARGET_MODELS]).toEqual(Object.values(ResourceBindingTargetModel));
+  it('every RESOURCE_BINDING_TYPES key is a Prisma ResourceBindingTargetModel value', () => {
+    const targetModels = new Set<string>(Object.values(ResourceBindingTargetModel));
+    for (const targetModel of Object.keys(RESOURCE_BINDING_TYPES)) {
+      expect(targetModels.has(targetModel)).toBe(true);
+    }
   });
 
   it('every INTEGRATION_ONE_PER key is a Prisma Provider value', () => {

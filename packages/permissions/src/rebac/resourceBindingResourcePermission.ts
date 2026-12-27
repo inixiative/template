@@ -10,14 +10,17 @@ import {
   integrationAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
-import { publicResourceBindingTypes } from '@template/shared/resourceBinding';
+import { resourceBindingTypeEntries } from '@template/shared/resourceBinding';
 
 const isPublicBindingType: ActionRule = {
-  rule: {
-    field: 'bindingType',
-    operator: Operator.in,
-    value: [...publicResourceBindingTypes],
-  },
+  any: resourceBindingTypeEntries
+    .filter(({ type }) => type.artifact.readAccess === 'public')
+    .map(({ targetModel, bindingType }) => ({
+      all: [
+        { rule: { field: 'targetModel', operator: Operator.equals, value: targetModel } },
+        { rule: { field: 'bindingType', operator: Operator.equals, value: bindingType } },
+      ],
+    })),
 };
 
 export const resourceBindingResourcePermission: ResourcePermission = {

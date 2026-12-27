@@ -1,47 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  isResourceBindingContentTypeAllowed,
-  publicResourceBindingTypes,
-  RESOURCE_BINDING_TYPES,
-  type ResourceBindingTypeDefinition,
-  resourceBindingTypeDefinition,
-} from '@template/shared/resourceBinding/registry';
+import { resourceBindingType } from '@template/shared/resourceBinding';
 
-describe('resourceBinding registry', () => {
-  it('resolves registered binding types and rejects unknown keys including prototype properties', () => {
-    expect(resourceBindingTypeDefinition('logo')?.cardinality).toBe('single');
-    expect(resourceBindingTypeDefinition('avatar')?.targetModels).toEqual([
-      'User',
-      'OrganizationUser',
-      'SpaceUser',
-    ]);
-    expect(resourceBindingTypeDefinition('unknown')).toBeNull();
-    expect(resourceBindingTypeDefinition('toString')).toBeNull();
-  });
-
-  it('lists public binding types', () => {
-    expect(publicResourceBindingTypes).toEqual(['avatar', 'logo', 'banner']);
-  });
-
-  it('checks normalized content types with parameters and allows any when prefixes are omitted', () => {
-    expect(isResourceBindingContentTypeAllowed(RESOURCE_BINDING_TYPES.logo, 'image/png')).toBe(
-      true,
-    );
-    expect(
-      isResourceBindingContentTypeAllowed(
-        RESOURCE_BINDING_TYPES.logo,
-        ' IMAGE/SVG+XML; charset=utf-8 ',
-      ),
-    ).toBe(true);
-    expect(
-      isResourceBindingContentTypeAllowed(RESOURCE_BINDING_TYPES.logo, 'application/pdf'),
-    ).toBe(false);
-    const unrestricted: ResourceBindingTypeDefinition = {
-      targetModels: ['Organization'],
-      cardinality: 'many',
-      accepts: { kinds: ['file', 'folder'], allowUrl: true },
-      requiresPublic: false,
-    };
-    expect(isResourceBindingContentTypeAllowed(unrestricted, 'application/pdf')).toBe(true);
+describe('resourceBindingType', () => {
+  it('finds a type only on a model that supports it', () => {
+    expect(resourceBindingType('Organization', 'logo')?.isUnique).toBe(true);
+    expect(resourceBindingType('User', 'logo')).toBeUndefined();
+    expect(resourceBindingType('Organization', 'toString')).toBeUndefined();
+    expect(resourceBindingType(null, null)).toBeUndefined();
   });
 });

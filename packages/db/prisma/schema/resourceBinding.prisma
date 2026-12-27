@@ -37,6 +37,7 @@ model ResourceBinding {
   targetCustomerRelationship CustomerRelationship? @relation("ResourceBindingTargetCustomerRelationship", fields: [targetCustomerRelationshipId], references: [id], onDelete: Cascade)
 
   bindingType      String?
+  isUnique         Boolean          @default(false)
   order            Int              @default(0)
   mediaSettings    Json?
   conditions       Json?
@@ -48,6 +49,12 @@ model ResourceBinding {
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
   // ==========================================================================
 
+  @@unique([targetUserId, bindingType], where: raw("\"isUnique\" = true AND \"targetModel\" = 'User' AND \"deletedAt\" IS NULL"), map: "ResourceBinding_unique_user_key")
+  @@unique([targetOrganizationId, bindingType], where: raw("\"isUnique\" = true AND \"targetModel\" = 'Organization' AND \"deletedAt\" IS NULL"), map: "ResourceBinding_unique_organization_key")
+  @@unique([targetSpaceId, bindingType], where: raw("\"isUnique\" = true AND \"targetModel\" = 'Space' AND \"deletedAt\" IS NULL"), map: "ResourceBinding_unique_space_key")
+  @@unique([targetOrganizationId, targetUserId, bindingType], where: raw("\"isUnique\" = true AND \"targetModel\" = 'OrganizationUser' AND \"deletedAt\" IS NULL"), map: "ResourceBinding_unique_organization_user_key")
+  @@unique([targetSpaceId, targetUserId, bindingType], where: raw("\"isUnique\" = true AND \"targetModel\" = 'SpaceUser' AND \"deletedAt\" IS NULL"), map: "ResourceBinding_unique_space_user_key")
+  @@unique([targetCustomerRelationshipId, bindingType], where: raw("\"isUnique\" = true AND \"targetModel\" = 'CustomerRelationship' AND \"deletedAt\" IS NULL"), map: "ResourceBinding_unique_customer_relationship_key")
   @@index([ownerModel, userId])
   @@index([ownerModel, organizationId])
   @@index([ownerModel, spaceId])

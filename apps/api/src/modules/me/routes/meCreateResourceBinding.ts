@@ -19,5 +19,5 @@ export const meCreateResourceBindingRoute = createRoute({
   responseSchema: ResourceBindingScalarSchema,
   tags: [OpenApiTags.me, OpenApiTags.resourceBinding],
   description:
-    'Creates (or replaces for single-cardinality types) a ResourceBinding owned by the current user.',
+    'Creates (or replaces for unique types) a ResourceBinding owned by the current user.',
 });

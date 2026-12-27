@@ -334,6 +334,7 @@ describe('artifact actions', () => {
       targetModel: 'Organization',
       targetOrganizationId: organization.id,
       bindingType: 'logo',
+      isUnique: true,
     });
     const { data } = await parseSuccessBody<{
       ownerModel: string;
