@@ -20,5 +20,6 @@ export * from './queryCapabilitiesFromOpenApi';
 export * from './resolveSectionTarget';
 export * from './routeRedirect';
 export * from './searchParams';
+export * from './tenantOwner';
 export * from './toast';
 export * from './utils';

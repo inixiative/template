@@ -143,7 +143,7 @@ const findSpaceUser = (
     : { spaceId, userId, ...(organizationId ? { organizationId } : {}) };
 };
 
-const hydrateOwnedRecordForPermissions = (
+export const hydrateOwnedRecordForPermissions = (
   record: UnknownRecord,
   auth: PermissionHydrationAuth,
   context?: TenantContext,
