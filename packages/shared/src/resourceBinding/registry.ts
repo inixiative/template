@@ -7,14 +7,16 @@
 import type { ResourceBindingTargetModel } from '@template/db/generated/client/enums';
 import type { ArtifactKind } from '@template/shared/artifact';
 
+export type ResourceBindingReadAccess = 'public' | 'private';
+
 export type ResourceBindingType = {
   /** One not-deleted binding per target; a second one collides, whoever owns it. Written to `ResourceBinding.isUnique`. */
   readonly isUnique: boolean;
   readonly allowUrl: boolean;
-  /** What the bound file must be when it is bound. A public one is also readable by anyone. */
+  readonly defaultReadAccess: ResourceBindingReadAccess;
+  /** What the bound file must be when it is bound. */
   readonly artifact: {
     readonly kinds: readonly ArtifactKind[];
-    readonly readAccess?: 'public';
     readonly contentTypePrefix?: string;
   };
 };
@@ -22,7 +24,8 @@ export type ResourceBindingType = {
 const publicImage: ResourceBindingType = {
   isUnique: true,
   allowUrl: true,
-  artifact: { kinds: ['file'], readAccess: 'public', contentTypePrefix: 'image/' },
+  defaultReadAccess: 'public',
+  artifact: { kinds: ['file'], contentTypePrefix: 'image/' },
 };
 
 /** Every model a resource binds to, and the binding types it supports. */

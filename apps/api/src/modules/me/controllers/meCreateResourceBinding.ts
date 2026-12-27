@@ -5,14 +5,10 @@
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
 import { makeController } from '#/lib/utils/makeController';
-import { contextArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import { meCreateResourceBindingRoute } from '#/modules/me/routes/meCreateResourceBinding';
 import { createResourceBinding } from '#/modules/resourceBinding/services/createResourceBinding';
 
 export const meCreateResourceBindingController = makeController(
   meCreateResourceBindingRoute,
-  async (c, respond) => {
-    const binding = await createResourceBinding(contextArtifactOwner(c), c.req.valid('json'));
-    return respond.created(binding);
-  },
+  async (c, respond) => respond.created(await createResourceBinding(c, c.req.valid('json'))),
 );

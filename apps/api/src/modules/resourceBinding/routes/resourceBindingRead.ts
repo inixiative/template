@@ -13,5 +13,5 @@ export const resourceBindingReadRoute = readRoute({
   permission: 'read',
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Reads a ResourceBinding. Public binding types (avatar, logo, banner) are readable anonymously.',
+    'Reads a ResourceBinding. Bindings with readAccess public are readable anonymously; private bindings require read on the target (or owner when targetless).',
 });

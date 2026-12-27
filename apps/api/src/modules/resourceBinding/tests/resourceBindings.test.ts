@@ -692,20 +692,23 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(trackedFolder.data.targetModel).toBeNull();
 
-      // A private file is refused for a logo
-      const privateImage = await createFile(
-        adminFetch,
-        `/api/v1/organization/${organization.id}/artifacts`,
-        'private.png',
-        { readAccess: 'private', contentType: 'image/png' },
-      );
+      // Targetless tracking bindings must stay private (on create and on PATCH)
       expect(
         (
           await adminFetch(
             post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              bindingType: 'logo',
               sourceModel: 'Artifact',
-              sourceArtifactId: privateImage.id,
+              sourceArtifactId: folder.id,
+              readAccess: 'public',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await adminFetch(
+            patch(`/api/v1/resourceBinding/${trackedFolder.data.id}`, {
+              readAccess: 'public',
             }),
           )
         ).status,
@@ -856,10 +859,19 @@ describe('ResourceBinding routes and invariants', () => {
         await adminFetch(post(organizationPath, adminPrivateBinding)),
       );
 
-      // Binding a file shares nothing: a member sees the binding and still cannot open the file
+      // Artifact endpoint stays gated on db:Artifact.read; download through the binding uses db:ResourceBinding.read
       const boundPath = `/api/v1/resourceBinding/${bound.data.id}`;
       expect((await memberFetch(get(boundPath))).status).toBe(200);
       expect((await memberFetch(get(`/api/v1/artifact/${adminPrivate.id}`))).status).toBe(403);
+      expect((await memberFetch(get(`/api/v1/artifact/${adminPrivate.id}/download`))).status).toBe(
+        403,
+      );
+      const memberBindingDownload = await parseSuccessBody<{ url: string; contentType: string }>(
+        await memberFetch(get(`${boundPath}/download`)),
+      );
+      expect(memberBindingDownload.data.url).toContain('objects/test-');
+      expect(memberBindingDownload.data.contentType).toBe('application/pdf');
+      expect((await anonFetch(get(`${boundPath}/download`))).status).toBe(403);
 
       // 4. A url binding cannot name an artifact, so it says nothing about one the caller cannot read
       expect(
@@ -885,6 +897,231 @@ describe('ResourceBinding routes and invariants', () => {
       const seatPath = `/api/v1/organizationUser/${memberSeatId}/resourceBindings`;
       expect((await memberFetch(post(seatPath, seatBinding))).status).toBe(201);
       expect((await adminFetch(post(organizationPath, seatBinding))).status).toBe(403);
+    });
+
+    it('lets a client bind an artist private file as a public or private logo and download through the binding', async () => {
+      // Artist keeps logo.png private and shares viewer access with the client organization
+      const artistPrivateLogo = await createFile(
+        strangerFetch,
+        '/api/v1/me/artifacts',
+        'logo.png',
+        {
+          readAccess: 'private',
+          contentType: 'image/png',
+        },
+      );
+      await createArtifactPermission({
+        artifactId: artistPrivateLogo.id,
+        granteeModel: 'Organization',
+        granteeOrganizationId: organization.id,
+        role: 'viewer',
+      });
+
+      // Client binds it as a private logo first: org members read & download, anon gets 403
+      const privateLogo = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            bindingType: 'logo',
+            readAccess: 'private',
+            sourceModel: 'Artifact',
+            sourceArtifactId: artistPrivateLogo.id,
+          }),
+        ),
+      );
+      expect(privateLogo.data.readAccess).toBe('private');
+      const logoPath = `/api/v1/resourceBinding/${privateLogo.data.id}`;
+      expect((await anonFetch(get(logoPath))).status).toBe(403);
+      expect((await anonFetch(get(`${logoPath}/download`))).status).toBe(403);
+      expect((await memberFetch(get(`${logoPath}/download`))).status).toBe(200);
+
+      // Flipping the binding to public lets anon download the logo without ever granting db:Artifact.read
+      const flipped = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(patch(logoPath, { readAccess: 'public' })),
+      );
+      expect(flipped.data.readAccess).toBe('public');
+      const anonDownload = await parseSuccessBody<{ url: string; contentType: string }>(
+        await anonFetch(get(`${logoPath}/download`)),
+      );
+      expect(anonDownload.data.url).toContain('objects/test-');
+      expect(anonDownload.data.contentType).toBe('image/png');
+      expect((await anonFetch(get(`/api/v1/artifact/${artistPrivateLogo.id}`))).status).toBe(403);
+      expect(
+        (await anonFetch(get(`/api/v1/artifact/${artistPrivateLogo.id}/download`))).status,
+      ).toBe(403);
+
+      // Org-locked private banner on a Space: Space member reads & downloads, non-space Org admin gets 403
+      const orgAdminOnly = (await createUser()).entity;
+      const orgAdminOnlySeat = (
+        await createOrganizationUser({ role: 'admin' }, { organization, user: orgAdminOnly })
+      ).entity;
+      const orgAdminOnlyFetch = createTestApp({
+        mount,
+        mockUser: orgAdminOnly,
+        mockOrganizationUsers: [orgAdminOnlySeat],
+      }).fetch;
+
+      const privateSpaceBanner = await parseSuccessBody<ResourceBinding>(
+        await ownerFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            targetModel: 'Space',
+            targetOrganizationId: organization.id,
+            targetSpaceId: space.id,
+            bindingType: 'banner',
+            readAccess: 'private',
+            sourceModel: 'Artifact',
+            sourceArtifactId: artistPrivateLogo.id,
+          }),
+        ),
+      );
+      const bannerPath = `/api/v1/resourceBinding/${privateSpaceBanner.data.id}`;
+      expect((await memberFetch(get(`${bannerPath}/download`))).status).toBe(200);
+      expect((await orgAdminOnlyFetch(get(bannerPath))).status).toBe(403);
+      expect((await orgAdminOnlyFetch(get(`${bannerPath}/download`))).status).toBe(403);
+      expect((await anonFetch(get(bannerPath))).status).toBe(403);
+
+      // Private work avatar on OrganizationUser: coworker in same org reads, stranger/anon get 403
+      const privateWorkAvatar = await parseSuccessBody<ResourceBinding>(
+        await memberFetch(
+          post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
+            bindingType: 'avatar',
+            readAccess: 'private',
+            sourceModel: 'url',
+            url: 'https://cdn.example.com/private-work-avatar.png',
+          }),
+        ),
+      );
+      const avatarPath = `/api/v1/resourceBinding/${privateWorkAvatar.data.id}`;
+      expect((await orgAdminOnlyFetch(get(avatarPath))).status).toBe(200);
+      expect((await strangerFetch(get(avatarPath))).status).toBe(403);
+      expect((await anonFetch(get(avatarPath))).status).toBe(403);
+      // URL binding and folder binding cannot be downloaded via /download
+      expect((await memberFetch(get(`${avatarPath}/download`))).status).toBe(422);
+
+      const folder = (
+        await parseSuccessBody<Artifact>(
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/artifacts`, {
+              kind: 'folder',
+              name: 'Assets',
+            }),
+          ),
+        )
+      ).data;
+      const folderBinding = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: folder.id,
+          }),
+        ),
+      );
+      expect(
+        (await adminFetch(get(`/api/v1/resourceBinding/${folderBinding.data.id}/download`))).status,
+      ).toBe(422);
+
+      // Pending-only and soft-deleted source artifacts return 404 on /download
+      const pendingOnlyFile = await createFile(
+        adminFetch,
+        `/api/v1/organization/${organization.id}/artifacts`,
+        'pending.png',
+        { readAccess: 'private', contentType: null },
+      );
+      await createFileVersion({
+        artifactId: pendingOnlyFile.id,
+        status: FileVersionStatus.pending,
+        contentType: 'image/png',
+        key: `objects/pending-${pendingOnlyFile.id}`,
+        size: 64,
+        sha256: 'b'.repeat(64),
+      });
+      const pendingBinding = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: pendingOnlyFile.id,
+          }),
+        ),
+      );
+      expect(
+        (await adminFetch(get(`/api/v1/resourceBinding/${pendingBinding.data.id}/download`)))
+          .status,
+      ).toBe(404);
+
+      await db.artifact.update({
+        where: { id: artistPrivateLogo.id },
+        data: { deletedAt: new Date() },
+      });
+      expect((await anonFetch(get(`${logoPath}/download`))).status).toBe(404);
+
+      // fromVersion gate: a grantee with fromVersion: 2 cannot bind a v1-only file to leak v1
+      const versionGatedFile = await createFile(
+        strangerFetch,
+        '/api/v1/me/artifacts',
+        'versioned.png',
+        { readAccess: 'private', contentType: null },
+      );
+      await createFileVersion({
+        artifactId: versionGatedFile.id,
+        version: 1,
+        status: FileVersionStatus.active,
+        contentType: 'image/png',
+        key: `objects/test-v1-${versionGatedFile.id}`,
+        size: 128,
+        sha256: 'a'.repeat(64),
+      });
+      await createArtifactPermission({
+        artifactId: versionGatedFile.id,
+        granteeModel: 'Organization',
+        granteeOrganizationId: organization.id,
+        role: 'viewer',
+        fromVersion: 2,
+      });
+      expect(
+        (
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+              bindingType: 'banner',
+              sourceModel: 'Artifact',
+              sourceArtifactId: versionGatedFile.id,
+            }),
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+              sourceModel: 'Artifact',
+              sourceArtifactId: versionGatedFile.id,
+            }),
+          )
+        ).status,
+      ).toBe(403);
+
+      // Once v2 is active, binding succeeds and /download serves v2
+      await createFileVersion({
+        artifactId: versionGatedFile.id,
+        version: 2,
+        status: FileVersionStatus.active,
+        contentType: 'image/png',
+        key: `objects/test-v2-${versionGatedFile.id}`,
+        size: 256,
+        sha256: 'c'.repeat(64),
+      });
+      const versionedBanner = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            bindingType: 'banner',
+            sourceModel: 'Artifact',
+            sourceArtifactId: versionGatedFile.id,
+          }),
+        ),
+      );
+      const v2Download = await parseSuccessBody<{ version: number; url: string }>(
+        await anonFetch(get(`/api/v1/resourceBinding/${versionedBanner.data.id}/download`)),
+      );
+      expect(v2Download.data.version).toBe(2);
+      expect(v2Download.data.url).toContain('objects/test-v2-');
     });
   });
 

@@ -19,6 +19,7 @@ import {
 } from '@template/shared/rules';
 
 const isNotUnique = fieldIsNot('isUnique', true);
+const isNotPublic = fieldIsNot('readAccess', 'public');
 
 const fieldsMatch = (field: string, path: string): Condition => ({
   any: [
@@ -48,7 +49,7 @@ export const resourceBindingRules: Condition = {
   all: [
     {
       any: [
-        { all: [partyIsEmpty('target'), fieldIsEmpty('bindingType'), isNotUnique] },
+        { all: [partyIsEmpty('target'), fieldIsEmpty('bindingType'), isNotUnique, isNotPublic] },
         ...resourceBindingTypeEntries.map(
           ({ targetModel, bindingType, type }): Condition => ({
             all: [
@@ -60,7 +61,7 @@ export const resourceBindingRules: Condition = {
           }),
         ),
       ],
-      error: 'targetModel does not support this bindingType, source or isUnique',
+      error: 'targetModel does not support this bindingType, source, readAccess or isUnique',
     },
     {
       any: [
@@ -80,7 +81,6 @@ export const resourceBindingRules: Condition = {
 export const boundArtifactRules = ({ artifact }: ResourceBindingType): Condition => ({
   all: [
     fieldIsOneOf('kind', artifact.kinds),
-    ...(artifact.readAccess ? [fieldIs('effectiveReadAccess', artifact.readAccess)] : []),
     ...(artifact.contentTypePrefix
       ? [
           {
@@ -91,5 +91,5 @@ export const boundArtifactRules = ({ artifact }: ResourceBindingType): Condition
         ]
       : []),
   ],
-  error: 'This artifact does not have the kind, read access or contentType this bindingType needs',
+  error: 'This artifact does not have the kind or contentType this bindingType needs',
 });

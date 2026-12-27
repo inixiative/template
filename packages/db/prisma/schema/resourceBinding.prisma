@@ -37,11 +37,12 @@ model ResourceBinding {
   targetCustomerRelationship CustomerRelationship? @relation("ResourceBindingTargetCustomerRelationship", fields: [targetCustomerRelationshipId], references: [id], onDelete: Cascade)
 
   bindingType      String?
-  isUnique         Boolean          @default(false)
-  order            Int              @default(0)
+  isUnique         Boolean                   @default(false)
+  readAccess       ResourceBindingReadAccess @default(private)
+  order            Int                       @default(0)
   mediaSettings    Json?
   conditions       Json?
-  preserveOnRevoke PreserveOnRevoke @default(inherit)
+  preserveOnRevoke PreserveOnRevoke          @default(inherit)
 
   auditLogs AuditLog[]
 
@@ -91,4 +92,9 @@ enum PreserveOnRevoke {
   inherit
   preserve
   none
+}
+
+enum ResourceBindingReadAccess {
+  public
+  private
 }

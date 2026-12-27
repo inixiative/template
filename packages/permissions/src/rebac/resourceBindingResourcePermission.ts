@@ -4,7 +4,6 @@
  * @partOf primitive:authz, feature:files
  * @uses none
  */
-import { partyIs } from '@template/db/registries/partyConditions';
 import {
   actorMayPerformActionOnOwner,
   integrationAdministering,
@@ -12,25 +11,37 @@ import {
   rowIsThereAnd,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
-import { resourceBindingTypeEntries } from '@template/shared/resourceBinding';
 import { fieldIs } from '@template/shared/rules';
-
-const isPublicBindingType: ActionRule = {
-  any: resourceBindingTypeEntries
-    .filter(({ type }) => type.artifact.readAccess === 'public')
-    .map(({ targetModel, bindingType }) => ({
-      all: [
-        { rule: partyIs('target', targetModel) },
-        { rule: fieldIs('bindingType', bindingType) },
-      ],
-    })),
-};
 
 const actorMayReadSource: ActionRule = kindRules.ruleForEachKind(
   'db:ResourceBinding',
   'sourceModel',
   { Artifact: { rel: 'sourceArtifact', action: 'read' }, url: true },
 );
+
+const actorMayReadTarget: ActionRule = {
+  any: [
+    {
+      all: [
+        rowIsThereAnd('id', fieldIs('targetModel', null)),
+        {
+          any: [
+            actorMayPerformActionOnOwner('read', '', ['User', 'Organization', 'Space']),
+            actorMayPerformActionOnOwner('own', '', ['OrganizationUser', 'SpaceUser']),
+          ],
+        },
+      ],
+    },
+    kindRules.ruleForEachKind('db:ResourceBinding', 'targetModel', {
+      User: { rel: 'targetUser', action: 'read' },
+      OrganizationUser: { rel: 'targetOrganizationUser', action: 'read' },
+      SpaceUser: { rel: 'targetSpaceUser', action: 'read' },
+      Organization: { rel: 'targetOrganization', action: 'read' },
+      Space: { rel: 'targetSpace', action: 'read' },
+      CustomerRelationship: { rel: 'targetCustomerRelationship', action: 'read' },
+    }),
+  ],
+};
 
 const actorMayActOnTarget = (forDelete = false): ActionRule => {
   const memberRule = (rel: 'targetOrganizationUser' | 'targetSpaceUser'): ActionRule =>
@@ -65,12 +76,7 @@ export const resourceBindingResourcePermission: ResourcePermission = {
     manage: { all: [integrationAdministering.manage, actorMayActOnTarget()] },
     delete: { all: [integrationAdministering.delete, actorMayActOnTarget(true)] },
     read: {
-      any: [
-        'manage',
-        isPublicBindingType,
-        actorMayPerformActionOnOwner('read', '', ['User', 'Organization', 'Space']),
-        actorMayPerformActionOnOwner('own', '', ['OrganizationUser', 'SpaceUser']),
-      ],
+      any: ['manage', { rule: fieldIs('readAccess', 'public') }, actorMayReadTarget],
     },
   },
 };

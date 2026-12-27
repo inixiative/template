@@ -15,5 +15,5 @@ export const resourceBindingUpdateRoute = updateRoute({
   bodySchema: resourceBindingUpdateBodySchema,
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Updates a ResourceBinding consumption or retention attributes (order, mediaSettings, conditions, preserveOnRevoke). Connector fields are immutable.',
+    'Updates a ResourceBinding consumption or retention attributes (order, mediaSettings, conditions, preserveOnRevoke, readAccess). Connector fields are immutable.',
 });

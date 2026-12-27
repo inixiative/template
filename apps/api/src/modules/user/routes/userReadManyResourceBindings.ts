@@ -18,5 +18,5 @@ export const userReadManyResourceBindingsRoute = readRoute({
   filterLens: resourceBindingListFilterLens,
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Lists ResourceBindings owned by this user. Anonymous and non-owner callers see public binding types only (avatar); callers with read access on the user see all bindings.',
+    'Lists ResourceBindings owned by this user. Anonymous and non-owner callers see public bindings only; callers with read access on the user see their private bindings too.',
 });

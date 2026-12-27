@@ -8,12 +8,14 @@ import { db, toPrismaJsonValue } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
 import { resourceBindingType } from '@template/shared/resourceBinding';
 import { isUndefined, omitBy, pick } from 'es-toolkit';
-import { type OwnerRef, ownerColumns } from '#/modules/artifact/services/artifactOwner';
+import type { Context } from 'hono';
+import { contextArtifactOwner, ownerColumns } from '#/modules/artifact/services/artifactOwner';
 import type {
   ResourceBindingCreateBody,
   ResourceBindingUpdateBody,
 } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 import { validateResourceBindingArtifact } from '#/modules/resourceBinding/validations/validateResourceBindingArtifact';
+import type { AppEnv } from '#/types/appEnv';
 
 const TARGET_COLUMNS = [
   'targetModel',
@@ -28,14 +30,15 @@ export const resourceBindingAttributeData = (body: ResourceBindingUpdateBody) =>
   mediaSettings: toPrismaJsonValue(body.mediaSettings),
   conditions: toPrismaJsonValue(body.conditions),
   preserveOnRevoke: body.preserveOnRevoke,
+  readAccess: body.readAccess,
 });
 
 export const createResourceBinding = async (
-  owner: OwnerRef,
+  c: Context<AppEnv>,
   body: ResourceBindingCreateBody,
 ): Promise<ResourceBinding> => {
   const bindingType = body.bindingType ?? null;
-  const columns = ownerColumns(owner);
+  const columns = ownerColumns(contextArtifactOwner(c));
   const ownerAsTarget = {
     targetModel: columns.ownerModel,
     targetUserId: columns.userId,
@@ -48,7 +51,7 @@ export const createResourceBinding = async (
   const type = resourceBindingType(target.targetModel, bindingType);
 
   if (body.sourceModel === 'Artifact' && body.sourceArtifactId) {
-    await validateResourceBindingArtifact(body.sourceArtifactId, type);
+    await validateResourceBindingArtifact(c.get('permix'), body.sourceArtifactId, type);
   }
 
   return db.resourceBinding.create({
@@ -61,6 +64,7 @@ export const createResourceBinding = async (
       sourceArtifactId: body.sourceArtifactId ?? null,
       url: body.url ?? null,
       ...resourceBindingAttributeData(body),
+      readAccess: body.readAccess ?? type?.defaultReadAccess ?? 'private',
     },
   });
 };

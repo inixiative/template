@@ -18,5 +18,5 @@ export const organizationReadManyResourceBindingsRoute = readRoute({
   filterLens: resourceBindingListFilterLens,
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Lists ResourceBindings owned by this organization. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the organization see all bindings.',
+    'Lists ResourceBindings owned by this organization. Anonymous and non-member callers see public bindings only; callers with read access on a binding target (or the organization when targetless) see private bindings too.',
 });

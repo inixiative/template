@@ -36,7 +36,7 @@ const userPermix = async (
 const anonPermix = (): Permix => createPermissions();
 
 describe('db:ResourceBinding ReBAC rules', () => {
-  it('allows anonymous read for public binding types and denies targetless bindings', () => {
+  it('allows anonymous read for public readAccess and denies private bindings', () => {
     const publicLogo = {
       id: 'rb-1',
       ownerModel: 'Organization',
@@ -45,7 +45,15 @@ describe('db:ResourceBinding ReBAC rules', () => {
       organization: { id: 'org-1' },
       targetModel: 'Organization',
       targetOrganizationId: 'org-1',
+      targetOrganization: { id: 'org-1' },
       bindingType: 'logo',
+      readAccess: 'public',
+    } as unknown as HydratedRecord;
+
+    const privateLogo = {
+      ...publicLogo,
+      id: 'rb-private-logo',
+      readAccess: 'private',
     } as unknown as HydratedRecord;
 
     const targetlessBinding = {
@@ -56,11 +64,13 @@ describe('db:ResourceBinding ReBAC rules', () => {
       organization: { id: 'org-1' },
       targetModel: null,
       bindingType: null,
+      readAccess: 'private',
     } as unknown as HydratedRecord;
 
     const anon = anonPermix();
     expect(check(anon, 'resourceBinding', publicLogo, 'read')).toBe(true);
     expect(check(anon, 'resourceBinding', publicLogo, 'manage')).toBe(false);
+    expect(check(anon, 'resourceBinding', privateLogo, 'read')).toBe(false);
     expect(check(anon, 'resourceBinding', targetlessBinding, 'read')).toBe(false);
     expect(check(anon, 'resourceBinding', targetlessBinding, 'delete')).toBe(false);
   });
@@ -269,5 +279,70 @@ describe('db:ResourceBinding ReBAC rules', () => {
     } as unknown as HydratedRecord;
     expect(check(organizationAdmin, 'resourceBinding', artifactBinding, 'create')).toBe(true);
     expect(check(organizationOwner, 'resourceBinding', artifactBinding, 'create')).toBe(false);
+  });
+
+  it('gates private targeted bindings on target read and private targetless bindings on owner read', async () => {
+    const organizationAdmin = await userPermix('u-admin', {
+      organizations: [{ id: 'org-1', role: Role.admin }],
+    });
+    const organizationMember = await userPermix('u-member', {
+      organizations: [{ id: 'org-1', role: Role.member }],
+    });
+    const coworker = await userPermix('u-coworker', {
+      organizations: [{ id: 'org-1', role: Role.viewer }],
+    });
+    const spaceViewer = await userPermix('u-space-viewer', {
+      spaces: [{ id: 'space-1', organizationId: 'org-1', role: Role.viewer }],
+    });
+    const stranger = await userPermix('u-stranger');
+
+    const privateOrgSpaceBanner = {
+      id: 'rb-private-space-banner',
+      ownerModel: 'Organization',
+      sourceModel: 'url',
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: 'Space',
+      targetOrganizationId: 'org-1',
+      targetSpaceId: 'space-1',
+      targetSpace: { id: 'space-1', organizationId: 'org-1', organization: { id: 'org-1' } },
+      bindingType: 'banner',
+      readAccess: 'private',
+    } as unknown as HydratedRecord;
+
+    expect(check(spaceViewer, 'resourceBinding', privateOrgSpaceBanner, 'read')).toBe(true);
+    expect(check(organizationAdmin, 'resourceBinding', privateOrgSpaceBanner, 'read')).toBe(false);
+    expect(check(stranger, 'resourceBinding', privateOrgSpaceBanner, 'read')).toBe(false);
+
+    const privateWorkAvatar = {
+      id: 'rb-private-avatar',
+      ownerModel: 'OrganizationUser',
+      sourceModel: 'url',
+      organizationId: 'org-1',
+      userId: 'u-member',
+      organization: { id: 'org-1' },
+      organizationUser: {
+        organizationId: 'org-1',
+        userId: 'u-member',
+        organization: { id: 'org-1' },
+        user: { id: 'u-member' },
+      },
+      targetModel: 'OrganizationUser',
+      targetOrganizationId: 'org-1',
+      targetUserId: 'u-member',
+      targetOrganizationUser: {
+        organizationId: 'org-1',
+        userId: 'u-member',
+        organization: { id: 'org-1' },
+        user: { id: 'u-member' },
+      },
+      bindingType: 'avatar',
+      readAccess: 'private',
+    } as unknown as HydratedRecord;
+
+    expect(check(organizationMember, 'resourceBinding', privateWorkAvatar, 'read')).toBe(true);
+    expect(check(coworker, 'resourceBinding', privateWorkAvatar, 'read')).toBe(true);
+    expect(check(stranger, 'resourceBinding', privateWorkAvatar, 'read')).toBe(false);
+    expect(check(anonPermix(), 'resourceBinding', privateWorkAvatar, 'read')).toBe(false);
   });
 });

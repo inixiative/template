@@ -39,6 +39,7 @@ export const resourceBindingUpdateBodySchema = resourceBindingCreateBodySchema
     mediaSettings: true,
     conditions: true,
     preserveOnRevoke: true,
+    readAccess: true,
   })
   .partial();
 
@@ -48,7 +49,7 @@ const pickableByName: ModelNarrowing = { ...labelledId(), picks: ['id'] };
 export const resourceBindingListFilterLens: LensNarrowing = {
   parent: lensFor('ResourceBinding'),
   root: {
-    picks: ['bindingType', 'sourceModel', 'targetModel', 'preserveOnRevoke'],
+    picks: ['bindingType', 'sourceModel', 'targetModel', 'preserveOnRevoke', 'readAccess'],
     relations: {
       sourceArtifact: pickableByName,
       targetUser: pickableByName,
