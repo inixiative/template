@@ -8,6 +8,7 @@ export * from './Checkbox';
 export * from './CopyButton';
 export * from './Dialog';
 export * from './DropdownMenu';
+export * from './EditorHistoryControls';
 export * from './EmptyState';
 export * from './FormErrorAlert';
 export * from './Input';

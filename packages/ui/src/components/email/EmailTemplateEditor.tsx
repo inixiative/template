@@ -1,0 +1,285 @@
+/**
+ * @atlas
+ * @kind component, componentSection
+ * @partOf feature:email
+ * @uses primitive:sdk, primitive:ui, primitive:authz
+ */
+import { CommunicationKind } from '@template/db/generated/client/enums';
+import { emailOwnerHasOptionalChildInheritance } from '@template/shared/email';
+import { EmailComponentRefs } from '@template/ui/components/email/EmailComponentRefs';
+import { EmailEditorControls } from '@template/ui/components/email/EmailEditorControls';
+import { EmailEditorHeader } from '@template/ui/components/email/EmailEditorHeader';
+import { EMAIL_MJML_TEXTAREA_CLASS } from '@template/ui/components/email/EmailEditorLayout';
+import { EmailPreview } from '@template/ui/components/email/EmailPreview';
+import { EmailVariablePicker } from '@template/ui/components/email/EmailVariablePicker';
+import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
+import {
+  Badge,
+  Checkbox,
+  Input,
+  Label,
+  Select,
+  SkeletonText,
+  SlugInput,
+} from '@template/ui/components/primitives';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { useDebounce } from '@template/ui/hooks/useDebounce';
+import { useEditor } from '@template/ui/hooks/useEditor';
+import { usePermissions } from '@template/ui/hooks/usePermissions';
+import {
+  type EmailTemplateRecord,
+  emailTemplateQueries,
+} from '@template/ui/lib/email/emailTemplateQueries';
+import { enumToSelectOptions } from '@template/ui/lib/enumOptions';
+import { EDITOR_DRAFT, type EditorDraftOf, type EditorKeyOf } from '@template/ui/store';
+import { pick } from 'es-toolkit';
+import { useMemo, useRef, useState } from 'react';
+
+type TemplateDraft = EditorDraftOf<'emailTemplate'>;
+
+const KIND_OPTIONS = enumToSelectOptions<CommunicationKind>(CommunicationKind).filter(
+  (option) => option.value !== CommunicationKind.system,
+);
+
+const EMPTY_TEMPLATE: TemplateDraft = {
+  slug: '',
+  name: '',
+  locale: 'en',
+  kind: 'activity',
+  subject: '',
+  mjml: '<mjml>\n  <mj-body>\n    <mj-section>\n      <mj-column>\n        <mj-text>Hello!</mj-text>\n      </mj-column>\n    </mj-section>\n  </mj-body>\n</mjml>',
+  inheritToSpaces: true,
+};
+
+const toDraft = (template?: EmailTemplateRecord): TemplateDraft =>
+  template
+    ? pick(template, ['slug', 'name', 'locale', 'kind', 'subject', 'mjml', 'inheritToSpaces'])
+    : EMPTY_TEMPLATE;
+
+export type EmailTemplateEditorProps = {
+  template?: EmailTemplateRecord;
+  onCreated?: (id: string) => void;
+  onDeleted?: () => void;
+  onCancelDraft?: () => void;
+};
+
+export const EmailTemplateEditor = ({
+  template,
+  onCreated,
+  onDeleted,
+  onCancelDraft,
+}: EmailTemplateEditorProps) => {
+  const { context, owner, scopeKey, isOwned, canCreate, canManage } = usePermissions(
+    'emailTemplate',
+    template,
+  );
+  const queries = emailTemplateQueries(context);
+
+  const isNew = !template;
+  const key = useMemo<EditorKeyOf<'emailTemplate'>>(
+    () => ({ ownerId: scopeKey, id: template?.id ?? EDITOR_DRAFT }),
+    [scopeKey, template?.id],
+  );
+  const baseline = useMemo(() => toDraft(template), [template]);
+  const editor = useEditor('emailTemplate', key, baseline);
+
+  const [isCustomizing, setIsCustomizing] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const isOverride = Boolean(
+    template && !isOwned && canCreate && (isCustomizing || editor.isDirty),
+  );
+  const isEditing = (isNew && canCreate) || canManage || isOverride;
+
+  const [activeField, setActiveField] = useState<'subject' | 'mjml'>('mjml');
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const mjmlRef = useRef<HTMLTextAreaElement>(null);
+
+  const debouncedNewSlug = useDebounce(editor.value.slug.trim() || undefined, 300);
+  const lensSlug = template?.slug ?? debouncedNewSlug;
+  const lensLocale = editor.value.locale?.trim() || 'en';
+  const lensSlot =
+    isEditing && canCreate && lensSlug ? queries.readLens(lensSlug, lensLocale) : null;
+
+  const insertSnippet = (snippet: string, caretOffset?: number) => {
+    const field = snippet.includes('\n') ? 'mjml' : activeField;
+    if (field !== activeField) setActiveField(field);
+    const node = field === 'subject' ? subjectRef.current : mjmlRef.current;
+    const current = editor.value[field] ?? '';
+    const start = node?.selectionStart ?? current.length;
+    const end = node?.selectionEnd ?? current.length;
+    editor.update(
+      { [field]: `${current.slice(0, start)}${snippet}${current.slice(end)}` },
+      { commit: true },
+    );
+    const caret = start + (caretOffset ?? snippet.length);
+    requestAnimationFrame(() => {
+      if (!node?.isConnected) return;
+      node.focus();
+      node.setSelectionRange(caret, caret);
+    });
+  };
+
+  const heading = isNew
+    ? editor.value.name.trim() || 'New email template'
+    : editor.value.name.trim() || template.name;
+
+  return (
+    <DetailPanel
+      header={
+        <EmailEditorHeader
+          heading={heading}
+          isEditing={isEditing}
+          isOverride={isOverride}
+          isDirty={editor.isDirty}
+          record={template}
+          isOwned={isOwned}
+          meta={
+            template && (
+              <>
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
+                  {template.slug}
+                </code>
+                <Badge tone="muted">{template.locale}</Badge>
+                <Badge tone="muted">{template.kind}</Badge>
+              </>
+            )
+          }
+          controls={
+            <EmailEditorControls
+              model="emailTemplate"
+              record={template}
+              editor={editor}
+              isCustomizing={isCustomizing}
+              onCustomize={() => setIsCustomizing(true)}
+              onCancel={isOverride ? () => setIsCustomizing(false) : onCancelDraft}
+              onCreated={(id) => {
+                setIsCustomizing(false);
+                onCreated?.(id);
+              }}
+              onDeleted={onDeleted}
+              onError={setError}
+            />
+          }
+          error={error}
+        />
+      }
+      split={canCreate ? <EmailPreview draft={editor.value} /> : undefined}
+    >
+      <div className="min-w-0 space-y-4 p-6">
+        {isEditing ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="email-template-name">Name</Label>
+                <Input
+                  id="email-template-name"
+                  placeholder="Welcome email"
+                  {...editor.textField('name')}
+                />
+              </div>
+              {isNew && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="email-template-slug">Slug</Label>
+                  <SlugInput
+                    id="email-template-slug"
+                    placeholder="welcome-email"
+                    {...editor.valueField('slug')}
+                  />
+                </div>
+              )}
+            </div>
+
+            {isNew && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="email-template-locale">Locale</Label>
+                  <Input
+                    id="email-template-locale"
+                    placeholder="en"
+                    {...editor.textField('locale')}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="email-template-kind">Kind</Label>
+                  <Select
+                    id="email-template-kind"
+                    options={KIND_OPTIONS}
+                    value={editor.value.kind ?? CommunicationKind.activity}
+                    onChange={(kind) => editor.update({ kind }, { commit: true })}
+                  />
+                </div>
+              </div>
+            )}
+
+            {lensSlot && (
+              <div className="space-y-1.5">
+                <Label>Variables</Label>
+                <Skeleton query={{ ...lensSlot, staleTime: Number.POSITIVE_INFINITY }}>
+                  {(lens) =>
+                    lens ? (
+                      <EmailVariablePicker
+                        source={lens.source}
+                        decoration={lens.decoration}
+                        onInsert={insertSnippet}
+                      />
+                    ) : (
+                      <div className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3">
+                        <SkeletonText width="10rem" />
+                      </div>
+                    )
+                  }
+                </Skeleton>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="email-template-subject">Subject</Label>
+              <Input
+                ref={subjectRef}
+                id="email-template-subject"
+                placeholder="Subject line"
+                onFocus={() => setActiveField('subject')}
+                {...editor.textField('subject')}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="email-template-mjml">MJML</Label>
+              <textarea
+                ref={mjmlRef}
+                id="email-template-mjml"
+                className={EMAIL_MJML_TEXTAREA_CLASS}
+                spellCheck={false}
+                onFocus={() => setActiveField('mjml')}
+                {...editor.textField('mjml')}
+              />
+            </div>
+
+            {emailOwnerHasOptionalChildInheritance(owner.ownerModel) && (
+              <Checkbox
+                id="email-template-inherit-to-spaces"
+                labelClassName="flex items-center gap-2 text-sm"
+                {...editor.checkboxField('inheritToSpaces')}
+              >
+                Allow spaces to inherit this template
+              </Checkbox>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-medium">{template?.subject || 'No subject'}</p>
+            <pre className="overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-4 font-mono text-xs">
+              {template?.mjml}
+            </pre>
+          </>
+        )}
+        {template && (
+          <EmailComponentRefs
+            componentSlugs={template.componentSlugs}
+            missingComponentSlugs={template.missingComponentSlugs}
+          />
+        )}
+      </div>
+    </DetailPanel>
+  );
+};
