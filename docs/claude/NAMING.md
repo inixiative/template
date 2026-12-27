@@ -21,7 +21,7 @@
   - [Styles](#styles)
 - [Database](#database)
   - [Prisma Schema](#prisma-schema)
-  - [Polymorphic Sides](#polymorphic-sides)
+  - [Polymorphic Parties](#polymorphic-parties)
   - [Entitlement: source, target and the library's anchor](#entitlement-source-target-and-the-librarys-anchor)
   - [IDs](#ids)
 - [Files & Directories](#files--directories)
@@ -87,8 +87,8 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 | no-op | A change not worth recording or firing | `NOOP_FIELDS` |
 | `deleted` / `notDeleted` | Soft-delete state (`deletedAt != null` vs `deletedAt == null`). Never use `live` for non-deleted rows (R-2026-11-23-04) | `deleted`, `notDeleted` (`@template/shared/rules`), `notDeletedWhere`, `notDeletedIncludes`, `reDensifyNotDeleted` |
 
-A webhook excludes no-op, sensitive and internal fields (`WEBHOOK_EXCLUDED_FIELDS`). Side names for
-polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-sides).
+A webhook excludes no-op, sensitive and internal fields (`WEBHOOK_EXCLUDED_FIELDS`). Party names for
+polymorphic slots and back-relations are under [Polymorphic Parties](#polymorphic-parties).
 
 ---
 
@@ -262,48 +262,50 @@ TODO: Tailwind conventions
 | Enum | PascalCase | `Role`, `PlatformRole` |
 | Relation | camelCase, descriptive | `organization`, `members`, `createdBy` |
 
-### Polymorphic Sides
+### Polymorphic Parties
 
-A polymorphic slot is named for the role the row plays, as `<side>Model` + typed FKs.
+A polymorphic or junction slot is a **party** (`R-2026-12-26-15`), named for the role the row plays, as `<party>Model` + typed FKs. Derive a model's valid party names from `PolymorphismRegistry` with `PolymorphicPartyOf<M>` / `polymorphicPartiesOf(model)` (`packages/db/src/registries/falsePolymorphism.ts`).
 
-| Side | Meaning | Example |
+| Party | Meaning | Example |
 |------|---------|---------|
 | `owner` | Tenancy only — who the row belongs to | `Contact.ownerModel` |
-| `source` / `target` | The two ends of a directed edge | `Inquiry`, `RuleReference` `sourceModel` / `targetModel` |
-| `resource` | A one-sided slot | `TagAttachment.resourceModel` |
+| `source` / `target` | The two ends of a directed edge | `Inquiry`, `Entitlement`, `RuleReference` `sourceModel` / `targetModel` |
+| `customer` / `provider` | The two parties of a customer relationship | `CustomerRelationship` `customerModel` / `providerModel` |
+| `grantee` | Who receives a grant | `ArtifactPermission.granteeModel` |
+| `resource` | A target resource slot | `TagAttachment.resourceModel`, `ResourceBinding.resourceModel` |
 | `subject` | The row a record is about | `AuditLog.subjectModel` |
 | `actor` | Who acted | `AuditLog.actorUserId` |
 
-Never `referenced*`.
+Never `referenced*`, and never `side` for polymorphic/junction parties (standardize on `party` everywhere).
 
-A side whose typed FKs are `onDelete: SetNull` to a model that can be hard-deleted keeps a plain id beside
+A party whose typed FKs are `onDelete: SetNull` to a model that can be hard-deleted keeps a plain id beside
 them: register the axis with `dualPolymorphismId` (`sourceId`, `targetId`, `subjectId`) in
 `packages/db/src/registries/falsePolymorphism.ts`. A soft-delete target is never hard-deleted and needs none. Why:
 SetNull nulls the typed key when the row it points at is hard-deleted, and only the plain id still says
 what it was; the required-FK rule accepts it in the key's place. CI rule
 `set-null-arm-requires-dual-polymorphism-id` enforces this; `Cascade` arms are exempt.
 
-Every side's columns follow its name (CI rule `polymorphic-sides-follow-their-name`). The discriminator is
-`<side>Model`; each key column of a side other than `owner` is `<side><Column>` (`resourceUserId`,
+Every party's columns follow its name (CI rule `polymorphic-parties-follow-their-name`). The discriminator is
+`<party>Model`; each key column of a party other than `owner` is `<party><Column>` (`resourceUserId`,
 `senderSpaceId`, `recordCustomerRelationshipId`); `owner` alone keys on the tenancy columns
 (`organizationId`, `spaceId`, `userId`, and the delegate owners' `integrationId`, `projectId`), because
 those name the tenant a row lives in on every model, polymorphic or not. A lowercase value (`default`,
 `admin`, `platform`) names no row and has no key columns; a PascalCase value is a model and has some. A
-dual polymorphism id is `<side>Id`, declared in the registry exactly when the model has that column. Why
-(Aron 2026-11-19): one rule for every side, so code and readers derive a side's columns from its name.
+dual polymorphism id is `<party>Id`, declared in the registry exactly when the model has that column. Why
+(Aron 2026-11-19, R-2026-12-26-15): one rule for every party, so code and readers derive a party's columns from its name.
 
-Each side gets its own enum, named for the question it answers, even when the two lists overlap:
+Each party gets its own enum, named for the question it answers, even when the two lists overlap:
 `TagOwnerModel` (who can own a tag: `Tag.ownerModel`, `TagCategory.ownerModel`) and `TagResource`
 (where a tag can be applied: `TagAttachment.resourceModel`, `Tag.resources`). A value that is only
-meaningful on one side (`platform`, an owner with no row) never appears in the other side's enum.
+meaningful on one party (`platform`, an owner with no row) never appears in the other party's enum.
 
-The typed FKs and relations carry the side too, so both ends read the same way: `sourceSegmentId` /
+The typed FKs and relations carry the party too, so both ends read the same way: `sourceSegmentId` /
 `sourceSegment`, `targetTagId` / `targetTag` (as `Inquiry.sourceUserId` / `targetUserId`). The
-back-relations do the same, side plus the full model name: `sourceRuleReferences` on a source model,
+back-relations do the same, party plus the full model name: `sourceRuleReferences` on a source model,
 `targetRuleReferences` on a target model, both on a model that is both (`Segment`).
 
-When the model's own name already carries a side word, side plus model stutters (customer + CustomerRelationship) and reads both ways,
-so the back-relation names the side with `As<Side>`, as
+When the model's own name already carries a party word, party plus model stutters (customer + CustomerRelationship) and reads both ways,
+so the back-relation names the party with `As<Party>`, as
 `auditLogsAsActor` / `auditLogsAsSubject` already do: `customerRelationshipsAsCustomer` (rows where I
 am the customer) / `customerRelationshipsAsProvider` on User, Organization and Space.
 

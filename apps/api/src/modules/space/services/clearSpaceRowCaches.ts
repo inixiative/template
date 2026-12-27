@@ -4,7 +4,7 @@
  * @partOf feature:tenancy, primitive:caching
  * @uses infrastructure:prisma
  */
-import { db, type Prisma, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, type Prisma, wherePolymorphicPartyIsOneOf } from '@template/db';
 import { uniqMap } from '@template/shared/utils/uniqMap';
 import { cacheKeysByModel } from '#/hooks/cache/constants/cacheKeysByModel';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
@@ -29,7 +29,7 @@ export const clearSpaceRowCaches = async (spaceId: string, organizationId: strin
         OR: [
           { granteeSpaceId: spaceId },
           {
-            granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
+            granteeCustomerRelationship: wherePolymorphicPartyIsOneOf(
               'CustomerRelationship',
               ['customerModel', 'providerModel'],
               [{ model: 'Space', id: spaceId }],

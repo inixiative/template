@@ -7,7 +7,7 @@
 import type { Contact } from '@template/db/generated/client/client';
 import { organizationContactUpsert } from '#/appEvents/handlers/contact/organizationContactsStream';
 import { makeAppEvent } from '#/appEvents/makeAppEvent';
-import { customerSideOfRow } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import { customerPartyOfRow } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { enqueueSegmentReconcileForCustomers } from '#/modules/segment/lib/enqueueSegmentReconcileForCustomers';
 
 export type ContactCreatedPayload = { contact: Contact };
@@ -17,7 +17,7 @@ export const contactCreated = makeAppEvent<ContactCreatedPayload>({
   cb: [
     ({ contact }) =>
       enqueueSegmentReconcileForCustomers([
-        customerSideOfRow({ model: 'Contact', axis: 'ownerModel' }, contact),
+        customerPartyOfRow({ model: 'Contact', axis: 'ownerModel' }, contact),
       ]),
   ],
 });

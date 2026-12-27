@@ -7,10 +7,10 @@ import * as dbModule from '@template/db';
 import {
   db,
   isAccessorName,
+  partyKeyColumns,
   polymorphicAxis,
   relationsOfModel,
   relationToOwner,
-  sideKeyColumns,
   toModelName,
 } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
@@ -954,7 +954,7 @@ describe('deferred create authorization', () => {
           const axis = polymorphicAxis(submodelName, axisField);
           forbiddenColumns.add(axis.field);
           if (axis.dualPolymorphismId) forbiddenColumns.add(axis.dualPolymorphismId);
-          for (const column of sideKeyColumns(axis)) forbiddenColumns.add(column);
+          for (const column of partyKeyColumns(axis)) forbiddenColumns.add(column);
         } else {
           const relationMeta = relationsOfModel(submodelName).find(
             (candidate) => candidate.field === relation,

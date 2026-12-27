@@ -7,10 +7,10 @@
 import { refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
 import { lowerFirst } from 'es-toolkit';
 import type { WSHandoff } from '#/appEvents/types';
-import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import type { CustomerParty } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { meChannel } from '#/ws/meChannel';
 
-const channelOf = ({ customerModel, customerId }: CustomerSide): WSHandoff => {
+const channelOf = ({ customerModel, customerId }: CustomerParty): WSHandoff => {
   if (customerModel === 'User') {
     const _id = 'meReadManySegmentMemberships';
     return {
@@ -29,5 +29,5 @@ const channelOf = ({ customerModel, customerId }: CustomerSide): WSHandoff => {
 };
 
 export const customerRelationshipSegmentMembershipRefetchHandoffs = (
-  customer: CustomerSide,
+  customer: CustomerParty,
 ): WSHandoff[] => [channelOf(customer)];

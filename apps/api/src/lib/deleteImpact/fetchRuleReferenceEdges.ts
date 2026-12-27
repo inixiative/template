@@ -8,7 +8,7 @@ import {
   db,
   type ModelName,
   type RuleReferenceRow,
-  wherePolymorphicSideIsOneOf,
+  wherePolymorphicPartyIsOneOf,
 } from '@template/db';
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
 import type { ModelRow } from '@template/shared/utils/modelRow';
@@ -30,7 +30,7 @@ export const fetchRuleReferenceEdges = async (
   for (const rowChunk of chunk(rows, HOOK_FETCH_CHUNK_SIZE)) {
     edges.push(
       ...((await db.ruleReference.findMany({
-        where: wherePolymorphicSideIsOneOf('RuleReference', side, rowChunk),
+        where: wherePolymorphicPartyIsOneOf('RuleReference', side, rowChunk),
       })) as RuleReferenceSourceEdgeRow[]),
     );
   }

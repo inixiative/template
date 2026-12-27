@@ -7,7 +7,7 @@
 import { validateActionRule } from '@inixiative/permissions';
 import type { AccessorName, BindableOwnerModel } from '@template/db';
 import { accessorOfResource, resourceOfModel } from '@template/db/utils/modelNames';
-import { reasonRuleIsOffItsOwnSide } from '@template/permissions/rebac/ownSideCheck';
+import { reasonRuleIsOffItsOwnParty } from '@template/permissions/rebac/ownPartyCheck';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { z } from 'zod';
@@ -87,13 +87,13 @@ export const tenantPermissionRulesSchema = (tenantModel: BindableOwnerModel) =>
             message: `not something a ${tenantModel} may extend`,
           });
         if (hidden.length) continue;
-        const offItsSide = Object.entries(rules).flatMap(([action, rule]) => {
-          const reason = reasonRuleIsOffItsOwnSide(tenantModel, resource, rule);
+        const offItsParty = Object.entries(rules).flatMap(([action, rule]) => {
+          const reason = reasonRuleIsOffItsOwnParty(tenantModel, resource, rule);
           return reason ? [{ action, reason }] : [];
         });
-        for (const { action, reason } of offItsSide)
+        for (const { action, reason } of offItsParty)
           ctx.addIssue({ code: 'custom', path: [resource, action], message: reason });
-        if (offItsSide.length) continue;
+        if (offItsParty.length) continue;
         const parsed = buildPermissionRulesSchema(accessorOfResource(resource)).safeParse(rules);
         if (!parsed.success)
           for (const issue of parsed.error.issues)

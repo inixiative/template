@@ -509,6 +509,19 @@ export const PolymorphismRegistry = {
   },
 } as const satisfies Partial<Record<ModelName, PolymorphicConfig>>;
 
+type StripModelSuffix<S extends string> = S extends `${infer Party}Model` ? Party : S;
+
+export type PolymorphicPartyOf<M extends keyof typeof PolymorphismRegistry> = StripModelSuffix<
+  (typeof PolymorphismRegistry)[M]['axes'][number]['field']
+>;
+
+export const polymorphicPartiesOf = <M extends keyof typeof PolymorphismRegistry>(
+  model: M,
+): readonly PolymorphicPartyOf<M>[] =>
+  PolymorphismRegistry[model].axes.map((axis) =>
+    axis.field.replace(/Model$/, ''),
+  ) as PolymorphicPartyOf<M>[];
+
 const polymorphicConfigs: Partial<Record<ModelName, PolymorphicConfig>> = PolymorphismRegistry;
 
 // Helper to get config for a model
@@ -523,10 +536,10 @@ export const polymorphicAxis = (model: ModelName, axisField: string): Polymorphi
   return axis;
 };
 
-/** Every key column a side uses, across all its values, once each. */
-export const sideKeyColumns = (axis: PolymorphicAxis): string[] =>
+/** Every key column a party uses, across all its values, once each. */
+export const partyKeyColumns = (axis: PolymorphicAxis): string[] =>
   uniq(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])]));
 
-/** Every key column of a side, null: the base a writer sets one value's keys over. */
-export const emptySideKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  recordFromKeys(sideKeyColumns(axis), () => null);
+/** Every key column of a party, null: the base a writer sets one value's keys over. */
+export const emptyPartyKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
+  recordFromKeys(partyKeyColumns(axis), () => null);

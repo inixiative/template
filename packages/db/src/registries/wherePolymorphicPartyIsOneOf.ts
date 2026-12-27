@@ -14,37 +14,39 @@ import { mapKeys, mapValues } from 'es-toolkit';
 /** An owner by the models it is keyed on: `{ Organization: id, Space: null, User: null }` is the organization alone. */
 export type OwnerKeys = Partial<Record<ModelName, string | null>>;
 
-/** A row the side points at, or an owner whose keys the side carries (itself or a delegate that carries them). */
-export type PolymorphicSideMatch = ModelRow | { ownerKeys: OwnerKeys };
+/** A row the party points at, or an owner whose keys the party carries (itself or a delegate that carries them). */
+export type PolymorphicPartyMatch = ModelRow | { ownerKeys: OwnerKeys };
 
-const ownerKeysArm = (model: ModelName, sideField: string, ownerKeys: OwnerKeys) =>
+const ownerKeysArm = (model: ModelName, partyField: string, ownerKeys: OwnerKeys) =>
   mapValues(
-    mapKeys(ownerKeys, (_, keyModel) => requiredPolymorphicKeyColumn(model, sideField, keyModel)),
+    mapKeys(ownerKeys, (_, keyModel) => requiredPolymorphicKeyColumn(model, partyField, keyModel)),
     (id) => id ?? null,
   );
 
-const sideArms = (model: ModelName, sideField: string, matches: PolymorphicSideMatch[]) => {
-  const { dualPolymorphismId } = polymorphicAxis(model, sideField);
+const partyArms = (model: ModelName, partyField: string, matches: PolymorphicPartyMatch[]) => {
+  const { dualPolymorphismId } = polymorphicAxis(model, partyField);
   const idsByModel = new Map<string, Set<string>>();
   const arms: Record<string, unknown>[] = [];
   for (const match of matches) {
-    if ('ownerKeys' in match) arms.push(ownerKeysArm(model, sideField, match.ownerKeys));
+    if ('ownerKeys' in match) arms.push(ownerKeysArm(model, partyField, match.ownerKeys));
     else idsByModel.set(match.model, (idsByModel.get(match.model) ?? new Set()).add(match.id));
   }
   const rowArms = [...idsByModel].map(([rowModel, ids]) => ({
-    [sideField]: rowModel,
-    [dualPolymorphismId ?? requiredPolymorphicKeyColumn(model, sideField, rowModel)]: {
+    [partyField]: rowModel,
+    [dualPolymorphismId ?? requiredPolymorphicKeyColumn(model, partyField, rowModel)]: {
       in: [...ids],
     },
   }));
   return [...rowArms, ...arms];
 };
 
-export const wherePolymorphicSideIsOneOf = (
+export const wherePolymorphicPartyIsOneOf = (
   model: ModelName,
-  sideFields: string | string[],
-  matches: PolymorphicSideMatch[],
+  partyFields: string | string[],
+  matches: PolymorphicPartyMatch[],
 ): Record<string, unknown> => {
-  const arms = castArray(sideFields).flatMap((sideField) => sideArms(model, sideField, matches));
+  const arms = castArray(partyFields).flatMap((partyField) =>
+    partyArms(model, partyField, matches),
+  );
   return arms.length === 1 ? arms[0]! : { OR: arms };
 };

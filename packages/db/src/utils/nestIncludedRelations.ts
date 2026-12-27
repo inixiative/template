@@ -19,8 +19,8 @@ const references = (row: Row, key: Readonly<Record<string, string>>, target: Row
       row[localField] != null && row[localField] === target[targetField],
   );
 
-// A requester can own the target token. Equal IDs must not link opposite sides.
-const relationsBySide = (model: PolymorphicModel) =>
+// A requester can own the target token. Equal IDs must not link opposite parties.
+const relationsByParty = (model: PolymorphicModel) =>
   Object.values(
     groupBy(
       relationsOfModel(model),
@@ -31,7 +31,7 @@ const relationsBySide = (model: PolymorphicModel) =>
   );
 
 // Copy each included row once so linking siblings builds deeper paths without recursion.
-const nestOnSide = (record: Row, relations: ModelRelation[]) => {
+const nestOnParty = (record: Row, relations: ModelRelation[]) => {
   const included: { model: ModelName; row: Row }[] = [];
   for (const { field, targetModel, foreignKey } of relations) {
     const value = record[field];
@@ -65,10 +65,10 @@ export const nestIncludedRelations = <T extends Row | readonly Row[]>(
   model: PolymorphicModel,
   input: T,
 ): T => {
-  const sides = relationsBySide(model);
+  const parties = relationsByParty(model);
   const nested = castArray<Row>(input).map((row) => {
     const copy = { ...row };
-    for (const side of sides) nestOnSide(copy, side);
+    for (const party of parties) nestOnParty(copy, party);
     return copy;
   });
   return (Array.isArray(input) ? nested : nested[0]) as T;

@@ -8,7 +8,7 @@ import { modelOf, relationsOf } from '@inixiative/field-map';
 import { endpointKey, parseEndpointKey } from '@inixiative/json-rules';
 import { type ActionRule, type AdditionalRules, validateActionRule } from '@inixiative/permissions';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { tenantRowsAbove, tenantRowsOnSides } from '@template/db/utils/tenantRowsAbove';
+import { tenantRowsAbove, tenantRowsOnParties } from '@template/db/utils/tenantRowsAbove';
 import {
   scopedTenantPermissionRules,
   type TenantPermissionRulesRow,
@@ -45,7 +45,7 @@ const validateRecordOwnPermissionRules = (
 /**
  * Walk a hydrated record graph along `schemaMap`'s relations to:
  * 1. Bind every governing `User`/`Organization`/`Space` tenant (via `tenantRowsAbove` and
- *    `tenantRowsOnSides`) strictly to the `resource` each tenant governs, and compile them into a
+ *    `tenantRowsOnParties`) strictly to the `resource` each tenant governs, and compile them into a
  *    declarative `AdditionalRules` map.
  * 2. Validate every visited row's own `permissionRules` alongside those compiled `additionalRules`
  *    (throwing `StoredPermissionRuleRefusedError` so the API returns HTTP 409 rather than 500).
@@ -102,7 +102,7 @@ export const additionalRulesForHydratedRecord = (
 
     if (!modelOf(fieldMap, modelName)) return;
 
-    for (const { model: tenantModel, row: tenantRow } of tenantRowsOnSides(
+    for (const { model: tenantModel, row: tenantRow } of tenantRowsOnParties(
       modelName as ModelName,
       row,
     )) {

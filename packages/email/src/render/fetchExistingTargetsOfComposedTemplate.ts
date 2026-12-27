@@ -8,7 +8,7 @@ import {
   db,
   type RuleReferenceRow,
   ruleReferenceTargets,
-  wherePolymorphicSideIsOneOf,
+  wherePolymorphicPartyIsOneOf,
 } from '@template/db';
 import type { RuleReference } from '@template/shared/rules';
 import { uniqBy } from 'es-toolkit';
@@ -18,7 +18,7 @@ export const fetchExistingTargetsOfComposedTemplate = async (
   componentIds: readonly string[],
 ): Promise<RuleReference[]> => {
   const edges = (await db.ruleReference.findMany({
-    where: wherePolymorphicSideIsOneOf('RuleReference', 'sourceModel', [
+    where: wherePolymorphicPartyIsOneOf('RuleReference', 'sourceModel', [
       { model: 'EmailTemplate', id: templateId },
       ...componentIds.map((id) => ({ model: 'EmailComponent', id })),
     ]),

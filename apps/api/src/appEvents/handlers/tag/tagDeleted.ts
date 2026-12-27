@@ -6,7 +6,7 @@
  */
 import type { Tag, TagAttachment } from '@template/db/generated/client/client';
 import { makeAppEvent } from '#/appEvents/makeAppEvent';
-import { customerSideOfRow } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import { customerPartyOfRow } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { enqueueSegmentReconcileForCustomers } from '#/modules/segment/lib/enqueueSegmentReconcileForCustomers';
 
 export type TagDeletedPayload = { tag: Tag; tagAttachments: TagAttachment[] };
@@ -16,7 +16,7 @@ export const tagDeleted = makeAppEvent<TagDeletedPayload>({
     ({ tagAttachments }) =>
       enqueueSegmentReconcileForCustomers(
         tagAttachments.map((attachment) =>
-          customerSideOfRow({ model: 'TagAttachment', axis: 'resourceModel' }, attachment),
+          customerPartyOfRow({ model: 'TagAttachment', axis: 'resourceModel' }, attachment),
         ),
       ),
   ],

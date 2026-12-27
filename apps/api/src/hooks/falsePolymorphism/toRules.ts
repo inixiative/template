@@ -6,7 +6,7 @@ import {
   type PolymorphicAxis,
   type PolymorphicValue,
   PolymorphismRegistry,
-  sideKeyColumns,
+  partyKeyColumns,
   toModelName,
 } from '@template/db';
 
@@ -31,7 +31,7 @@ const requiredForeignKey = (
 };
 
 const buildAxisRule = (model: ModelName, axis: PolymorphicAxis): Condition => {
-  const allFks = sideKeyColumns(axis);
+  const allFks = partyKeyColumns(axis);
   const typeValues = Object.keys(axis.fkMap) as PolymorphicValue[];
 
   const branches = typeValues.map((typeValue) => {

@@ -7,7 +7,7 @@
 import { db } from '@template/db';
 import type { Segment, SegmentMember } from '@template/db/generated/client/client';
 import { makeAppEvent } from '#/appEvents/makeAppEvent';
-import { customerSideOfRow } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import { customerPartyOfRow } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { enqueueSegmentReconcileForCustomers } from '#/modules/segment/lib/enqueueSegmentReconcileForCustomers';
 import type { MembershipDiff } from '#/modules/segment/services/applyMembershipDiff';
 import { publishMembershipChanges } from '#/modules/segment/services/publishMembershipChanges';
@@ -29,7 +29,7 @@ export const segmentManualMembershipsUpdated = makeAppEvent<SegmentManualMembers
         });
         await enqueueSegmentReconcileForCustomers(
           customerRelationships.map((customerRelationship) =>
-            customerSideOfRow(
+            customerPartyOfRow(
               { model: 'CustomerRelationship', axis: 'customerModel' },
               customerRelationship,
             ),

@@ -1,5 +1,5 @@
 /**
- * The schema facts CI detectors read: the Prisma models, the polymorphism registry's sides, and the
+ * The schema facts CI detectors read: the Prisma models, the polymorphism registry's parties, and the
  * soft-delete models. One reader, so no detector parses them its own way.
  */
 import ts from 'typescript';
@@ -31,7 +31,7 @@ export const readPrismaModels = (dirs: string[] = ['packages']): PrismaModel[] =
     }));
   });
 
-export type PolymorphicSide = {
+export type PolymorphicParty = {
   model: string;
   field: string;
   dualPolymorphismId?: string;
@@ -69,16 +69,19 @@ const initializerOf = (source: ts.SourceFile, name: string): ts.Expression | und
   return found;
 };
 
-const registryUnreadable = (detail: string): { sides: []; unreadable: Violation[] } => ({
-  sides: [],
+const registryUnreadable = (detail: string): { parties: []; unreadable: Violation[] } => ({
+  parties: [],
   unreadable: [{ file: POLYMORPHISM_REGISTRY, line: 1, key: 'PolymorphismRegistry', detail }],
 });
 
 /**
- * Every side the registry declares. A registry this reader cannot read, or one with no sides, is a
- * violation: a detector reading no sides would pass vacuously.
+ * Every party the registry declares. A registry this reader cannot read, or one with no parties, is a
+ * violation: a detector reading no parties would pass vacuously.
  */
-export const readPolymorphicSides = (): { sides: PolymorphicSide[]; unreadable: Violation[] } => {
+export const readPolymorphicParties = (): {
+  parties: PolymorphicParty[];
+  unreadable: Violation[];
+} => {
   const text = fetchSource(POLYMORPHISM_REGISTRY);
   const source = parse(POLYMORPHISM_REGISTRY, text);
   const registry = initializerOf(source, 'PolymorphismRegistry');
@@ -86,7 +89,7 @@ export const readPolymorphicSides = (): { sides: PolymorphicSide[]; unreadable: 
     return registryUnreadable(
       'PolymorphismRegistry is not an object literal (optionally `as const satisfies`) this reader understands',
     );
-  const sides = registry.properties.flatMap((entry) => {
+  const parties = registry.properties.flatMap((entry) => {
     if (!ts.isPropertyAssignment(entry) || !ts.isObjectLiteralExpression(entry.initializer))
       return [];
     const axes = propertyOf(entry.initializer, 'axes');
@@ -110,9 +113,9 @@ export const readPolymorphicSides = (): { sides: PolymorphicSide[]; unreadable: 
       };
     });
   });
-  if (sides.length === 0)
-    return registryUnreadable('PolymorphismRegistry declares no polymorphic sides');
-  return { sides, unreadable: [] };
+  if (parties.length === 0)
+    return registryUnreadable('PolymorphismRegistry declares no polymorphic parties');
+  return { parties, unreadable: [] };
 };
 
 const sourceIfPresent = (file: string): string | undefined => {
