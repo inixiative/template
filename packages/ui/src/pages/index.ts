@@ -1,5 +1,6 @@
 export * from './AdminInquiriesPage';
 export * from './AuthCallbackPage';
+export * from './EmailLogPage';
 export * from './ForgotPasswordPage';
 export * from './HomePage';
 export * from './InquiriesPage';

@@ -4,12 +4,12 @@
  * @partOf feature:project
  * @uses primitive:routeTemplates, primitive:authz
  */
-import { ProjectIntegrationScalarSchema } from '@template/db';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
+import { projectIntegrationResponseSchema } from '#/modules/projectIntegration/schemas/projectIntegrationSchemas';
 
 export const projectIntegrationReadRoute = readRoute({
   model: Modules.projectIntegration,
   permission: 'read',
-  responseSchema: ProjectIntegrationScalarSchema,
+  responseSchema: projectIntegrationResponseSchema,
 });

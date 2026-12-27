@@ -2,7 +2,7 @@
 
 **Status**: 🆕 Not Started
 **Assignee**: Aron
-**Priority**: Medium (every multi-tenant app with integrations ends up here)
+**Priority**: Next with [forms](./FEAT-037-forms.md) after files and billing.
 **Created**: 2026-08-27
 **Updated**: 2026-12-24 (the vocabulary table is replaced by a dictionary counted from the data and kept current by a delta job)
 
@@ -277,7 +277,7 @@ export const customFieldValueCounts = makeRollingCache({
 - [ ] Build `foldConditionTree` + `rewriteConditionLeaves` (with `LeafScope`) and the rule-surface `trees` / `mapTrees` registry — the only tree walkers rule migrations and validators use
 - [ ] `enrichments` narrowing on the anchor lens: tenant bind + soft-delete wheres on the relation, `picks`, 3-level `sources` groupBy
 - [ ] Facets: per-source container, per-field cards, field selectors, presets with variables (INFRA-029), with no side-channel
-- [ ] Simple search / paginate traverse `enrichments` with the relation wheres (visit-wheres fold)
+- [ ] Advanced search reaches `enrichments` with the relation wheres (visit-wheres fold). Simple search skips to-many relations, so searching their values as text needs the search table in `docs/claude/DATABASE.md` § Trigram Search Indexes
 
 ### Performance (the landmines, as work items)
 - [ ] Materialized read table = the ONLY surface for sort-by-field, cursor pagination, and aggregates; custom-field sort is not offered until it exists

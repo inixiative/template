@@ -59,13 +59,13 @@
 
 Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and modern TypeScript stack.
 
-**Last Updated:** 2026-09-21 (Segments, email lenses, app events, WebSockets and job infrastructure reviewed)
+**Roadmap reviewed:** 2026-12-26
 
 ## How to Read This
 
 - **✅ Complete** - Feature is implemented and tested
 - **🟡 In Progress** - Actively being developed, partial implementation exists
-- **🟣 Coming Soon** - Planned work with tickets (see Coming Soon section for full roadmap)
+- **🟣 Coming Soon** - Planned work with tickets (see the [ticketed roadmap](#coming-soon-ticketed-roadmap))
 
 **Looking for something specific?** Use browser search (Cmd+F / Ctrl+F) to find features by keyword. For a side-by-side comparison against managed services and open-source alternatives, see [COMPARISONS.md](./COMPARISONS.md).
 
@@ -472,19 +472,21 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 ## Customer Management
 
 - ✅ `CustomerRelationship` models a customer/provider pair, with User, Organization and Space branches on both axes. Segments operate on these relationships.
-- ✅ Provider list (`/me/providers`) and Space customer list (`/space/:id/customers`) routes exist.
-- 🟡 Provider-side User/Organization customer lists and broader relationship-management UI remain work in progress.
+- ✅ Both sides are listed for the signed-in user, an organization and a space: `/customers` (who they provide for) and `/providers` (whose customer they are), under `/me`, `/organization/:id` and `/space/:id`. Search covers names and emails, and a space's organization. `GET /customerRelationship/:id` reads one relationship with both parties, for whoever may read either of them.
+- ✅ `CustomerRelationshipSelect` finds a customer or provider in any form, one or several at a time ([COMPONENTS.md](docs/claude/FRONTEND/COMPONENTS.md#customerrelationshipselect)).
+- 🟡 The API can read a relationship. Creating one through the app is still a [proposal](./tickets/FEAT-039-members-as-customer-relationship-parties.md). An open question is when a purchase or signup counts as consent to start the relationship.
 
 ---
 
 ## Segments
 
-- ✅ **Provider-Owned Audiences** — Named sets of `CustomerRelationship` rows owned by a User, Organization or Space. Every segment has a lens-validated rule; hand-picked audiences are static ID rules.
+- ✅ **Provider-Owned Audiences** — Named sets of `CustomerRelationship` rows owned by a User, Organization or Space. Every segment has a lens-validated rule.
 - ✅ **Static and Dynamic Membership** — Set-based segment reconciliation plus customer-side dynamic evaluation, driven by business events and backed by a nightly reconcile of every healthy dynamic segment. Segment-of-segment rules run in dependency order.
+- ✅ **Members Set by Hand** — An owner can always include or always exclude a customer, whatever the rule says, and hand them back to it.
 - ✅ **Reference Health** — RuleReference edges, cycle/ownership checks and transitive degradation. Owner reads include `ruleIssues`; membership reads hide the rule. Degraded segments retain their existing members and are skipped by continuous reconciliation.
 - ✅ **API and Reach Preview** — Owner-scoped create/list and reach estimation, segment read/update/delete and member lists, plus customer-facing membership lists.
 - ✅ **Nested Navigation** — Segments → Owned and Memberships in user, organization and space contexts. Each page enables only its own query; `/segments` defaults to Owned.
-- 🟡 **Remaining Work** — Segment rule editor, production emitters for five registered reconciliation events, and narrower change-driven evaluation. Feature flags remain unimplemented.
+- 🟡 **Remaining Work** — Segment rule editor and member page, production emitters for five registered reconciliation events, and narrower change-driven evaluation. Feature flags remain unimplemented.
 
 [Learn more: SEGMENTS.md](docs/claude/SEGMENTS.md)
 
@@ -547,7 +549,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Done (Primitives)
 
-- ✅ **Core Primitives** - Avatar, Badge, Breadcrumb, Button, Card, DropdownMenu, EmptyState, Input, Label, Pagination, PasswordInput, Select, SlugInput, Table, ThemeSelector
+- ✅ **Core Primitives** - Avatar, Badge, Breadcrumb, Button, Card, DropdownMenu, EmptyState, Input, Label, Pagination, PasswordInput, Select, SlugInput, Table
 
 - ✅ **AppShell** - Main application layout with sidebar, header, and breadcrumb navigation. Wires to Zustand store for current user, org, space
 
@@ -557,9 +559,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **TenantContextSelector** - Dropdown for switching organizations and spaces, updates URL params and global state
 
-- ✅ **Table + Pagination** - Table primitive with fixed-page pagination (page numbers, per-page selector, record count) and infinite scroll (IntersectionObserver sentinel). Supports viewport scroll with sticky headers and window scroll. All items rendered in DOM (no virtualization) so text selection, Ctrl+F, and copy-paste work.
+- ✅ **Table + Pagination** - Table primitive with sortable headers, fixed-page pagination (page numbers, per-page selector, record count) and infinite scroll (IntersectionObserver sentinel). Supports viewport scroll with sticky headers and window scroll. All items rendered in DOM (no virtualization) so text selection, Ctrl+F, and copy-paste work.
 
-- ✅ **Data Hooks** - `usePaginatedData` and `useInfiniteData` manage search, filter, sort, and pagination state. `queryCapabilitiesFromOpenApi` auto-generates configuration from the OpenAPI spec (searchable fields, orderable fields, enum filters). Scroll position persisted in `history.state` for back/forward restoration. Optional shareable URL sync (`?page=3&search=acme`).
+- ✅ **Data Hooks** - `usePaginatedData` and `useInfiniteData` manage search, filter, sort, and pagination state. `usePaginatedData` takes any list query, and every list page uses it. `queryCapabilitiesFromOpenApi` auto-generates configuration from the OpenAPI spec (searchable fields, orderable fields, enum filters). Scroll position persisted in `history.state` for back/forward restoration. Optional shareable URL sync (`?page=3&search=acme`).
 
 - ✅ **Section Hash Navigation** - `useSectionHash` auto-discovers `data-section` elements via MutationObserver, syncs URL hash to most visible section. Dot-notation deep linking (`#usersTable.usr_abc123`) scrolls to specific rows.
 
@@ -744,33 +746,24 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Coming Soon (Ticketed Roadmap)
 
-- 🟣 SAML/SSO integration (ticket AUTH-001, schema/encryption ready, awaiting BetterAuth plugin)
-- 🟣 Email system completion (ticket COMM-001, depends on INFRA-002)
-- 🟣 Inquiry system UI (ticket FEAT-001, model refinement and onboarding flow)
-- 🟣 AI Providers unified layer (ticket FEAT-004, OpenAI/Anthropic/Gemini, tool calling, streaming)
-- 🟣 Visual permissions builder (ticket FEAT-008, depends on INFRA-002)
-- 🟣 File Management (ticket FEAT-009, upload pipeline, storage providers, scanning, metadata)
-- 🟣 Addresses (ticket FEAT-010, normalized model, validation, geocoding, international formatting)
-- 🟣 Notifications (ticket FEAT-012, app-events completion + delivery stack)
-- 🟡 Fiat Billing (ticket FIN-001, [PR #329](https://github.com/inixiative/template/pull/329): billing accounts, a provider-agnostic adapter with Polar.sh first, subscriptions, invoicing, tax)
-- 🟣 Web3 Payments + Wallets (ticket FIN-002, wallet connect, on-chain payments, token-gating)
-- 🟡 Rules builder: `@inixiative/rules-builder` 0.28.0 is installed; application-specific editors and remaining INFRA-002 work are separate
-- 🟣 CI/CD baseline hardening (ticket INFRA-003, after platform decisions stabilize)
-- ✅ App-event transport and WebSocket subscription authorization (INFRA-004); persisted notifications remain FEAT-012 work
-- 🟣 Platform baseline finalization (ticket INFRA-005, hosting/observability framework)
-- 🟣 Tenant isolation validation matrix (ticket INFRA-006)
-- 🟣 Data lifecycle operations (ticket INFRA-007, retention/export/delete)
-- 🟣 Disaster recovery and restore drills (ticket INFRA-008)
-- 🟣 Observability platform (ticket INFRA-009, error tracking and APM - Sentry/Datadog/Betterstack/New Relic/internal)
-- 🟣 Product analytics (ticket INFRA-010, user behavior tracking - OpenPanel/Mixpanel/internal)
-- 🟣 Storybook component showcase (ticket DEV-001, visual documentation for 50+ UI components)
-- 🟣 Visual JSON editor integration (ticket DEV-002, syntax highlighting, collapsible nodes, validation)
-- 🟣 Encryption key escrow & lifecycle (ticket FEAT-013, key backup, recovery, admin visibility)
-- 🟣 AI Developer Experience (ticket FEAT-014, skills, rules, agents, MCP servers for AI-native development)
-- 🟣 Mobile app template (React Native app with shared API/types)
-- 🟣 End-to-End Tests (Playwright/Cypress suite not configured)
-- 🟣 S3/AWS integration - client scaffolds exist
-- 🟣 Stripe integration - client scaffolds exist
+Finish files and billing first while work on the email builder continues. Custom fields and forms come next.
+
+| Timing | Project | Current state | Next milestone |
+|---|---|---|---|
+| First | Files | [Artifact sharing](./tickets/archived/FEAT-009-file-management.md) and [file versions](./tickets/archived/FEAT-029-file-storage-and-versioning.md) | Finish [bindings and copy-on-revoke](./tickets/FEAT-030-resource-bindings-and-lazy-copy.md), [webhooks](./tickets/FEAT-031-artifact-webhooks.md) and the [browser for sharing and version history](./tickets/FEAT-032-file-browser-ui.md). [#378](https://github.com/inixiative/template/pull/378) covers the first pass on bindings. |
+| First | Billing | [#329](https://github.com/inixiative/template/pull/329) is in review | Mount the [billing](./tickets/FIN-001-financial-fiat.md) controls, send usage events and propagate account redaction to Polar. Verify checkout, the portal, webhooks, usage and cancellation in the sandbox. Feature gating follows the flag work. |
+| In parallel | Email builder | Template and component APIs, rules, preflight checks, delivery and logs | Build the [visual editor](./tickets/COMM-001-email-system.md) for composing, previewing and saving templates and reusable components. |
+| Next | Custom fields and forms | Settings already use typed attributes. | Use those attributes for [tenant-defined fields](./tickets/FEAT-020-custom-fields-eav.md). Publish [versioned forms](./tickets/FEAT-037-forms.md) and review submissions through inquiries. |
+
+**Workflows** are a separate design question. Start with a case that needs several coordinated steps, such as [sending an invitation after a referral is approved](./tickets/FEAT-023-typed-inquiry-actions.md). Forms can ship independently of that work and of [member participation in customer relationships](./tickets/FEAT-039-members-as-customer-relationship-parties.md).
+
+**After fields and forms**, finish [segment editing and member management](./tickets/FEAT-021-segments.md). Segment rules, reconciliation, membership overrides and list pages already exist.
+
+**Deferred work** includes [feature flags](./tickets/FEAT-003-feature-flags.md) and [inheritance](./tickets/FEAT-022-feature-flag-inheritance.md). Revisit [persistent notifications](./tickets/FEAT-012-notifications.md) with a mobile app.
+
+**Engineering work** includes a separate [CI and deployment project](./tickets/INFRA-003-cicd.md). The [tenant isolation matrix](./tickets/INFRA-006-tenant-isolation-test-matrix.md) tracks additional verification. [Addresses](./tickets/FEAT-010-addresses.md) are deferred pending an international address survey.
+
+See the [backlog](./tickets/kanban-backlog.md) for other work, including SSO, localization, observability, retention and recovery. [Completed tickets](./tickets/archived/) preserve the original designs.
 
 ---
 

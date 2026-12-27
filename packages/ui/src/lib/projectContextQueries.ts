@@ -14,21 +14,14 @@ import {
   integrationReadManyProjectIntegrations,
   type MeCreateProjectData,
   type MeReadManyIntegrationsResponses,
-  type MeReadManyProjectsData,
   type MeReadManyProjectsResponses,
   meCreateProject,
-  meReadManyIntegrations,
-  meReadManyIntegrationsQueryKey,
   meReadManyProjects,
   meReadManyProjectsQueryKey,
   organizationCreateProject,
-  organizationReadManyIntegrations,
-  organizationReadManyIntegrationsQueryKey,
   organizationReadManyProjects,
   organizationReadManyProjectsQueryKey,
   organizationUserCreateProject,
-  organizationUserReadManyIntegrations,
-  organizationUserReadManyIntegrationsQueryKey,
   organizationUserReadManyProjects,
   organizationUserReadManyProjectsQueryKey,
   type ProjectCreateProjectIntegrationData,
@@ -44,29 +37,27 @@ import {
   projectReadQueryKey,
   projectUpdate,
   spaceCreateProject,
-  spaceReadManyIntegrations,
-  spaceReadManyIntegrationsQueryKey,
   spaceReadManyProjects,
   spaceReadManyProjectsQueryKey,
   spaceUserCreateProject,
-  spaceUserReadManyIntegrations,
-  spaceUserReadManyIntegrationsQueryKey,
   spaceUserReadManyProjects,
   spaceUserReadManyProjectsQueryKey,
 } from '@template/sdk';
+import { isAnyProviderOnePer } from '@template/shared/integrations/integrationOnePer';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
+import { integrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
-import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
+import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
   myOrganizationUser,
   mySpaceUser,
 } from '@template/ui/lib/myMembership';
+import { ownerIntegrationsQueryOptions } from '@template/ui/lib/ownerIntegrationsQueryOptions';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 
-export type ProjectListQuery = NonNullable<MeReadManyProjectsData['query']>;
 export type ProjectRecord = MeReadManyProjectsResponses[200]['data'][number];
 export type ProjectIntegrationRecord =
   ProjectReadManyProjectIntegrationsResponses[200]['data'][number];
@@ -74,7 +65,6 @@ export type IntegrationSummaryRecord = MeReadManyIntegrationsResponses[200]['dat
 
 type ReadManyProjectsOptions = Parameters<typeof meReadManyProjects>[0];
 type CreateProjectOptions = Parameters<typeof meCreateProject>[0];
-type ReadManyIntegrationsOptions = Parameters<typeof meReadManyIntegrations>[0];
 
 type ProjectUpdateVariables = Pick<ProjectUpdateData, 'path' | 'body'>;
 type ProjectCreateIntegrationVariables = Pick<ProjectCreateProjectIntegrationData, 'path' | 'body'>;
@@ -89,13 +79,12 @@ const deleteProject = mutation({
 
 const buildProjectOwnerQueries = (
   ownerModel: ProjectOwnerModel,
-  readManyQueryKey: (query?: ProjectListQuery) => QueryKey,
+  queryKey: QueryKey,
   readMany: (opts: ReadManyProjectsOptions) => ReturnType<typeof meReadManyProjects<true>>,
   create: (opts: CreateProjectOptions) => ReturnType<typeof meCreateProject<true>>,
 ) => ({
   owner: { ownerModel },
-  readManyQueryKey,
-  readManyQueryFn: apiQuery(readMany),
+  readMany: query({ queryKey, queryFn: apiQuery(readMany) }),
   create: mutation({ mutationFn: apiMutation(create) }),
   delete: deleteProject,
 });
@@ -107,7 +96,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
   user: () =>
     buildProjectOwnerQueries(
       'User',
-      (query) => meReadManyProjectsQueryKey({ query }),
+      meReadManyProjectsQueryKey(),
       (opts) => meReadManyProjects({ ...opts, throwOnError: true }),
       (opts) => meCreateProject({ ...opts, throwOnError: true }),
     ),
@@ -116,7 +105,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
       const path = { id: organization.id };
       return buildProjectOwnerQueries(
         'Organization',
-        (query) => organizationReadManyProjectsQueryKey({ path, query }),
+        organizationReadManyProjectsQueryKey({ path }),
         (opts) => organizationReadManyProjects({ ...opts, path, throwOnError: true }),
         (opts) => organizationCreateProject({ ...opts, path, throwOnError: true }),
       );
@@ -124,7 +113,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
     const path = { id: myOrganizationUser(organization.id).id };
     return buildProjectOwnerQueries(
       'OrganizationUser',
-      (query) => organizationUserReadManyProjectsQueryKey({ path, query }),
+      organizationUserReadManyProjectsQueryKey({ path }),
       (opts) => organizationUserReadManyProjects({ ...opts, path, throwOnError: true }),
       (opts) => organizationUserCreateProject({ ...opts, path, throwOnError: true }),
     );
@@ -134,7 +123,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
       const path = { id: space.id };
       return buildProjectOwnerQueries(
         'Space',
-        (query) => spaceReadManyProjectsQueryKey({ path, query }),
+        spaceReadManyProjectsQueryKey({ path }),
         (opts) => spaceReadManyProjects({ ...opts, path, throwOnError: true }),
         (opts) => spaceCreateProject({ ...opts, path, throwOnError: true }),
       );
@@ -142,12 +131,14 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
     const path = { id: mySpaceUser(space.id).id };
     return buildProjectOwnerQueries(
       'SpaceUser',
-      (query) => spaceUserReadManyProjectsQueryKey({ path, query }),
+      spaceUserReadManyProjectsQueryKey({ path }),
       (opts) => spaceUserReadManyProjects({ ...opts, path, throwOnError: true }),
       (opts) => spaceUserCreateProject({ ...opts, path, throwOnError: true }),
     );
   },
 });
+
+const everyRow = { query: { pageSize: 1000 } };
 
 export type ProjectCreateBody = MeCreateProjectData['body'];
 
@@ -166,13 +157,13 @@ export const projectUpdateMutationFn = apiMutation(
 export const projectReadManyProjectIntegrationsQueryOptions = (projectId: string) => ({
   queryKey: projectReadManyProjectIntegrationsQueryKey({
     path: { id: projectId },
-    query: { pageSize: 100 },
+    ...everyRow,
   }),
   queryFn: apiQuery((opts: Parameters<typeof projectReadManyProjectIntegrations>[0]) =>
     projectReadManyProjectIntegrations({
       ...opts,
       path: { id: projectId },
-      query: { pageSize: 100 },
+      ...everyRow,
       throwOnError: true,
     }),
   ),
@@ -191,13 +182,13 @@ export const projectIntegrationDeleteMutationFn = apiMutation(
 export const integrationReadManyIntegrationResourcesQueryOptions = (integrationId: string) => ({
   queryKey: integrationReadManyIntegrationResourcesQueryKey({
     path: { id: integrationId },
-    query: { pageSize: 100 },
+    ...everyRow,
   }),
   queryFn: apiQuery((opts: Parameters<typeof integrationReadManyIntegrationResources>[0]) =>
     integrationReadManyIntegrationResources({
       ...opts,
       path: { id: integrationId },
-      query: { pageSize: 100 },
+      ...everyRow,
       throwOnError: true,
     }),
   ),
@@ -206,7 +197,7 @@ export const integrationReadManyIntegrationResourcesQueryOptions = (integrationI
 export const integrationReadManyProjectIntegrationsQueryOptions = (integrationId: string) =>
   apiBatchQuery(integrationReadManyProjectIntegrations<true>, {
     path: { id: integrationId },
-    query: { pageSize: 100 },
+    ...everyRow,
   });
 
 export const integrationCreateManyProjectIntegrationsMutationFn = apiMutation(
@@ -258,112 +249,89 @@ export const projectListQueryKeysForProject = (
   }
 };
 
-export type ConnectableIntegrationScope = {
+type ConnectableIntegrationScope = {
   key: string;
   label: string;
   ownerModel: IntegrationOwnerModel;
-  queryKey: QueryKey;
-  queryFn: ReturnType<
-    typeof apiQuery<
-      (opts: ReadManyIntegrationsOptions) => ReturnType<typeof meReadManyIntegrations<true>>
-    >
-  >;
+  query: ReturnType<typeof ownerIntegrationsQueryOptions>;
 };
 
 /**
- * Returns the ordered containment scopes whose Integrations are legally connectable to `project`
- * (mirroring `projectIntegrationOwner` DB hook invariants):
- * - User -> [Personal] (only when the acting user owns the personal project)
- * - Organization -> [Organization]
- * - Space -> [Space, Organization]
- * - OrganizationUser -> [Your integrations in {org} (when self), Organization]
- * - SpaceUser -> [Your integrations in {space} (when self), Space, Your integrations in {org} (when self), Organization]
+ * Returns the owners whose Integrations to look through for one to connect to `project`, nearest
+ * first. `isProjectCompatibleWithIntegration` says which of those Integrations may connect.
+ * - User -> [Personal*]
+ * - Organization, OrganizationUser -> [Your integrations in {org}*, Organization]
+ * - Space, SpaceUser -> [Your integrations in {space}*, Space, Your integrations in {org}*, Organization]
+ *
+ * *Only on your own project, or on one no person owns when some provider is `projectPerUser`.
  */
 export const connectableIntegrationScopesForProject = (
   project: ProjectRecord,
   auth: IntegrationScopeAuth,
 ): ConnectableIntegrationScope[] => {
   const scopes: ConnectableIntegrationScope[] = [];
-  const query = { pageSize: 100 };
-  const isOwnMemberProject = Boolean(project.userId && auth.user?.id === project.userId);
+  const offersYourOwn = project.userId
+    ? project.userId === auth.user?.id
+    : isAnyProviderOnePer('projectPerUser');
   const orgName = project.organizationId
     ? (auth.organizations?.[project.organizationId]?.name ?? 'Organization')
     : 'Organization';
   const spaceName = project.spaceId ? (auth.spaces?.[project.spaceId]?.name ?? 'Space') : 'Space';
 
   if (project.ownerModel === 'User') {
-    if (isOwnMemberProject) {
+    if (offersYourOwn) {
       scopes.push({
         key: 'user',
         label: 'Personal integrations',
         ownerModel: 'User',
-        queryKey: meReadManyIntegrationsQueryKey({ query }),
-        queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-          meReadManyIntegrations({ ...opts, query, throwOnError: true }),
-        ),
+        query: ownerIntegrationsQueryOptions(integrationOwnerQueries.User()),
       });
     }
     return scopes;
   }
 
-  if (project.ownerModel === 'SpaceUser' && project.spaceId && isOwnMemberProject) {
+  if (project.spaceId && offersYourOwn) {
     const spaceMember = auth.spaceUsers?.[project.spaceId];
     if (spaceMember) {
-      const path = { id: spaceMember.id };
       scopes.push({
         key: `spaceUser:${spaceMember.id}`,
         label: `Your integrations in ${spaceName}`,
         ownerModel: 'SpaceUser',
-        queryKey: spaceUserReadManyIntegrationsQueryKey({ path, query }),
-        queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-          spaceUserReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
-        ),
+        query: ownerIntegrationsQueryOptions(integrationOwnerQueries.SpaceUser(spaceMember.id)),
       });
     }
   }
 
-  if ((project.ownerModel === 'Space' || project.ownerModel === 'SpaceUser') && project.spaceId) {
-    const path = { id: project.spaceId };
+  if (project.spaceId) {
     scopes.push({
       key: `space:${project.spaceId}`,
       label: `${spaceName} integrations`,
       ownerModel: 'Space',
-      queryKey: spaceReadManyIntegrationsQueryKey({ path, query }),
-      queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-        spaceReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
-      ),
+      query: ownerIntegrationsQueryOptions(integrationOwnerQueries.Space(project.spaceId)),
     });
   }
 
-  if (
-    (project.ownerModel === 'OrganizationUser' || project.ownerModel === 'SpaceUser') &&
-    project.organizationId &&
-    isOwnMemberProject
-  ) {
+  if (project.organizationId && offersYourOwn) {
     const orgMember = auth.organizationUsers?.[project.organizationId];
     if (orgMember) {
-      const path = { id: orgMember.id };
       scopes.push({
         key: `organizationUser:${orgMember.id}`,
         label: `Your integrations in ${orgName}`,
         ownerModel: 'OrganizationUser',
-        queryKey: organizationUserReadManyIntegrationsQueryKey({ path, query }),
-        queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-          organizationUserReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
+        query: ownerIntegrationsQueryOptions(
+          integrationOwnerQueries.OrganizationUser(orgMember.id),
         ),
       });
     }
   }
 
   if (project.organizationId) {
-    const path = { id: project.organizationId };
     scopes.push({
       key: `organization:${project.organizationId}`,
       label: `${orgName} integrations`,
       ownerModel: 'Organization',
-      queryKey: organizationReadManyIntegrationsQueryKey({ path, query }),
-      queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-        organizationReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
+      query: ownerIntegrationsQueryOptions(
+        integrationOwnerQueries.Organization(project.organizationId),
       ),
     });
   }

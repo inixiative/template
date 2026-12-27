@@ -12,7 +12,6 @@ import {
   DEFAULT_RECIPIENT_NARROWING,
   EMAIL_SURFACE_ROOT,
   emailLens,
-  emailRuleDecoration,
   emailRuleReferences,
   emailRuleVocabularyIssues,
   emailSurface,
@@ -416,20 +415,6 @@ describe('emailSurface — the four lenses composed for the builder', () => {
       ),
     ).toBe(false);
     expect(ok(exists('recipient.organizationUsers.organization.name'))).toBe(false);
-  });
-
-  it('derives one facet per slot present', () => {
-    expect(emailRuleDecoration(emailLens({ sender: lensFor('Organization') })).facets).toEqual([
-      { path: 'sender', label: 'Sender' },
-      { path: 'recipient', label: 'Recipient' },
-      { path: 'data', label: 'Data' },
-      { path: 'system', label: 'System' },
-    ]);
-    expect(emailRuleDecoration(emailLens()).facets.map((facet) => facet.path)).toEqual([
-      'recipient',
-      'data',
-      'system',
-    ]);
   });
 });
 

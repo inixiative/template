@@ -7,7 +7,7 @@
 import type { MeReadResponses } from '@template/sdk';
 import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
 import type { ResetPasswordInput, ResetPasswordResult } from '@template/ui/lib/auth/resetPassword';
-import type { AuthMethod, SignInResult, SignUpResult } from '@template/ui/lib/auth/types';
+import type { AuthMethod, SignInResult } from '@template/ui/lib/auth/types';
 import type { createAuthClient } from 'better-auth/client';
 import type { oneTimeTokenClient } from 'better-auth/client/plugins';
 
@@ -46,15 +46,13 @@ export type AuthSlice = {
     refreshMe: () => Promise<void>;
     signIn: (method: AuthMethod) => Promise<SignInResult>;
     completeOAuthSignIn: (oneTimeToken: string) => Promise<void>;
-    sendVerificationEmail: (email: string) => Promise<void>;
     requestPasswordReset: (email: string) => Promise<void>;
     resetPassword: (input: ResetPasswordInput) => Promise<ResetPasswordResult>;
     applyUpgradedJwt: (
       jwt: { token: string; expiresAt: string } | null | undefined,
       clearTwoFactorAction?: boolean,
     ) => void;
-    setTwoFactorAction: (action: TwoFactorAction | null) => void;
-    signUp: (method: AuthMethod) => Promise<SignUpResult>;
+    signUp: (method: AuthMethod) => Promise<SignInResult>;
     setStrategy: (strategy: AuthStrategy) => void;
     setSpoof: (email: string | null) => Promise<void>;
     logout: () => Promise<void>;

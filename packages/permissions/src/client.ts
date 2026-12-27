@@ -65,13 +65,16 @@ export type InquiryAction = (typeof InquiryAction)[keyof typeof InquiryAction];
 
 export type MemberAction = 'changeEntitlements' | 'delete';
 
+export type ProjectAction = 'readIntegrations';
+
 export type Action =
   | UserAction
   | OrganizationAction
   | SpaceAction
   | TokenAction
   | InquiryAction
-  | MemberAction;
+  | MemberAction
+  | ProjectAction;
 
 export { ActorModel };
 

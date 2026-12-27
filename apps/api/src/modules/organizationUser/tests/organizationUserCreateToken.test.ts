@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { OrganizationUser, User } from '@template/db/generated/client/client';
 import { cleanupTouchedTables, createOrganizationUser } from '@template/db/test';
 import { organizationUserRouter } from '#/modules/organizationUser';
@@ -11,7 +12,6 @@ type CreateTokenResponse = z.infer<typeof organizationUserCreateTokenRoute.respo
 
 describe('POST /api/v1/organizationUser/:id/token', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let orgUser: OrganizationUser;
 
@@ -26,7 +26,6 @@ describe('POST /api/v1/organizationUser/:id/token', () => {
       mount: [(app) => app.route('/api/v1/organizationUser', organizationUserRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

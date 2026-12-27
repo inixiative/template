@@ -15,6 +15,7 @@ import {
   type OrganizationUserReadManyTokensResponse,
 } from '@template/sdk';
 import { TokensPage } from '@template/ui/pages/TokensPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { baseRecordFields } from '@template/ui/test/baseRecordFields';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -100,10 +101,10 @@ test('creating a token reveals the key once and lists its expiry without ever ca
     async ({ queryClient }) => {
       const checkList = () =>
         waitFor(() => {
-          const cached = queryClient.getQueryData<MeReadManyTokensResponse>(
-            meReadManyTokensQueryKey(),
-          )?.data;
-          expect(cached?.map((row) => row.id).sort()).toEqual(rows.map((row) => row.id).sort());
+          const [[, cached] = []] = queryClient.getQueriesData<MeReadManyTokensResponse>({
+            queryKey: meReadManyTokensQueryKey(),
+          });
+          expect(cached?.data.map(({ id }) => id).sort()).toEqual(rows.map(({ id }) => id).sort());
         });
       const queriesHoldingKey = new Set<string>();
       queryClient.getQueryCache().subscribe(({ query }) => {
@@ -161,6 +162,7 @@ test('a 204 removes exactly the requested token', async () => {
     },
     async ({ queryClient }) => {
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Old token' }));
+      await answerConfirmation('Delete token');
       await waitFor(() =>
         expect(
           queryClient

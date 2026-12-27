@@ -1,10 +1,10 @@
 /**
  * @atlas
- * @kind component
+ * @kind page
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
+
 import type {
   MeReadManySegmentMembershipsResponse,
   MeReadManySegmentsResponse,
@@ -13,7 +13,9 @@ import type {
   SpaceReadManySegmentMembershipsResponse,
   SpaceReadManySegmentsResponse,
 } from '@template/sdk';
-import { Page, SkeletonText, Table } from '@template/ui/components';
+import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
+import { usePaginatedData } from '@template/ui/hooks';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { segmentContextQueries } from '@template/ui/lib/segmentContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -27,8 +29,6 @@ type Membership =
   | MeReadManySegmentMembershipsResponse['data'][number]
   | OrganizationReadManySegmentMembershipsResponse['data'][number]
   | SpaceReadManySegmentMembershipsResponse['data'][number];
-
-const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
 const ownedColumns = [
   {
@@ -64,7 +64,7 @@ const ownedColumns = [
     label: 'Created',
     skeleton: <SkeletonText width="5.5rem" />,
     render: (segment: OwnedSegment) => (
-      <span className="text-muted-foreground">{formatDate(segment.createdAt)}</span>
+      <span className="text-muted-foreground">{formatLocalDate(segment.createdAt)}</span>
     ),
   },
 ];
@@ -91,7 +91,7 @@ const membershipColumns = [
     label: 'Since',
     skeleton: <SkeletonText width="5.5rem" />,
     render: (membership: Membership) => (
-      <span className="text-muted-foreground">{formatDate(membership.createdAt)}</span>
+      <span className="text-muted-foreground">{formatLocalDate(membership.createdAt)}</span>
     ),
   },
 ];
@@ -99,19 +99,8 @@ const membershipColumns = [
 export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const segmentQueries = segmentContextQueries(context);
-
-  const owned = useQuery({
-    queryKey: segmentQueries.owned.queryKey,
-    queryFn: segmentQueries.owned.queryFn,
-    enabled: view === 'owned',
-  });
-  const memberships = useQuery({
-    queryKey: segmentQueries.memberships.queryKey,
-    queryFn: segmentQueries.memberships.queryFn,
-    enabled: view === 'memberships',
-  });
-
-  const isLoading = view === 'owned' ? owned.isLoading : memberships.isLoading;
+  const paginatedOwnedSegments = usePaginatedData(segmentQueries.owned);
+  const paginatedMemberships = usePaginatedData(segmentQueries.memberships);
 
   return (
     <Page
@@ -123,29 +112,39 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
       }
     >
       {view === 'owned' ? (
-        <Table
-          columns={ownedColumns}
-          data={owned.data?.data ?? []}
-          keyExtractor={(segment) => segment.id}
-          emptyMessage="No segments yet"
-          empty={{
-            icon: 'lucide:filter',
-            description: 'Segments you define will be listed here along with their rule status.',
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={paginatedOwnedSegments.query}>
+          {(segments) => (
+            <Table
+              columns={ownedColumns}
+              data={segments?.data}
+              keyExtractor={(segment) => segment.id}
+              pagination={paginatedOwnedSegments.pagination}
+              emptyMessage="No segments yet"
+              empty={{
+                icon: 'lucide:filter',
+                description:
+                  'Segments you define will be listed here along with their rule status.',
+              }}
+            />
+          )}
+        </Skeleton>
       ) : (
-        <Table
-          columns={membershipColumns}
-          data={memberships.data?.data ?? []}
-          keyExtractor={(membership) => membership.id}
-          emptyMessage="Not a member of any segment"
-          empty={{
-            icon: 'lucide:users-round',
-            description: 'When a provider adds you to one of their segments, it will show up here.',
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={paginatedMemberships.query}>
+          {(memberships) => (
+            <Table
+              columns={membershipColumns}
+              data={memberships?.data}
+              keyExtractor={(membership) => membership.id}
+              pagination={paginatedMemberships.pagination}
+              emptyMessage="Not a member of any segment"
+              empty={{
+                icon: 'lucide:users-round',
+                description:
+                  'When a provider adds you to one of their segments, it will show up here.',
+              }}
+            />
+          )}
+        </Skeleton>
       )}
     </Page>
   );

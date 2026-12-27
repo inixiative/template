@@ -4,6 +4,8 @@
  * @partOf primitive:ui
  * @uses none
  */
+import type { OrderByItem } from '@template/shared/orderBy';
+import type { TableSortProps } from '@template/ui/components/primitives/Table';
 import { buildFilterQuery, type FilterState } from '@template/ui/lib/buildFilterQuery';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { omit } from 'es-toolkit';
@@ -11,13 +13,14 @@ import { useMemo, useState } from 'react';
 
 export type ListSearchFilterAndOrderInitialState = {
   search?: string;
-  orderBy?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  orderBy?: OrderByItem[];
 };
 
 export type ListSearchFilterAndOrderState = {
   search: string;
   filters: Record<string, FilterState>;
-  orderBy: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  orderBy: OrderByItem[];
+  sort: TableSortProps;
   setSearch: (s: string) => void;
   setFilter: (field: string, state: FilterState | null) => void;
   toggleOrderBy: (field: string) => void;
@@ -26,14 +29,14 @@ export type ListSearchFilterAndOrderState = {
 };
 
 export const useListSearchFilterAndOrderState = (
-  config: ListQueryCapabilities,
+  config?: ListQueryCapabilities,
   onFiltersChange?: () => void,
   initialState?: ListSearchFilterAndOrderInitialState,
 ): ListSearchFilterAndOrderState => {
   const [search, setSearchRaw] = useState(initialState?.search ?? '');
   const [filters, setFilters] = useState<Record<string, FilterState>>({});
-  const [orderBy, setOrderByState] = useState<Array<{ field: string; direction: 'asc' | 'desc' }>>(
-    initialState?.orderBy ?? config.defaultOrderBy ?? [],
+  const [orderBy, setOrderByState] = useState<OrderByItem[]>(
+    initialState?.orderBy ?? config?.defaultOrderBy ?? [],
   );
 
   const setSearch = (s: string) => {
@@ -55,11 +58,10 @@ export const useListSearchFilterAndOrderState = (
 
   const toggleOrderBy = (field: string) => {
     setOrderByState((prev) => {
-      const existing = prev.find((o) => o.field === field);
-      if (!existing) return [...prev, { field, direction: 'asc' }];
-      if (existing.direction === 'asc')
-        return prev.map((o) => (o.field === field ? { ...o, direction: 'desc' } : o));
-      return prev.filter((o) => o.field !== field);
+      const current = prev[0];
+      if (!current || current.field !== field) return [{ field, direction: 'asc' }];
+      if (current.direction === 'asc') return [{ field, direction: 'desc' }];
+      return [];
     });
     onFiltersChange?.();
   };
@@ -67,22 +69,29 @@ export const useListSearchFilterAndOrderState = (
   const reset = () => {
     setSearchRaw('');
     setFilters({});
-    setOrderByState(config.defaultOrderBy ?? []);
+    setOrderByState(config?.defaultOrderBy ?? []);
     onFiltersChange?.();
   };
 
-  const { searchableFields } = config;
+  const searchableFields = config?.searchableFields;
 
   const filterQuery = useMemo(
-    () => buildFilterQuery(search, searchableFields, filters, orderBy),
+    () => buildFilterQuery(search, searchableFields ?? [], filters, orderBy),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [search, searchableFields, filters, orderBy],
+  );
+
+  const sort: TableSortProps = useMemo(
+    () => ({ orderBy, onToggle: toggleOrderBy }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderBy],
   );
 
   return {
     search,
     filters,
     orderBy,
+    sort,
     setSearch,
     setFilter,
     toggleOrderBy,

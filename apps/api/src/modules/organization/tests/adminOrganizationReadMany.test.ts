@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { Organization, User } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import { cleanupTouchedTables, createOrganization, createUser } from '@template/db/test';
@@ -12,7 +13,6 @@ type ReadManyResponse = z.infer<typeof adminOrganizationReadManyRoute.responseSc
 
 describe('GET /api/admin/organization', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
   let orgA: Organization;
 
@@ -31,7 +31,6 @@ describe('GET /api/admin/organization', () => {
       mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

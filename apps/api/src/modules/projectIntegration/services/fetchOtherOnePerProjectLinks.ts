@@ -10,9 +10,11 @@ import { isIntegrationOnePer } from '@template/shared/integrations/integrationOn
 
 export const fetchOtherOnePerProjectLinks = async (
   projectIds: readonly string[],
-  integration: Pick<Integration, 'id' | 'provider'>,
+  integration: Pick<Integration, 'id' | 'provider' | 'userId'>,
 ): Promise<Array<{ projectId: string; integrationId: string }>> => {
-  if (!isIntegrationOnePer(integration.provider, 'project') || projectIds.length === 0) return [];
+  const perUser = isIntegrationOnePer(integration.provider, 'projectPerUser');
+  if (!perUser && !isIntegrationOnePer(integration.provider, 'project')) return [];
+  if (projectIds.length === 0) return [];
   await db.findForUpdate(
     'ProjectIntegration',
     { projectId: { in: [...projectIds] } },
@@ -22,7 +24,10 @@ export const fetchOtherOnePerProjectLinks = async (
     where: {
       projectId: { in: [...projectIds] },
       integrationId: { not: integration.id },
-      integration: { provider: integration.provider },
+      integration: {
+        provider: integration.provider,
+        ...(perUser ? { userId: integration.userId } : {}),
+      },
     },
     select: { projectId: true, integrationId: true },
   });

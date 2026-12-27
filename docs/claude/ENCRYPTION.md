@@ -350,10 +350,10 @@ type DecryptInput = DecryptFieldInput<'authProvider', 'secrets'>;
 const decrypted = await decryptField(modelName, keyName, record as DecryptInput);
 ```
 
-**RuntimeDelegate**: Dynamic Prisma model access requires one cast:
+**RuntimeDelegate**: Dynamic Prisma model access uses `db.delegate()` (which returns `RuntimeDelegate`):
 
 ```typescript
-const delegate = db[modelConfig.model] as unknown as RuntimeDelegate;
+const delegate = db.delegate(modelConfig.model);
 const records = await delegate.findMany({ where: { ... } });
 ```
 
@@ -376,13 +376,26 @@ interface EncryptedFieldData {
 
 ```typescript
 // apps/api/src/jobs/makeSingletonJob.ts
-export const makeSingletonJob = <T>(handler: JobHandler<T>) => {
-  return async (ctx, ...args) => {
-    const identifier = (ctx.job.data as { id?: string })?.id ?? ctx.job.name;
+export const makeSingletonJob = <TPayload = void>(
+  definition: JobHandler<TPayload> | StagedJob<TPayload>,
+  { lockKey }: SingletonJobOptions<TPayload> = {},
+): SingletonJobHandler<TPayload> => {
+  const handler = toJobHandler(definition);
+  const singleton: SingletonJobHandler<TPayload> = async (ctx, ...args) => {
+    const identifier = lockKey
+      ? `${ctx.job.name}:${lockKey(args[0] as TPayload)}`
+      : ((ctx.job.data as { id?: string } | undefined)?.id ?? ctx.job.name);
     if (!identifier) throw new Error('Singleton job missing id and name');
 
-    // Cross-process Redis lock (heartbeated TTL + fenced release) — see makeLock.
-    const lock = makeLock({ service: 'job-singleton', identifier, ttlMs: 300_000, heartbeatMs: 60_000 });
+    // Cross-process Redis lock on the queue connection (heartbeated TTL + fenced release) — see makeLock.
+    const lock = makeLock({
+      service: 'job-singleton',
+      identifier,
+      redis: ctx.queue.redis,
+      ttlMs: 300_000,
+      heartbeatMs: 60_000,
+      onLockLost: () => log.error('singletonJob.lockLost', { jobId: ctx.job.id, identifier }),
+    });
     if (!(await lock.acquire())) return; // another worker already running
 
     try {
@@ -391,10 +404,13 @@ export const makeSingletonJob = <T>(handler: JobHandler<T>) => {
       await lock.release();
     }
   };
+  singleton.singletonKey = (payload, { id }) => (lockKey ? lockKey(payload) : id);
+  singleton.lane = handler.lane;
+  return singleton;
 };
 ```
 
-**Works for**: Any job with an `id` (cron or ad-hoc)
+**Works for**: Any job via `lockKey` (per payload key), `data.id` (cron), or `job.name` (ad-hoc)
 
 ### Rotation Job Flow
 

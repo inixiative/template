@@ -2,11 +2,13 @@
  * @atlas
  * @kind service
  * @partOf feature:segment
- * @uses infrastructure:prisma
+ * @uses infrastructure:prisma, primitive:shared
  */
 import { isEqualValue } from '@inixiative/json-rules';
 import type { Segment } from '@template/db/generated/client/client';
 import { SegmentType } from '@template/db/generated/client/enums';
+import { log } from '@template/shared/logger';
+import { RuleDegradedError } from '@template/shared/rules';
 import {
   applyMembershipDiff,
   type MembershipDiff,
@@ -30,10 +32,18 @@ export const segmentNeedsReconcile = (segment: Segment, previous?: Segment): boo
 
 export const reconcileSegment = async (
   segment: Segment,
-  signal?: AbortSignal,
+  { within, signal }: { within?: string[]; signal?: AbortSignal } = {},
 ): Promise<MembershipDiff> => {
-  if (!isReconcilable(segment)) return { added: [], removed: [] };
-  const matching = await evaluateSegment(segment);
-  if (signal?.aborted) return { added: [], removed: [] };
-  return applyMembershipDiff({ segmentId: segment.id, matching, signal });
+  const unchanged: MembershipDiff = { added: [], removed: [] };
+  if (!isReconcilable(segment) || within?.length === 0) return unchanged;
+  let matching: string[];
+  try {
+    matching = await evaluateSegment(segment, within);
+  } catch (error) {
+    if (!(error instanceof RuleDegradedError)) throw error;
+    log.warn(`reconcileSegment: ${error.message}`);
+    return unchanged;
+  }
+  if (signal?.aborted) return unchanged;
+  return applyMembershipDiff({ segmentId: segment.id, matching, within, signal });
 };

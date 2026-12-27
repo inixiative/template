@@ -18,6 +18,7 @@ import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/st
 import { AttributeValidationError } from '@template/shared/attributes';
 import { log } from '@template/shared/logger';
 import { isTest } from '@template/shared/utils';
+import { lowerCase } from 'es-toolkit';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { errorReporter } from '#/lib/errorReporter';
@@ -53,10 +54,10 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
   }
 
   if (isUniqueConstraintError(err)) {
-    const target = (err.meta?.target as string[])?.join(', ') || 'unknown';
+    const model = lowerCase((err.meta?.modelName as string | undefined) ?? 'record');
     return respondAppError(
       c,
-      makeError({ status: 409, message: `Resource already exists: ${target}` }),
+      makeError({ status: 409, message: `A matching ${model} already exists` }),
     );
   }
 

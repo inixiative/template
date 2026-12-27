@@ -4,9 +4,11 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:integrations
  */
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { integrationReadResponseSchema } from '#/modules/integration/schemas/integrationSchemas';
+import {
+  integrationListFilterLens,
+  integrationReadResponseSchema,
+} from '#/modules/integration/schemas/integrationSchemas';
 import { Modules } from '#/modules/modules';
 
 export const organizationUserReadManyIntegrationsRoute = readRoute({
@@ -14,7 +16,7 @@ export const organizationUserReadManyIntegrationsRoute = readRoute({
   submodel: Modules.integration,
   many: true,
   paginate: true,
-  filterLens: { parent: lensFor('Integration') },
+  filterLens: integrationListFilterLens,
   responseSchema: integrationReadResponseSchema,
   submodelPermission: 'read',
 });

@@ -5,6 +5,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import type { Permix } from '@template/permissions/client';
 import { createAuthSlice } from '@template/ui/store/slices/auth';
+import { createEditorsSlice } from '@template/ui/store/slices/editors';
 import { createNavigationSlice } from '@template/ui/store/slices/navigation';
 import { createQueryClientAndWebsocketSlice } from '@template/ui/store/slices/queryClientAndWebsocket';
 import { createTenantSlice } from '@template/ui/store/slices/tenant';
@@ -61,6 +62,9 @@ export const createTestStore = (initialState?: Partial<AppStore>) => {
 
     // Auth slice (real implementation)
     ...createAuthSlice(set, get, {} as StoreApi<AppStore>),
+
+    // Editors slice (real implementation)
+    ...createEditorsSlice(set, get, {} as StoreApi<AppStore>),
 
     // Tenant slice (real implementation)
     ...createTenantSlice(set, get, {} as StoreApi<AppStore>),

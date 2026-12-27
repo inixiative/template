@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization, Space, SpaceUser } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -22,7 +23,6 @@ const mount: MountFn[] = [(app) => app.route('/api/v1/space', spaceRouter)];
 
 describe('handler: updateSpace — validate', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let space: Space;
   let spaceUser: SpaceUser;
@@ -54,7 +54,6 @@ describe('handler: updateSpace — validate', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

@@ -58,14 +58,18 @@ Both wrap an SDK call in `makeAuthenticatedApiFetch`, which:
 
 ```typescript
 import { organizationRead, organizationReadQueryKey } from '@template/sdk';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import { apiQuery } from '@template/ui/lib';
 
-const { data } = useQuery({
+const organizationQuery = queryOptions({
   queryKey: organizationReadQueryKey({ path: { id } }),
   queryFn: apiQuery((opts: Parameters<typeof organizationRead>[0]) => organizationRead(opts)),
 });
+
+<Skeleton query={organizationQuery}>{(organization) => …}</Skeleton>
 ```
+
+Pages and components read through `Skeleton`, which handles loading and failure ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)); hooks may call `useQuery`.
 
 `apiMutation(fn)` returns a `mutationFn` that takes the request options as its variables:
 
@@ -100,7 +104,7 @@ export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>(
 const slot = sentInquiryContextQueries(tenant.context, { query });
 ```
 
-A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`.
+A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment,customerRelationship}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`.
 
 ## Optimistic Mutations
 
@@ -112,7 +116,7 @@ Why: the user sees the change instantly, and one wrapper owns snapshot, rollback
 
 `useOptimisticMutation({ mutationFn, targets, mutationOptions? })` applies each target's `optimisticUpdate` to its query on mutate, rolls back on error, runs the target's `reconcile` with the response on success, and invalidates the target query on settle (unless `invalidateOnSettled: false`). `targets` can be a function of the variables.
 
-For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse?, itemId?, listKey? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item. Pass `itemId` to a delete whose route id sits on a nested record (removing a member takes the `organizationUser` id, while the row is the user), and `listKey` when `data` holds several named lists (`{ data: { organization, platform } }`).
+For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse?, itemId?, listKey? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item; it goes first, on the first page, because the API lists newest first. The target names the list, not one page of it: every cached page of that list changes and rolls back together. A page's total follows its own rows; the other pages' totals catch up when the list refetches on settle. A filtered copy of the list is left alone and refetched. Pass `itemId` to a delete whose route id sits on a nested record (removing a member takes the `organizationUser` id, while the row is the user), and `listKey` when `data` holds several named lists (`{ data: { organization, platform } }`). For the page of one record, `createOptimisticRecordTarget({ queryKey })` merges `variables.body` into it.
 
 ```typescript
 const deleteMutation = useOptimisticMutation({
@@ -146,8 +150,8 @@ queryCapabilitiesFromOpenApi(operationId)     → ListQueryCapabilities (searcha
     ↓
 useListSearchFilterAndOrderState(config)          → shared search/filter/sort state + filterQuery
     ↓
-usePaginatedData({ config })    → filters + page/pageSize + scroll restore + URL sync
-useInfiniteData({ config })     → filters + TanStack infinite query + scroll restore
+usePaginatedData(query, { config })    → filters + page/pageSize + scroll restore + URL sync
+useInfiniteData({ config })            → filters + TanStack infinite query + scroll restore
     ↓
 Table / Pagination / any renderer
 ```
@@ -179,25 +183,53 @@ queryCapabilitiesFromOpenApi('operationId', {
 
 ### usePaginatedData — Page-Number Pagination
 
+**Location:** `packages/ui/src/hooks/usePaginatedData.ts`
+
+A list endpoint answers with 10 rows unless asked for more, so a page that reads one without paging hides the 11th row. Pass the list's query through this hook, and give `query` to `Skeleton` and `pagination` to `Table`:
+
 ```typescript
-import { usePaginatedData } from '@template/ui/hooks';
+const paginatedWebhooks = usePaginatedData(webhookContextQueries(context).readMany);
 
-const data = usePaginatedData({
-  config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
-  sectionId: 'orgs',          // scroll restore + section hash
-  shareableUrl: true,          // ?page=3&search=acme in URL
-});
-
-<Table
-  columns={columns}
-  data={items}
-  keyExtractor={(o) => o.id}
-  pagination={data.paginationProps(total)}
-  {...data.layoutProps}
-/>
+<Skeleton query={paginatedWebhooks.query}>
+  {(webhooks) => (
+    <Table columns={columns} data={webhooks?.data ?? []} pagination={paginatedWebhooks.pagination} … />
+  )}
+</Skeleton>
 ```
 
-Options: `config`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `query`, `paginationProps(total, pageSizeOptions?)`, `layoutProps`, `sectionId`, `scrollRef`.
+- `pagination` is undefined while the whole list is in view at 20 rows a page, so a short list shows no controls. They stay when the user picks a larger page, so the choice can be undone.
+- The current rows stay until the next page arrives. They are never carried over to another list, such as the next organization's or another search.
+- When the list changes on the same screen, by a filter or another owner, it starts on page 1, and a page that no longer exists (its last row was removed) becomes the last one that does.
+- The page is kept in `history.state`, so leaving the screen and going back opens the page it was left on. It is not in the URL unless asked: one page can hold several lists.
+- Optimistic targets and invalidation keep using the list's own `queryKey`, without a page.
+
+Search, filters and sorting go into the same query. `config` says which fields the search covers:
+
+```typescript
+const organizations = usePaginatedData(
+  { queryKey: adminOrganizationReadManyQueryKey(), queryFn: apiQuery(adminOrganizationReadMany) },
+  {
+    config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
+    sectionId: 'orgs',    // scroll restore + section hash
+    shareableUrl: true,   // ?page=3&search=acme in URL
+  },
+);
+const searchFor = useDebouncedCallback(organizations.setSearch, 300);
+
+<Input defaultValue={organizations.search} onChange={(event) => searchFor(event.target.value)} />
+<Skeleton query={organizations.query}>
+  {(page) => (
+    <Table
+      …
+      pagination={organizations.pagination}
+      sort={organizations.sort}
+      {...organizations.layoutProps}
+    />
+  )}
+</Skeleton>
+```
+
+Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `pagination`, `sort`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`. Add `sortKey` on sortable `Table` columns and pass `sort={paginated.sort}` (also returned by `useInfiniteData`) to cycle `none → asc → desc → none`.
 
 ### useInfiniteData — Infinite Scroll
 
@@ -224,7 +256,7 @@ Returns the filter state plus `data`, `pageCount`, `total`, `isLoading`, `isErro
 
 ### Table and Pagination
 
-`Table` (`packages/ui/src/components/primitives/Table.tsx`) is a dumb renderer. It takes either `pagination` (fixed pages) or `infiniteScroll` (`{ onLoadMore, hasMore, isLoading }`), plus optional `maxHeight` + `scrollRef` (viewport scroll with a sticky header), `sectionId`, and `onRowClick`. Each `<tr>` gets `data-key={keyExtractor(item)}` for deep linking via `#usersTable.usr_abc123`. Props: [COMPONENTS.md](COMPONENTS.md#table).
+`Table` (`packages/ui/src/components/primitives/Table.tsx`) is a dumb renderer. It takes either `pagination` (fixed pages) or `infiniteScroll` (`{ onLoadMore, hasMore, isLoading }`), plus optional `maxHeight` + `scrollRef` (viewport scroll with a sticky header), `sectionId`, and `onRowClick`. Each item's `<tbody>` gets `data-key={keyExtractor(item)}` for deep linking via `#usersTable.usr_abc123`. Props: [COMPONENTS.md](COMPONENTS.md#table).
 
 `Pagination` (`packages/ui/src/components/primitives/Pagination.tsx`):
 
@@ -235,7 +267,6 @@ Returns the filter state plus `data`, `pageCount`, `total`, `isLoading`, `isErro
   onPageChange={setPage}
   totalRecords={200}
   pageSize={20}
-  pageSizeOptions={[10, 20, 50, 100]}
   onPageSizeChange={setPageSize}
 />
 ```
@@ -315,7 +346,7 @@ An IntersectionObserver reports a change only, so a sentinel that stays in view 
 | scroll position | `history.state` per `scroll:{id}` | Back/forward nav |
 | section hash | URL `#hash` | Deep linking |
 
-`history.state` is per history entry. Multiple data views on one page each get independent keys (`data:usersTable`, `scroll:usersTable`, etc.).
+`history.state` is per history entry. Multiple data views on one page each get independent keys: `data:{list}` from the list's own query, `scroll:{sectionId}` from its section.
 
 ## Form Helpers
 
@@ -357,7 +388,7 @@ const integrations = apiBatchQuery(meReadManyIntegrations, { query: { pageSize: 
 
 usePrefetchBatchQueries([integrations, signets, pools]);
 
-const { data } = useQuery(integrations);
+<Skeleton query={integrations}>{(data) => …}</Skeleton>
 ```
 
 - **`apiBatchQuery(sdkFunction, options)`** returns `{ path, queryKey, queryFn }`: the path and key from the SDK's `batchQuery`, and `queryFn: apiQuery(sdkFunction)`, so the batched path, the key and the fallback fetch all come from one SDK function. Put `meta`, `staleTime` and `gcTime` beside it on the same object; the batch and `useQuery` both read them from there.
@@ -366,7 +397,7 @@ const { data } = useQuery(integrations);
 - **`fetchBatchResults(requests)`** sends `POST /api/v1/batch/execute` through `apiMutation`, so the batch carries the same JWT and spoof header as every other request and the API applies them to each inner request. Past `batchLimits.requestsPerRound` (`@template/shared/utils`, the limit the route enforces) it sends one batch per 50 in parallel; a batch that fails leaves only its own entries unanswered.
 - **`usePrefetchBatchQueries(queries)`** calls `prefetchBatchQueries` during render, as React Query's `usePrefetchQuery` does, so the fetches have started before any child renders and a layout above `<Outlet />` answers its readers with one batch. It runs once per mount, and again when the set of query keys or the spoofed user changes.
 
-Master data is the first user: `MASTER_DATA_QUERIES` in `registry.ts` holds the static-per-deploy `/api/v1/<model>/info` catalogs (`contact`, `inquiry`, `segment`, `setting`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker), each marked `meta: { public: true }` so logout and spoof keep them. `<MasterDataPrefetcher />` (mounted before `<Outlet />` in `apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`) prefetches them, each entry carrying infinite `staleTime` and `gcTime`, and each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useSettingInfo`, `useWebhookSubscriptionInfo`) is `useQuery` over its entry.
+Master data is the first user: `MASTER_DATA_QUERIES` in `registry.ts` holds the static-per-deploy `/api/v1/<model>/info` catalogs (`contact`, `inquiry`, `segment`, `setting`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker), each marked `meta: { public: true }` so logout and spoof keep them. `<MasterDataPrefetcher />` (mounted before `<Outlet />` in `apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`) prefetches them, each entry carrying infinite `staleTime` and `gcTime`, and each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useWebhookSubscriptionInfo`) is `useQuery` over its entry. `settingCatalogQueryOptions` is the `setting` entry read as the setting trees, for a `Skeleton`, or through `useSettingCatalog` where the page carries on without it.
 
 ## Testing
 

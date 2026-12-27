@@ -4,6 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:authz, infrastructure:prisma
  */
+import { db } from '@template/db';
 import type { IntegrationResource } from '@template/db/generated/client/client';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
@@ -14,7 +15,6 @@ import { integrationResourceUpdateRoute } from '#/modules/integrationResource/ro
 export const integrationResourceUpdateController = makeController(
   integrationResourceUpdateRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { id } = contextResource<'integrationResource'>(c);
     const changes = c.req.valid('json');
     const updated = await db.txn(async () => {

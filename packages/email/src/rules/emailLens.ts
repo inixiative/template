@@ -35,8 +35,7 @@ import {
 } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { lensFor, omitForeignKeys } from '@template/db/lens';
-import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { lensFor, omitSensitiveFieldsAndForeignKeys } from '@template/db/lens';
 import {
   RESERVED_SCOPE_ROOTS,
   SCOPE_ROOTS,
@@ -50,7 +49,7 @@ import { type LensPathWalk, walkLensPath } from '@template/email/rules/walkLensP
 import type { RuleLens, RuleReference, RuleVocabulary } from '@template/shared/rules';
 import { notDeleted } from '@template/shared/rules';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
-import { keyBy, mapValues, omit, pick, pickBy, startCase } from 'es-toolkit';
+import { keyBy, mapValues, omit, pick, pickBy } from 'es-toolkit';
 
 export const OPAQUE_SLOT = 'opaque';
 export const EMAIL_MAP_NAME = 'email';
@@ -186,7 +185,7 @@ const slot = (
   const prisma = getLensRoot(lens).mapName === 'prisma';
   const declared = firstLayer(lens, models, surface);
   assertValidNarrowing(declared);
-  const shown = prisma ? omitSensitiveFieldsFromLens(omitForeignKeys(declared)) : declared;
+  const shown = prisma ? omitSensitiveFieldsAndForeignKeys(declared) : declared;
   if (!view) return shown;
   const viewed: LensNarrowing = { parent: shown, root: exactly(shown, view) };
   assertValidNarrowing(viewed);
@@ -562,16 +561,6 @@ export const emailSurfaceSourceValues = (
       path: `${EMAIL_SURFACE_ROOT}.${root}${dot === -1 ? '' : value.path.slice(dot)}`,
     };
   });
-
-export type EmailRuleFacet = { path: string; label: string };
-export type EmailRuleDecoration = { facets: EmailRuleFacet[] };
-
-export const emailRuleDecoration = (lens: EmailLens): EmailRuleDecoration => ({
-  facets: SCOPE_ROOTS.filter((root) => lens[root]).map((root) => ({
-    path: root,
-    label: startCase(root),
-  })),
-});
 
 const isNarrowing = (value: unknown): value is ModelNarrowing =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

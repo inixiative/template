@@ -14,7 +14,7 @@ import { emailSlotLenses } from '@template/email/rules';
 import type { RuleLens } from '@template/shared/rules';
 import type { RULE_REFERENCE_SURFACES } from '#/hooks/ruleReference/surfaces';
 import { entitlementWhereLens } from '#/lib/permissions/entitlementWhereLens';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
 const SPACE = '00000000-0000-7000-8000-000000000002';
@@ -34,7 +34,7 @@ const emailLenses = (slugs: (string | undefined)[]): RuleLens[] =>
 const AUTHORED_UNDER = {
   EmailTemplate: emailLenses(Object.keys(emailTemplateRegistry)),
   EmailComponent: emailLenses([undefined]),
-  Segment: [customerRelationshipLens],
+  Segment: [segmentRuleLens],
   Entitlement: Object.values(EntitlementResourceModel).map(entitlementWhereLens),
 } satisfies Record<keyof typeof RULE_REFERENCE_SURFACES, RuleLens[]>;
 

@@ -4,7 +4,8 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:integrations
  */
-import { paginate } from '#/lib/prisma/paginate';
+import { db } from '@template/db';
+import { paginate } from '#/lib/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceReadManyIntegrationFamiliesRoute } from '#/modules/space/routes/spaceReadManyIntegrationFamilies';
@@ -12,7 +13,6 @@ import { spaceReadManyIntegrationFamiliesRoute } from '#/modules/space/routes/sp
 export const spaceReadManyIntegrationFamiliesController = makeController(
   spaceReadManyIntegrationFamiliesRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate(c, db.integrationFamily, {
       where: submodelOwnerWhere(c),
     });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { CronJobScalarSchema, OrganizationScalarSchema, TokenScalarSchema } from '@template/db';
+import { CronJobScalarSchema, db, OrganizationScalarSchema, TokenScalarSchema } from '@template/db';
 import type { CronJob, Organization, Token, User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -72,9 +72,10 @@ const orgReviveRoute = updateRoute({
 
 const orgReviveController = makeController(orgReviveRoute, async (c, respond) => {
   const resource = contextResource<'organization'>(c);
-  const revived = await c
-    .get('db')
-    .organization.update({ where: { id: resource.id }, data: { deletedAt: null } });
+  const revived = await db.organization.update({
+    where: { id: resource.id },
+    data: { deletedAt: null },
+  });
   return respond.ok(revived);
 });
 
@@ -106,7 +107,6 @@ const mountRoutes: MountFn = (app) => {
 describe('resourceContextMiddleware', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let adminFetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let deletedOrg: Organization;
@@ -129,7 +129,6 @@ describe('resourceContextMiddleware', () => {
       mount: [mountRoutes],
     });
     fetch = harness.fetch;
-    db = harness.db;
 
     const adminHarness = createTestApp({
       mockUser: superadmin,

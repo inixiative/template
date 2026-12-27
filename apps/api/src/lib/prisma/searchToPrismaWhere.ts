@@ -4,10 +4,9 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { getLensRoot, type LensNarrowing, lensVisit } from '@inixiative/json-rules';
+import { andWhere, getLensRoot, type LensNarrowing, lensVisit } from '@inixiative/json-rules';
 import { toModelName } from '@template/db';
-import { searchablePaths } from '@template/db/lens';
-import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { omitSensitiveFieldsAndForeignKeys, searchablePaths } from '@template/db/lens';
 import { memoize } from 'es-toolkit';
 import { bracketQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketQueryToPrismaWheres';
 import { searchTextToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/searchTextToPrismaWheres';
@@ -18,7 +17,6 @@ type SearchToPrismaWhereOptions = {
   filterLens: LensNarrowing;
   search?: string;
   searchFields?: BracketQueryRecord;
-  searchPaths?: string[];
   // Superadmin: any schema field may be filtered (coercion + op validation still apply).
   allowAnyField?: boolean;
   orNullFields?: string[];
@@ -28,12 +26,11 @@ export const searchToPrismaWhere = ({
   filterLens,
   search,
   searchFields = {},
-  searchPaths,
   allowAnyField = false,
   orNullFields = [],
 }: SearchToPrismaWhereOptions): PrismaWhere => {
   const model = toModelName(getLensRoot(filterLens).model);
-  const searchableLens = omitSensitiveFieldsFromLens(filterLens);
+  const searchableLens = omitSensitiveFieldsAndForeignKeys(filterLens);
   const context: BracketQueryContext = {
     lensFieldsAt: memoize((relationPath) => lensVisit(searchableLens, relationPath)?.fields ?? {}),
     searchablePaths: searchablePaths(filterLens),
@@ -41,14 +38,12 @@ export const searchToPrismaWhere = ({
     orNullFields,
     fuzzyFilterCount: { count: 0 },
   };
-  const wheres = [
+  return andWhere([
     ...searchTextToPrismaWheres({
       search,
-      searchPaths,
+      filterLens,
       searchablePaths: context.searchablePaths,
-      model,
     }),
     ...bracketQueryToPrismaWheres(searchFields, model, context),
-  ];
-  return wheres.length ? { AND: wheres } : {};
+  ]);
 };

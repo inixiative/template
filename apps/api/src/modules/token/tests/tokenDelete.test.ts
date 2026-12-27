@@ -10,7 +10,6 @@ import { del } from '#tests/utils/request';
 
 describe('DELETE /token/:id', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -27,7 +26,6 @@ describe('DELETE /token/:id', () => {
       mount: [(app) => app.route('/api/v1/token', tokenRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { cleanupTouchedTables, createUser, nextFactorySequenceNumber } from '@template/db/test';
 import { withEnv } from '@template/shared/utils/envOverrides';
@@ -25,7 +26,6 @@ const memberlessUserFetch = async () =>
 
 describe('POST /api/v1/batch/execute', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
 
   beforeEach(async () => {
@@ -34,7 +34,6 @@ describe('POST /api/v1/batch/execute', () => {
 
     const harness = createTestApp({ mockUser: user, mount: routers });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationUserCreateIntegrationFamilyRoute } from '#/modules/organizationUser/routes/organizationUserCreateIntegrationFamily';
@@ -12,7 +13,7 @@ export const organizationUserCreateIntegrationFamilyController = makeController(
   organizationUserCreateIntegrationFamilyRoute,
   async (c, respond) => {
     const member = contextResource<'organizationUser'>(c);
-    const integrationFamily = await c.get('db').integrationFamily.create({
+    const integrationFamily = await db.integrationFamily.create({
       data: {
         ...c.req.valid('json'),
         ...{

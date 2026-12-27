@@ -4,7 +4,8 @@
  * @partOf feature:auditLogs, superadmin
  * @uses primitive:routeTemplates
  */
-import { paginate } from '#/lib/prisma/paginate';
+import { db } from '@template/db';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { auditHistoryWhere } from '#/modules/admin/auditLog/queries/auditHistoryWhere';
 import { auditLogReadManyRoute } from '#/modules/admin/auditLog/routes/auditLogReadMany';
@@ -13,7 +14,6 @@ import { includeAuditLogResponse } from '#/modules/admin/auditLog/schemas/auditL
 export const auditLogReadManyController = makeController(
   auditLogReadManyRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { historyModel, historyId } = c.req.valid('query');
 
     const { data, pagination } = await paginate(c, db.auditLog, {
@@ -21,7 +21,6 @@ export const auditLogReadManyController = makeController(
         ? { where: auditHistoryWhere({ model: historyModel, id: historyId }) }
         : {}),
       include: includeAuditLogResponse,
-      orderBy: { createdAt: 'desc' },
     });
 
     return respond.ok(data, { pagination });

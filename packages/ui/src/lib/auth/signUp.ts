@@ -8,14 +8,14 @@ import { signIn } from '@template/ui/lib/auth/signIn';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken } from '@template/ui/lib/auth/token';
-import type { AuthMethod, EmailAuthMethod, SignUpResult } from '@template/ui/lib/auth/types';
+import type { AuthMethod, EmailAuthMethod, SignInResult } from '@template/ui/lib/auth/types';
 import { emailVerificationCallbackURL } from '@template/ui/lib/routeRedirect';
 import type { BetterAuthClient } from '@template/ui/store/types/auth';
 
 const signUpWithEmail = async (
   client: BetterAuthClient,
   method: EmailAuthMethod,
-): Promise<SignUpResult> => {
+): Promise<SignInResult> => {
   if (!method.name) {
     throw new Error('Name is required for signup');
   }
@@ -44,7 +44,7 @@ const signUpWithEmail = async (
 export const signUp = async (
   client: BetterAuthClient,
   method: AuthMethod,
-): Promise<SignUpResult> => {
+): Promise<SignInResult> => {
   if (method.type === 'email') return signUpWithEmail(client, method);
   return signIn(client, method);
 };

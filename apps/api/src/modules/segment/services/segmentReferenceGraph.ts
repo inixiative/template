@@ -8,7 +8,7 @@ import type { Condition } from '@inixiative/json-rules';
 import { ruleReferences } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import { indexBy } from '@template/shared/utils/indexBy';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 
 export type ReferenceMap = Map<string, Set<string>>;
 
@@ -22,7 +22,7 @@ export const targetSegmentIdsBySegmentId = (segments: Segment[]): ReferenceMap =
     map.set(
       segment.id,
       new Set(
-        ruleReferences(customerRelationshipLens, segment.conditions as Condition)
+        ruleReferences(segmentRuleLens, segment.conditions as Condition)
           .filter((reference) => reference.model === 'Segment')
           .map((reference) => reference.id),
       ),

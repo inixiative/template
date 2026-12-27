@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import {
@@ -19,17 +20,15 @@ const mount: MountFn[] = [(app) => app.route('/api/admin', adminRouter)];
 
 describe('platform email template routes', () => {
   let superadminFetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
 
   beforeEach(async () => {
     const superadmin = (await createUser({ platformRole: PlatformRole.superadmin })).entity;
     const harness = createTestApp({ mockUser: superadmin, mount });
     superadminFetch = harness.fetch;
-    testDb = harness.db;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   const slug = () => `platform-${nextFactorySequenceNumber()}`;

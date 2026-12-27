@@ -356,11 +356,14 @@ The server never drifts silently. Bun's `ws.send` returns `0` when it drops a fr
 its backpressure limit); `sendFrame` (`apps/api/src/ws/delivery.ts`), behind every send, then closes
 the connection (`1013 frame dropped`), and the client reconnects and re-opens its streams.
 
-A Redis outage does not fail a publish. The client is created with `maxRetriesPerRequest: null`
-and ioredis's offline queue on (`packages/db/src/redis/client.ts`), so a sequencing `eval`, a seq
-read for an open, and every channel or user `publish` wait through the outage and run once Redis is
-back. A stream's appends queue behind its waiting one (`inStreamOrder`), and opens hang rather than
-answer `error`. Nothing adds a timeout: the seq already covers what an outage loses. The client
+The non-blocking Redis client (`redisClient` / `redisPublisher` in `packages/db/src/redis/client.ts`)
+is created with `maxRetriesPerRequest: null`, ioredis's offline queue on, and
+`commandTimeout: COMMAND_TIMEOUT_MS` (5 seconds; `redisSubscriber` opts out with `isBlocking: true`).
+During a brief outage within that window, a sequencing `eval`, a seq read for an open, and a
+`publish` wait and run once Redis is back, with a stream's later appends queued behind its waiting
+one (`inStreamOrder`). Past `COMMAND_TIMEOUT_MS`, the command rejects: `appendToStream` resyncs
+holders, channel and broadcast publishes fall back to local delivery, and an in-flight `open`
+fails instead of hanging indefinitely. The client
 re-sends an unanswered `open` every ack timeout, so the handler keeps the newest queued `open` or
 `close` per stream (`latestStreamFrames`): an `open` superseded while queued is answered `opened`
 without a snapshot read. A recovery therefore runs at most one snapshot per socket and stream
@@ -415,9 +418,9 @@ useDataStreamMessageListener<{ id: string }>(stream, 'remove', (removal) => toas
   typed per-stream hook names the SDK response type, as `useOrganizationContactsStream` does.
 - `useDataStreamMessageListener<TPayload>(stream, op, listener)` registers a side-effect listener for one op;
   any number may be mounted.
-- Folding is by kind, not per caller: `STREAM_FOLDS` (`packages/ui/src/lib/ws/streamFolds.ts`) maps
-  each kind to its `snapshot` and `ops` folds, typed so every op of a kind has one. Custom
-  behavior means a new kind.
+- Folding is by kind, not per caller: `foldsByKind` (`packages/ui/src/lib/ws/streamFolds.ts`,
+  exposed via `streamFoldFor`) maps each kind to its `snapshot` and `ops` folds, typed so every op
+  of a kind has one. Custom behavior means a new kind.
 - Holders and listeners share one open stream through the existing holder refcounting: the
   query-cache observer and each listener hold the stream, and it closes when the last one
   releases it.

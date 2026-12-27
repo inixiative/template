@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { cacheKey, checkCache, fetchThroughCache } from '@template/db';
+import { cacheKey, checkCache, db, fetchThroughCache } from '@template/db';
 import type { Organization, Space, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -27,7 +27,6 @@ import { createTestApp } from '#tests/createTestApp';
 import { post } from '#tests/utils/request';
 
 describe('handler: transferSpace', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let space: Space;
   let targetOrg1: Organization;
@@ -59,7 +58,6 @@ describe('handler: transferSpace', () => {
       mount: [(app) => app.route('/api/v1/space', spaceRouter)],
     });
     ownerFetch = ownerHarness.fetch;
-    db = ownerHarness.db;
 
     adminFetch = createTestApp({
       mockUser: superadmin,

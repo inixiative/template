@@ -7,6 +7,7 @@
 import { expect, test } from 'bun:test';
 import type { OrganizationReadAuthProviderResponse } from '@template/sdk';
 import { OrganizationAuthProvidersPage } from '@template/ui/pages/OrganizationAuthProvidersPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { type PageRun, withPage } from '@template/ui/test/withPage';
@@ -125,6 +126,7 @@ test('deletes a provider', async () => {
   const { withProvidersPage } = await setup();
   await withProvidersPage(async () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Business login' }));
+    await answerConfirmation('Delete provider');
     await screen.findByText('No custom auth providers configured');
   });
 });

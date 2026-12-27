@@ -4,8 +4,9 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeSegmentRuleReferences } from '#/modules/segment/queries/segmentIncludes';
 import { attachRuleHealthToSegments } from '#/modules/segment/services/attachRuleHealthToSegments';
@@ -14,7 +15,6 @@ import { spaceReadManySegmentsRoute } from '#/modules/space/routes/spaceReadMany
 export const spaceReadManySegmentsController = makeController(
   spaceReadManySegmentsRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const space = contextResource<'space'>(c);
 
     const { data, pagination } = await paginate(c, db.segment, {

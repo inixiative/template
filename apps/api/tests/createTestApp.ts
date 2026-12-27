@@ -1,5 +1,5 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { type Db, db, includeTargetEntitlements } from '@template/db';
+import { db, includeTargetEntitlements } from '@template/db';
 import type { OrganizationUser, SpaceUser, User } from '@template/db/generated/client/client';
 import { auth } from '#/lib/auth';
 import { installPermissionsFromRequestContext } from '#/lib/context/installPermissionsFromRequestContext';
@@ -87,6 +87,5 @@ export const createTestApp = (options?: CreateTestAppOptions) => {
   return {
     app,
     fetch,
-    db: db as Db,
   };
 };

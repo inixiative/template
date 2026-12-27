@@ -29,13 +29,16 @@ import {
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
+  ownerModelIsOneOf,
+  ownerPrivateReadBranches,
+  ownerTenant,
   partyActions,
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import { resourceBindingResourcePermission } from '@template/permissions/rebac/resourceBindingResourcePermission';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
-import type { ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
+import type { ActionRule, ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
 import { omit } from 'es-toolkit';
 
 // Default rows are readable by every authenticated actor (tenants see and override them);
@@ -55,6 +58,22 @@ const emailResourceActions: ResourcePermission['actions'] = {
     ],
   },
   create: actorOperatesOwnerUserOrManagesOwnerTenant,
+};
+
+const actorsIntegrationOnSharedProject: ActionRule = {
+  all: [
+    ownerModelIsOneOf(['Organization', 'Space'], 'project.'),
+    ownerModelIsOneOf(['OrganizationUser', 'SpaceUser'], 'integration.'),
+    { rel: 'integration', action: 'manage' },
+    { rel: 'project', action: 'operate' },
+  ],
+};
+
+const notAPersonsIntegrationOnSharedProject: ActionRule = {
+  any: [
+    ownerModelIsOneOf(['User', 'OrganizationUser', 'SpaceUser'], 'project.'),
+    ownerModelIsOneOf(['Organization', 'Space'], 'integration.'),
+  ],
 };
 
 export const schemaMap: SchemaMap = {
@@ -160,18 +179,43 @@ export const schemaMap: SchemaMap = {
         ...omit(integrationAdministering, ['delegateFull']),
         operate: { any: ownerAccessOperateBranches() },
         read: { any: ownerAccessReadBranches() },
+        // why: linked integrations name people, and anyone at all reads a public project.
+        readIntegrations: {
+          all: [
+            'read',
+            {
+              any: [
+                {
+                  rule: {
+                    field: 'readAccess',
+                    operator: Operator.in,
+                    value: ['private', 'tenant'],
+                  },
+                },
+                'operate',
+                ...ownerPrivateReadBranches(),
+                ownerTenant('read'),
+              ],
+            },
+          ],
+        },
       },
     },
     'db:ProjectIntegration': {
       actions: {
-        create: {
-          all: [
-            { rel: 'project', action: 'manage' },
-            { rel: 'integration', action: 'operate' },
+        create: { all: ['manage', { rel: 'integration', action: 'operate' }] },
+        manage: {
+          any: [
+            actorsIntegrationOnSharedProject,
+            { all: [notAPersonsIntegrationOnSharedProject, { rel: 'project', action: 'manage' }] },
           ],
         },
-        manage: { rel: 'project', action: 'manage' },
-        operate: { any: ['manage', { rel: 'project', action: 'operate' }] },
+        operate: {
+          any: [
+            'manage',
+            { all: [notAPersonsIntegrationOnSharedProject, { rel: 'project', action: 'operate' }] },
+          ],
+        },
         read: { any: ['operate', { rel: 'project', action: 'read' }] },
         delete: {
           any: [
@@ -185,7 +229,12 @@ export const schemaMap: SchemaMap = {
       actions: {
         create: {
           all: [
-            { rel: 'project', action: 'manage' },
+            {
+              any: [
+                { rel: 'project', action: 'manage' },
+                { rel: 'projectIntegration', action: 'manage' },
+              ],
+            },
             { rel: 'integrationResource', action: 'operate' },
             {
               rule: {

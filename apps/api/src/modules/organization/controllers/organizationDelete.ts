@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -12,7 +13,6 @@ import { organizationDeleteRoute } from '#/modules/organization/routes/organizat
 export const organizationDeleteController = makeController(
   organizationDeleteRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const org = contextResource<'organization'>(c);
 
     const organization = await db.organization.update({

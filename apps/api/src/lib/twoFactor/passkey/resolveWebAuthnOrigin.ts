@@ -4,11 +4,11 @@
  * @partOf feature:auth
  * @uses primitive:errors
  */
+import { appUrls } from '@template/shared/utils/appUrls';
 import { makeError } from '#/lib/errors';
 import { matchingCorsOriginUrl, requireAllowedCorsOriginUrl } from '#/middleware/corsMiddleware';
 
-const fallbackOriginFromEnv = (): string | null =>
-  process.env.WEB_URL || process.env.ADMIN_URL || process.env.SUPERADMIN_URL || null;
+const fallbackOriginFromEnv = (): string | null => appUrls.frontendOrigins()[0] ?? null;
 
 export const twoFactorIssuerName = (): string => process.env.WEBAUTHN_RP_NAME?.trim() || 'App';
 

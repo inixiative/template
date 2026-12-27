@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { formatOrderByItems, parseOrderByStrings } from '@template/shared/orderBy';
 import { isEmptyObject } from 'es-toolkit';
 
 export type ListPageState = {
@@ -62,7 +63,7 @@ export function listPageStateFromUrl(searchString?: string): ListPageState {
   const search = params.get('search');
   if (search) state.search = search;
 
-  const orderBy = params.getAll('orderBy');
+  const orderBy = formatOrderByItems(parseOrderByStrings(params.getAll('orderBy')));
   if (orderBy.length > 0) state.orderBy = orderBy;
 
   return state;
@@ -110,13 +111,4 @@ export function writeToHistoryStateAndUrl(key: string | undefined, state: ListPa
   } catch {
     // sandboxed iframe or SecurityError
   }
-}
-
-export function parseOrderByStrings(
-  strings: string[],
-): Array<{ field: string; direction: 'asc' | 'desc' }> {
-  return strings.map((s) => {
-    const [field, direction] = s.split(':');
-    return { field, direction: direction === 'desc' ? 'desc' : 'asc' };
-  });
 }

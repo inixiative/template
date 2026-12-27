@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Integration, IntegrationResource, User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -13,7 +14,6 @@ import { get, parseSuccessBody, post } from '#tests/utils/request';
 
 describe('integration resources', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let integration: Integration;
 
@@ -27,7 +27,6 @@ describe('integration resources', () => {
       mount: [(app) => app.route('/api/v1/integration', integrationRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

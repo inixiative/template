@@ -8,8 +8,10 @@ import { db, type EntitlementInput, type Prisma, polymorphicKeyColumns } from '@
 import type { Integration } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions';
 import { isIntegrationOnePer } from '@template/shared/integrations/integrationOnePer';
+import { projectIntegrationOwnerViolation } from '@template/shared/integrations/projectIntegrationOwner';
 import { omit, orderBy, pick } from 'es-toolkit';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
+import { includeIntegrationResponse } from '#/modules/integration/queries/integrationIncludes';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { findOrCreateIntegrationFamilyIdToJoin } from '#/modules/integrationFamily/services/findOrCreateIntegrationFamilyIdToJoin';
@@ -28,14 +30,13 @@ export const createIntegration = (
     validateIntegrationConfiguration(input);
     await validateIntegrationRole(writer, input);
 
-    const grantEntitlements = async (integration: Integration) => ({
-      ...integration,
-      targetEntitlements: await changeEntitlements(
-        writer,
-        { model: 'Integration', id: integration.id },
-        { add: entitlements },
-      ),
-    });
+    const grantEntitlements = async ({ id }: Integration) => {
+      await changeEntitlements(writer, { model: 'Integration', id }, { add: entitlements });
+      return db.integration.findUniqueOrThrow({
+        where: { id },
+        include: includeIntegrationResponse,
+      });
+    };
 
     const createJoiningItsFamily = async () =>
       grantEntitlements(
@@ -55,11 +56,18 @@ export const createIntegration = (
       ...polymorphicKeyColumns('Integration', 'ownerModel', input.ownerModel),
     ];
     const ownersRows = await db.withDeleted(() =>
-      db.findForUpdate<Pick<Integration, 'id' | 'provider' | 'deletedAt' | 'integrationFamilyId'>>(
-        'Integration',
-        pick(input as Record<string, unknown>, ownerColumns),
-        { upserting: true },
-      ),
+      db.findForUpdate<
+        Pick<
+          Integration,
+          | 'id'
+          | 'provider'
+          | 'organizationId'
+          | 'spaceId'
+          | 'userId'
+          | 'deletedAt'
+          | 'integrationFamilyId'
+        >
+      >('Integration', pick(input as Record<string, unknown>, ownerColumns), { upserting: true }),
     );
     const [existing] = orderBy(
       ownersRows,
@@ -69,15 +77,18 @@ export const createIntegration = (
     if (!existing) return createJoiningItsFamily();
     await validateKeptIntegrationFamily(existing, input);
 
-    const revivedLinks =
-      existing.deletedAt && isIntegrationOnePer(input.provider, 'project')
-        ? await db.withDeleted(() =>
-            db.projectIntegration.findMany({
-              where: { integrationId: existing.id, deletedAt: existing.deletedAt },
-              select: { id: true, projectId: true },
-            }),
-          )
-        : [];
+    const revivedLinks = existing.deletedAt
+      ? await db.withDeleted(() =>
+          db.projectIntegration.findMany({
+            where: { integrationId: existing.id, deletedAt: existing.deletedAt },
+            select: {
+              id: true,
+              projectId: true,
+              project: { select: { organizationId: true, spaceId: true, userId: true } },
+            },
+          }),
+        )
+      : [];
     const takenProjectIds = new Set(
       (
         await fetchOtherOnePerProjectLinks(
@@ -86,8 +97,12 @@ export const createIntegration = (
         )
       ).map((link) => link.projectId),
     );
-    const linksOnTakenProjects = revivedLinks
-      .filter((link) => takenProjectIds.has(link.projectId))
+    const linksToKeepDeleted = revivedLinks
+      .filter(
+        (link) =>
+          takenProjectIds.has(link.projectId) ||
+          projectIntegrationOwnerViolation(link.project, existing) !== null,
+      )
       .map((link) => link.id);
 
     const integration = await db.withDeleted(() =>
@@ -99,9 +114,9 @@ export const createIntegration = (
         },
       }),
     );
-    if (linksOnTakenProjects.length)
+    if (linksToKeepDeleted.length)
       await db.projectIntegration.updateManyAndReturn({
-        where: { id: { in: linksOnTakenProjects } },
+        where: { id: { in: linksToKeepDeleted } },
         data: { deletedAt: new Date() },
       });
     return grantEntitlements(integration);

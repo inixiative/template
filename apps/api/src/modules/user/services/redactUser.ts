@@ -4,18 +4,15 @@
  * @partOf feature:users
  * @uses infrastructure:prisma, primitive:shared, feature:contact
  */
-import { Prisma } from '@template/db';
+import { db, Prisma } from '@template/db';
 import type { ContactType } from '@template/db/generated/client/enums';
 import { ContactRegistry } from '@template/shared/contact';
-import type { Context } from 'hono';
 import { emitAppEvent } from '#/appEvents/emit';
 import { clearPendingTotpSetup } from '#/lib/twoFactor/pendingTotpSetup';
 import { clearPendingWebAuthnChallenges } from '#/lib/twoFactor/pendingWebAuthnChallenge';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
-import type { AppEnv } from '#/types/appEnv';
 
-export const redactUser = async (c: Context<AppEnv>, userId: string) => {
-  const db = c.get('db');
+export const redactUser = async (userId: string) => {
   const now = new Date();
 
   // Single-member containers → soft-delete (no orphan org/space left over).

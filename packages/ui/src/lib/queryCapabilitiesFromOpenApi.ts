@@ -5,19 +5,20 @@
  * @partOf primitive:ui
  * @uses none
  */
+import type { OrderByItem } from '@template/shared/orderBy';
 import { type EnumFilter, fieldsFromOpenApiOperationId } from '@template/ui/lib/fieldsFromOpenApi';
 
 export type ListQueryCapabilities = {
   searchableFields: string[];
   orderableFields: string[];
-  defaultOrderBy?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  defaultOrderBy?: OrderByItem[];
   enumFilters: EnumFilter[];
   canSearch: boolean;
   canOrder: boolean;
 };
 
 export type ListQueryCapabilitiesOptions = {
-  defaultOrderBy?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  defaultOrderBy?: OrderByItem[];
   canSearch?: boolean;
   canOrder?: boolean;
 };

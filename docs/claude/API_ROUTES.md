@@ -188,10 +188,10 @@ One line: **root where = who's in the list; relation where = what you see when y
 Use `makeController()` with responders:
 
 ```typescript
+import { db } from '@template/db';
 import { makeController } from '#/lib/utils/makeController';
 
 export const userReadController = makeController(userReadRoute, async (c, respond) => {
-  const db = c.get('db');
   const { id } = c.req.valid('param');
 
   const user = await db.user.findUnique({ where: { id } });
@@ -200,6 +200,8 @@ export const userReadController = makeController(userReadRoute, async (c, respon
   return respond.ok(user);
 });
 ```
+
+`db` is always imported, never read from the request: it is one client for the whole process, and it finds the open transaction by itself.
 
 ### Respond Types
 
@@ -316,6 +318,7 @@ export const organizationCreateAuthProviderController = makeController(
 
 ```typescript
 // organization/controllers/organizationReadAuthProvider.ts
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { configuredPlatformProviders } from '#/lib/auth/platformProviders';
 import { check, schemaMap } from '@template/permissions/rebac';
@@ -323,7 +326,6 @@ import { check, schemaMap } from '@template/permissions/rebac';
 export const organizationReadAuthProviderController = makeController(
   organizationReadAuthProviderRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const organization = contextResource(c);
     const user = c.get('user');
     const permix = c.get('permix');
@@ -460,7 +462,7 @@ Use `paginate()` for list endpoints. It automatically handles search, filters, o
 
 **Canonical pattern**:
 ```typescript
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 
 // Simple - just context and delegate
 const { data, pagination } = await paginate(c, db.user);
@@ -487,11 +489,10 @@ If you need relation data, pass `include` in the options first. In many cases th
 - Reads `page`, `pageSize` from query params
 - Reads `search`, `searchFields` from bracket notation (parsed post-auth via `searchFieldsFromContext`)
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
-- Reads `orderBy` from query and parses it
-- Appends `{ id: desc }` as stable pagination tiebreaker
+- Reads `orderBy` from query and parses it (`buildOrderBy`: `callerOrderBy` > `clientOrderBy` > `defaultOrderBy` > `{ id: 'desc' }`)
 - Calls `searchToPrismaWhere` for the simple search (`search`) and the advanced search (`searchFields`)
 
-**Stable pagination**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. This ensures consistent results across pages when sorting by non-unique fields (e.g., `name`). Since IDs are UUIDv7 (time-sortable), this also provides chronological ordering as a fallback.
+**Stable pagination and defaults**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. Because every model ID is UUIDv7 (time-sortable), `{ id: desc }` already provides newest-first chronological ordering on the primary key index — do **not** pass `defaultOrderBy: { createdAt: 'desc' }`. Pass `defaultOrderBy` only when a list needs a non-chronological default (e.g., `{ name: 'asc' }` or `[{ slug: 'asc' }, { updatedAt: 'desc' }]`), and pass `orderBy` only to pin a sort order ahead of client sorting. For long or changing sets, use `cursorPaginate` (`apps/api/src/lib/paginate/cursorPaginate.ts`) with `paginate: 'cursor'`.
 
 ### Search & Filtering
 
@@ -500,16 +501,16 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 List endpoints support search via query parameters. Define a `filterLens` on the route and search schemas are auto-injected for the SDK / OpenAPI surface.
 
-**Simple search** — every word looked for across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
+**Simple search** — every word looked for across the text fields the lens shows, by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. A lens with no text to search matches no row.
 ```
 GET /api/v1/organizations?search=acme
 ```
 
-**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the simple search to a subset:
-```typescript
-const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
-```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables simple search. Explicit `searchFields` still reach every searchable path.
+The lens is the only place that says what a list can search, and simple search reads what a person sees: it skips every `id`, and skips a value whose `sources` entry has a `label`, because the label is a field of its own. Showing a family by name is what makes `?search=google` find its integrations. A source with no label (`sources: { type: true }`) is searched by its value.
+
+Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them, and still takes an `id`, as `orderBy` does.
+
+Every related name in the lens is joined again for each word, and Postgres spends time choosing the order of the joins even on a small table: with 14 related names on the inquiry lists, a three-word search took over 2 seconds to plan, and with 6 it took 0.15. Where a lens has many relations, let people search the few they would type and only pick the rest: `{ ...labelledId(), picks: ['id'] }` keeps the label for the picker and leaves it out of both `search` and `searchFields`.
 
 **Advanced search** — bracket notation per field:
 ```
@@ -571,7 +572,7 @@ GET /api/v1/orgs?searchFields[deletedAt][equals][:]=null   # is-null
 GET /api/v1/users?searchFields[emailVerified][:]=true
 ```
 
-**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model) and unwraps 1-hop single-column forward FKs (`organization.id` → `organizationId`) when the resolved FK field is searchable in the lens; cross-model paths return 400.
+**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model); a dotted path crosses to another model and returns 400.
 ```
 GET /api/v1/contacts?searchFields[updatedAt][gt][@]=createdAt
 GET /api/v1/users?searchFields[tokens][some][expiresAt][gt][@]=createdAt
@@ -612,6 +613,23 @@ root: {
 }
 ```
 
+**A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter a list by a foreign key, and nobody can search or sort by one: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them.
+
+The relation costs a join and is worth it. It leaves out a related row that was deleted, where the foreign key still matches it, and it gives the picker names to show. Turn the relation on and declare how a person picks the row: `labelledId()` labels it by `name`, and `labelledId('email')` by another column:
+```typescript
+import { lensFor, labelledId } from '@template/db/lens';
+
+filterLens: {
+  parent: lensFor('Integration'),
+  root: { relations: { integrationFamily: labelledId() } },  // { picks: ['id', 'name'], sources: { id: { label: 'name' } } }
+}
+// GET /api/v1/me/integrations?searchFields[integrationFamily][id][equals]=…
+```
+
+`validateRouteFilterLens` refuses to boot a route whose lens picks a foreign key, or shows a related row's `id` with no `sources` entry. A model with no `name` passes its label column, `labelledId('email')`; one that nothing names declares `sources: { id: true }`.
+
+Everything the lens shows can be guessed through the filter, a letter at a time, by whoever may read the list. Show a related column only where that reader may know it.
+
 **Server-enforced filtering — `root.where`:**
 
 Filters go in `root.where`. A per-request value is a `bind` token in it (see below). The where goes through `toPrisma` and AND-merges into the final Prisma where.
@@ -620,7 +638,7 @@ Filters go in `root.where`. A per-request value is a `bind` token in it (see bel
 filterLens: {
   parent: lensFor('Inquiry'),
   root: {
-    picks: inquiryPicks,
+    picks: ['type', 'status'],
     enumOmits: { InquiryStatus: ['draft', 'canceled'] },  // SDK type surface
     where: {
       all: [
@@ -642,7 +660,7 @@ A lens is static: nothing narrows it per request. A ctx-aware condition (tenant 
 const inquiryReceivedNarrowing: LensNarrowing = {
   parent: lensFor('Inquiry'),
   root: {
-    picks: inquiryPicks,
+    picks: ['type', 'status'],
     where: { field: 'targetOrganizationId', operator: 'equals', bind: 'organizationId' },
   },
 };
@@ -667,13 +685,12 @@ readRoute({
 });
 ```
 
-No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema; one that does not exist is a 400.
+No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema, foreign keys included; one that does not exist is a 400.
 
 ### Controller — `paginate()` integration
 
 ```typescript
 export const organizationReadManyController = makeController(route, async (c, respond) => {
-  const db = c.get('db');
   const { data, pagination } = await paginate(c, db.organization);
   return respond.ok(data, { pagination });
 });
@@ -700,7 +717,7 @@ const { data, pagination } = await paginate(c, db.organization, {
 - A field the lens hides and a field that does not exist get the same 400
 - Relations must be turned on by the route's `filterLens` (non-superadmin)
 - Max 10 levels of nesting in the bracket query
-- Routes without a `filterLens` skip search entirely (`paginate` no-ops the search path)
+- A route that paginates must declare a `filterLens`; `paginate` throws a 500 without one
 - `root.where` is AND-merged into the prisma where — server enforces even when the SDK type would allow a value through
 
 ### Bracket Notation Query Parsing
@@ -791,7 +808,11 @@ GET /api/v1/users?orderBy[]=createdAt:desc&orderBy[]=name:asc
 GET /api/v1/users?orderBy[]=organization.name:asc  // Nested fields supported
 ```
 
-**Lens-constrained (default):** when a route declares a `filterLens`, `orderBy` is **auto-injected** as an enum of `<field>:asc|desc` over the lens's orderable paths (`orderablePaths` — excludes to-many crossings + Json/Bytes). You don't add it manually; the SDK/OpenAPI surface only offers sortable fields, and an unlisted field is a 400.
+**Lens-constrained (default):** when a route declares a `filterLens`, `orderBy` is **auto-injected** as an enum of `<field>:asc|desc` over the lens's orderable paths (`orderablePaths` — excludes to-many crossings + Json/Bytes; in cursor mode `paginate: 'cursor'`, `isCursorOrderableField` further restricts to required root `gt`/`lt`-comparable scalars derived from `@inixiative/json-rules`). When a lens exposes no orderable paths, `orderBy` is omitted from the route schema. You don't add it manually; the SDK/OpenAPI surface only offers sortable fields, and an unlisted field is a 400.
+
+**Cursor pagination (`cursorPaginate`):** `buildCursorOrderBy` (`apps/api/src/lib/paginate/buildCursorOrderBy.ts`) applies the same `callerOrderBy > clientOrderBy > defaultOrderBy` precedence, anchors the chain with the model's `@id`, always rejects sensitive fields (even for superadmin, so values cannot leak into `nextCursor`), and rejects fields excluded by `select`/`omit`.
+
+**Shared wire format:** `@template/shared/orderBy` (`ORDER_BY_ITEM_PATTERN`, `parseOrderByString`, `parseOrderByStrings`, `formatOrderByItem`, `formatOrderByItems`) is shared by the API schema, query builders, URL persistence, and UI hooks, enforcing camelCase / Prisma `_meta` path segments and rejecting `snake_case`.
 
 **Manual fallback (no lens):** routes without a `filterLens` can take the generic schema:
 ```typescript
@@ -823,7 +844,7 @@ const { data, pagination } = await paginate(c, db.organization, {
 - `user.email:desc` - Nested relation
 - `organization.user.email:asc` - Deep nested
 
-**Security:** Uses `isValidPathNotation()` to prevent injection attacks.
+**Security:** Uses `ORDER_BY_ITEM_PATTERN` (`@template/shared/orderBy`) + lens enum whitelisting to prevent injection attacks.
 
 ---
 
@@ -848,7 +869,7 @@ readRoute({
   responseSchema: inquiryResponseSchema,
   filterLens: {
     parent: lensFor('Inquiry'),
-    root: { picks: inquiryPicks },
+    root: { picks: ['type', 'status'] },
   },
 });
 
@@ -1204,7 +1225,7 @@ A body field stored in a Prisma `Json` column (inquiry `content`, contact `value
 | `/webhookSubscription/info` | `webhookOwnerAllowedModels` | `models` per owner, `signature` key |
 | `/inquiry/info` | `inquiryServices` | per type: `sources`, `targets`, `content` / `resolutionInput` / `resolution` JSON Schema, `unique`, `defaultExpirationDays` |
 | `/contact/info` | `ContactRegistry` | per type: `input` and stored `value` JSON Schema, `subtype` rule, `uniqueness`, label and icon |
-| `/segment/info` | `customerRelationshipLens` | every readable field with its kind; `conditions` is tagged `rule` and points at json-rules |
+| `/segment/info` | `segmentRuleLens` | every readable field with its kind; `conditions` is tagged `rule` and points at json-rules |
 
 Every info route answers `{ guide, types }`. `types` is what the table lists; `guide` maps each dotted path under it (`types.*.input`, `types.fields[].path`) to what that key means. The guide is generated: each key is described once with `.describe()` on the response schema, built with `infoResponseSchema(types)`, and `descriptionsBySchemaFieldPath(responseSchema)` (`apps/api/src/lib/jsonSchema/descriptionsBySchemaFieldPath.ts`) reads those descriptions back through `z.toJSONSchema`. `descriptionsBySchemaFieldPath.test.ts` fails on any key left undescribed.
 

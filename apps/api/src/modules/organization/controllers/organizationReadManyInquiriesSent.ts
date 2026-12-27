@@ -3,9 +3,9 @@
  * @kind controller
  * @partOf feature:tenancy
  */
-import { wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicSideIsOneOf } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { organizationReadManyInquiriesSentRoute } from '#/modules/organization/routes/organizationReadManyInquiriesSent';
@@ -13,7 +13,6 @@ import { organizationReadManyInquiriesSentRoute } from '#/modules/organization/r
 export const organizationReadManyInquiriesSentController = makeController(
   organizationReadManyInquiriesSentRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
         ...wherePolymorphicSideIsOneOf('Inquiry', 'sourceModel', [
@@ -27,7 +26,6 @@ export const organizationReadManyInquiriesSentController = makeController(
         ]),
       },
       orNullFields: ['expiresAt'],
-      orderBy: { createdAt: 'desc' },
       include: includeInquiryResponse,
     });
     return respond.ok(data, { pagination });

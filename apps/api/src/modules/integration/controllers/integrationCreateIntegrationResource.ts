@@ -4,7 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:routeTemplates, primitive:authz, infrastructure:prisma
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import type { IntegrationResource } from '@template/db/generated/client/client';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
@@ -17,7 +17,6 @@ import { validateIntegrationResource } from '#/modules/integration/validations/v
 export const integrationCreateIntegrationResourceController = makeController(
   integrationCreateIntegrationResourceRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const permix = c.get('permix');
     const integration = contextResource<'integration'>(c);
     const integrationId = integration.id;

@@ -1,0 +1,412 @@
+/**
+ * @atlas
+ * @kind test
+ * @partOf primitive:ui
+ * @uses none
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { useEditor } from '@template/ui/hooks/useEditor';
+import { useAppStore } from '@template/ui/store';
+import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
+import {
+  DEFAULT_EDITOR_COALESCE_MS,
+  DEFAULT_EDITOR_MAX_VERSIONS,
+  makeEditorSlice,
+} from '@template/ui/store/editors/makeEditorSlice';
+import type { EmailTemplateEditorDraft } from '@template/ui/store/types/editors';
+import { createTestStore } from '@template/ui/test';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+const ORGANIZATION_A = '01950000-0000-7000-8000-000000000001';
+const ORGANIZATION_B = '01950000-0000-7000-8000-000000000002';
+const ORGANIZATION_A_MEMBER = '01950000-0000-7000-8000-000000000003';
+const TEMPLATE_1 = '01950000-0000-7000-8000-000000000011';
+
+const templateDraft = (
+  overrides?: Partial<EmailTemplateEditorDraft>,
+): EmailTemplateEditorDraft => ({
+  slug: 'welcome',
+  name: 'Welcome',
+  subject: 'Hello',
+  mjml: '<mjml />',
+  ...overrides,
+});
+
+describe('editorKey', () => {
+  it('produces deterministic composite keys for drafts, records, owners, and sides', () => {
+    const draftA = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT });
+    const draftB = editorKey({ ownerId: ORGANIZATION_B, id: EDITOR_DRAFT });
+    const draftMember = editorKey({ ownerId: ORGANIZATION_A_MEMBER, id: EDITOR_DRAFT });
+    const draftSource = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: 'source' });
+    const draftTarget = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: 'target' });
+    const recordA = editorKey({ ownerId: ORGANIZATION_A, id: TEMPLATE_1 });
+    const literalDraftRecord = editorKey({ ownerId: ORGANIZATION_A, id: 'draft' });
+
+    expect(draftA).toBe(editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT }));
+    expect(
+      new Set([draftA, draftB, draftMember, draftSource, draftTarget, recordA, literalDraftRecord])
+        .size,
+    ).toBe(7);
+  });
+
+  it('prevents collisions when side contains delimiters', () => {
+    const first = editorKey({ ownerId: ORGANIZATION_A, id: 'a:b', side: 'c' });
+    const second = editorKey({ ownerId: ORGANIZATION_A, id: 'a', side: 'b:c' });
+    expect(first).not.toBe(second);
+  });
+
+  it('rejects empty ownerId, id, or side', () => {
+    expect(() => editorKey({ ownerId: '   ', id: EDITOR_DRAFT })).toThrow();
+    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: '' })).toThrow();
+    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: ' ' })).toThrow();
+  });
+});
+
+describe('editors slice', () => {
+  let store: ReturnType<typeof createTestStore>;
+  const recordKey: EditorKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
+  const draftKey: EditorKey = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
+
+  const entryFor = (key: EditorKey) =>
+    store.getState().editors.emailTemplate.records[editorKey(key)];
+
+  beforeEach(() => {
+    store = createTestStore();
+  });
+
+  it('creates entries lazily on first real edit and requires baseline when absent', () => {
+    const { update } = store.getState().editors.emailTemplate;
+    expect(entryFor(recordKey)).toBeUndefined();
+    expect(() => update(recordKey, { subject: 'Missing baseline' })).toThrow(/options\.baseline/);
+
+    const initial = templateDraft();
+    // No-op edit identical to baseline does not pollute Zustand
+    update(recordKey, { subject: 'Hello' }, { baseline: initial, now: 1_000 });
+    expect(entryFor(recordKey)).toBeUndefined();
+
+    // First real edit creates versions: [baseline, next] at index 1 with savedIndex 0
+    update(recordKey, { subject: 'Edited' }, { baseline: initial, now: 1_000 });
+    const entry = entryFor(recordKey);
+    expect(entry?.versions).toEqual([initial, templateDraft({ subject: 'Edited' })]);
+    expect(entry?.index).toBe(1);
+    expect(entry?.savedIndex).toBe(0);
+    expect(entry?.isDirty).toBe(true);
+  });
+
+  it('moves cursor on undo/redo and rewrites forward history when editing from an earlier position', () => {
+    const { update, undo, redo } = store.getState().editors.emailTemplate;
+    const v0 = templateDraft({ subject: 'v0', mjml: 'b0' });
+
+    update(recordKey, { subject: 'v1' }, { baseline: v0, now: 0 });
+    update(recordKey, { subject: 'v2' }, { now: DEFAULT_EDITOR_COALESCE_MS });
+    update(recordKey, { subject: 'v3' }, { now: DEFAULT_EDITOR_COALESCE_MS * 2 });
+
+    expect(entryFor(recordKey)?.versions.map((v) => v.subject)).toEqual(['v0', 'v1', 'v2', 'v3']);
+    expect(entryFor(recordKey)?.index).toBe(3);
+
+    undo(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(2);
+    expect(entryFor(recordKey)?.versions[2]?.subject).toBe('v2');
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    undo(recordKey);
+    undo(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(0);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    // Boundary undo is a no-op
+    undo(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(0);
+
+    redo(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(1);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    // Editing at index 1 erases forward history (v2, v3) and appends v1b
+    update(recordKey, { subject: 'v1b' }, { now: DEFAULT_EDITOR_COALESCE_MS * 3 });
+    expect(entryFor(recordKey)?.versions.map((v) => v.subject)).toEqual(['v0', 'v1', 'v1b']);
+    expect(entryFor(recordKey)?.index).toBe(2);
+  });
+
+  it('coalesces rapid edits within 5s checkpoints, pops duplicate tip, and honors commit: true', () => {
+    const { update, undo } = store.getState().editors.emailTemplate;
+    const empty = templateDraft({ subject: '', mjml: '' });
+
+    update(draftKey, { subject: 'H' }, { baseline: empty, now: 1_000 });
+    update(draftKey, { subject: 'He' }, { now: 2_500 });
+    update(draftKey, { subject: 'Hello' }, { now: 5_999 });
+    expect(entryFor(draftKey)?.versions.map((v) => v.subject)).toEqual(['', 'Hello']);
+    expect(entryFor(draftKey)?.index).toBe(1);
+
+    // Crossing the 5s window since versionStartedAt (1_000 + 5_000 = 6_000) starts a new version
+    update(draftKey, { subject: 'Hello world' }, { now: 6_000 });
+    expect(entryFor(draftKey)?.versions.map((v) => v.subject)).toEqual([
+      '',
+      'Hello',
+      'Hello world',
+    ]);
+    expect(entryFor(draftKey)?.index).toBe(2);
+
+    // Editing back to previous version within the coalesce window pops the redundant tip
+    update(draftKey, { subject: 'Hello' }, { now: 7_000 });
+    expect(entryFor(draftKey)?.versions.map((v) => v.subject)).toEqual(['', 'Hello']);
+    expect(entryFor(draftKey)?.index).toBe(1);
+
+    // commit: true always creates a distinct checkpoint immediately
+    update(draftKey, { subject: 'Hello!' }, { now: 7_100, commit: true });
+    expect(entryFor(draftKey)?.versions.map((v) => v.subject)).toEqual(['', 'Hello', 'Hello!']);
+    expect(entryFor(draftKey)?.index).toBe(2);
+
+    undo(draftKey);
+    expect(entryFor(draftKey)?.index).toBe(1);
+  });
+
+  it('saves positions with markSaved, resets to saved or target position, and handles branched reset', () => {
+    const { update, markSaved, reset, undo, redo } = store.getState().editors.emailTemplate;
+    const v0 = templateDraft({ subject: 'v0', mjml: 'b0' });
+
+    update(recordKey, { subject: 'v1' }, { baseline: v0, now: 0 });
+    update(recordKey, { subject: 'v2' }, { now: 10_000 });
+
+    // Saving at index 2 marks savedIndex = 2 without wiping versions[0..1]
+    const savedV2 = templateDraft({ subject: 'v2', mjml: 'b0' });
+    markSaved(recordKey, savedV2);
+    expect(entryFor(recordKey)?.savedIndex).toBe(2);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+    expect(entryFor(recordKey)?.versions).toHaveLength(3);
+
+    // Editing right after a save (even within 5s) never overwrites savedIndex
+    update(recordKey, { subject: 'v3' }, { now: 10_500 });
+    expect(entryFor(recordKey)?.versions.map((v) => v.subject)).toEqual(['v0', 'v1', 'v2', 'v3']);
+    expect(entryFor(recordKey)?.savedIndex).toBe(2);
+    expect(entryFor(recordKey)?.index).toBe(3);
+
+    // Default reset jumps cursor to savedIndex (2), keeping v3 reachable via redo
+    reset(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(2);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+    redo(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(3);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    // Explicit reset(key, toIndex) jumps directly to any valid position
+    reset(recordKey, 0);
+    expect(entryFor(recordKey)?.index).toBe(0);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+    expect(() => reset(recordKey, 99)).toThrow(RangeError);
+
+    // Undoing past savedIndex (at index 0) and branching invalidates savedIndex
+    update(recordKey, { subject: 'v0-branch' }, { now: 20_000 });
+    expect(entryFor(recordKey)?.versions.map((v) => v.subject)).toEqual(['v0', 'v0-branch']);
+    expect(entryFor(recordKey)?.savedIndex).toBeNull();
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+
+    // Resetting after savedIndex was pruned appends baseline and sets savedIndex to the new tip
+    reset(recordKey);
+    expect(entryFor(recordKey)?.versions.map((v) => v.subject)).toEqual(['v0', 'v0-branch', 'v2']);
+    expect(entryFor(recordKey)?.index).toBe(2);
+    expect(entryFor(recordKey)?.savedIndex).toBe(2);
+    expect(entryFor(recordKey)?.isDirty).toBe(false);
+
+    // Undo after branched reset still steps back to v0-branch
+    undo(recordKey);
+    expect(entryFor(recordKey)?.index).toBe(1);
+    expect(entryFor(recordKey)?.isDirty).toBe(true);
+  });
+
+  it('reconciles markSaved with concurrent edits, server normalization, and omitted optional fields', () => {
+    const { update, markSaved, undo, remove } = store.getState().editors.emailTemplate;
+    const v0 = templateDraft({ subject: 'v0', mjml: 'b0' });
+
+    update(recordKey, { subject: 'v1', mjml: 'b1' }, { baseline: v0, now: 0 });
+    const submitted = entryFor(recordKey)?.versions[1];
+    update(recordKey, { subject: 'v2-while-saving' }, { now: 10_000 });
+
+    const saved = templateDraft({ subject: 'v1', mjml: 'b1-normalized' });
+    markSaved(recordKey, saved, submitted, 15_000);
+    const entry = entryFor(recordKey);
+    expect(entry?.baseline).toEqual(saved);
+    expect(entry?.versions[entry.index]).toEqual({ ...saved, subject: 'v2-while-saving' });
+    expect(entry?.isDirty).toBe(true);
+    expect(entry?.savedIndex).toBeNull();
+
+    // Optional field undone while save is in flight is omitted rather than set to undefined
+    update(recordKey, { subject: 'v1', mjml: 'b1-normalized', locale: 'en' }, { now: 20_000 });
+    const withOptional = entryFor(recordKey)?.versions[entryFor(recordKey)?.index ?? 0];
+    undo(recordKey);
+    update(recordKey, { subject: 'v1', mjml: 'b1-normalized' }, { now: 30_000 });
+    markSaved(recordKey, saved, withOptional, 35_000);
+    const afterOptionalSave = entryFor(recordKey);
+    expect(
+      Object.hasOwn(afterOptionalSave?.versions[afterOptionalSave.index] ?? {}, 'locale'),
+    ).toBe(false);
+    expect(afterOptionalSave?.isDirty).toBe(false);
+
+    // Late markSaved after remove does not resurrect the entry
+    remove(recordKey);
+    markSaved(recordKey, saved);
+    expect(entryFor(recordKey)).toBeUndefined();
+  });
+
+  it('caps version history at maxVersions (default 500) and shifts index and savedIndex', () => {
+    expect(DEFAULT_EDITOR_MAX_VERSIONS).toBe(500);
+    const cappedStore = createTestStore();
+    cappedStore.setState((state) => ({
+      editors: {
+        ...state.editors,
+        emailTemplate: makeEditorSlice(
+          'emailTemplate',
+          cappedStore.setState,
+          cappedStore.getState,
+          { coalesceMs: 0, maxVersions: 4 },
+        ),
+      },
+    }));
+
+    const { update, markSaved } = cappedStore.getState().editors.emailTemplate;
+    const v0 = templateDraft({ subject: 'v0' });
+    update(recordKey, { subject: 'v1' }, { baseline: v0, now: 1 });
+    markSaved(recordKey, templateDraft({ subject: 'v1' }));
+    update(recordKey, { subject: 'v2' }, { now: 2 });
+    update(recordKey, { subject: 'v3' }, { now: 3 });
+    // At capacity (4): [v0, v1(saved), v2, v3]
+    let entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.versions.map((v) => v.subject)).toEqual(['v0', 'v1', 'v2', 'v3']);
+    expect(entry?.savedIndex).toBe(1);
+
+    // 5th version drops v0 and shifts savedIndex 1 -> 0
+    update(recordKey, { subject: 'v4' }, { now: 4 });
+    entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.versions.map((v) => v.subject)).toEqual(['v1', 'v2', 'v3', 'v4']);
+    expect(entry?.index).toBe(3);
+    expect(entry?.savedIndex).toBe(0);
+
+    // 6th version pins v1 (saved) at index 0 and drops the oldest unsaved version (v2) instead
+    update(recordKey, { subject: 'v5' }, { now: 5 });
+    entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.versions.map((v) => v.subject)).toEqual(['v1', 'v3', 'v4', 'v5']);
+    expect(entry?.index).toBe(3);
+    expect(entry?.savedIndex).toBe(0);
+    expect(entry?.baseline.subject).toBe('v1');
+
+    // Subsequent versions keep v1 pinned at index 0 while shifting newer versions around it
+    update(recordKey, { subject: 'v6' }, { now: 6 });
+    entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.versions.map((v) => v.subject)).toEqual(['v1', 'v4', 'v5', 'v6']);
+    expect(entry?.index).toBe(3);
+    expect(entry?.savedIndex).toBe(0);
+
+    // Resetting after overflow still jumps cleanly to the pinned saved version at index 0
+    cappedStore.getState().editors.emailTemplate.reset(recordKey);
+    entry = cappedStore.getState().editors.emailTemplate.records[editorKey(recordKey)];
+    expect(entry?.index).toBe(0);
+    expect(entry?.versions[0]?.subject).toBe('v1');
+    expect(entry?.isDirty).toBe(false);
+  });
+
+  it('supports emailTemplate, emailComponent, and segment namespaces and clears all atomically on logout', async () => {
+    const draftOrganizationB: EditorKey = { ownerId: ORGANIZATION_B, id: EDITOR_DRAFT };
+    const { emailTemplate, emailComponent, segment } = store.getState().editors;
+
+    emailTemplate.update(
+      draftKey,
+      { subject: 'Organization A draft' },
+      { baseline: templateDraft({ subject: '', mjml: '' }), now: 1 },
+    );
+    emailTemplate.update(
+      draftOrganizationB,
+      { subject: 'Organization B draft' },
+      { baseline: templateDraft({ subject: '', mjml: '' }), now: 1 },
+    );
+    emailComponent.update(
+      draftKey,
+      { mjml: '<mj-section><mj-column /></mj-section>' },
+      { baseline: { slug: 'header', mjml: '<mj-section />' }, now: 1 },
+    );
+    segment.update(
+      draftKey,
+      { name: 'VIP Customers' },
+      { baseline: { name: 'VIP', type: 'dynamic', conditions: { all: [] } }, now: 1 },
+    );
+
+    // Switching tenant context preserves owner-keyed drafts across every namespace
+    store.getState().tenant.switchToUserContext();
+    expect(entryFor(draftKey)?.versions[1]?.subject).toBe('Organization A draft');
+    expect(entryFor(draftOrganizationB)?.versions[1]?.subject).toBe('Organization B draft');
+    expect(store.getState().editors.emailComponent.records[editorKey(draftKey)]?.isDirty).toBe(
+      true,
+    );
+    const segmentEntry = store.getState().editors.segment.records[editorKey(draftKey)];
+    expect(segmentEntry?.versions[segmentEntry.index]?.name).toBe('VIP Customers');
+
+    // Logout clears all editor namespaces in one step
+    await store.getState().auth.logout();
+    expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
+    expect(Object.keys(store.getState().editors.emailComponent.records)).toHaveLength(0);
+    expect(Object.keys(store.getState().editors.segment.records)).toHaveLength(0);
+  });
+});
+
+describe('useEditor', () => {
+  afterEach(() => {
+    cleanup();
+    useAppStore.getState().editors.clearAll();
+  });
+
+  it('reads baseline without touching Zustand until first edit, then supports undo/redo/reset', () => {
+    const key: EditorKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
+    const baseline = templateDraft({ subject: 'Initial' });
+
+    const Harness = () => {
+      const editor = useEditor('emailTemplate', key, baseline);
+      return (
+        <div>
+          <span data-testid="subject">{editor.value.subject}</span>
+          <span data-testid="dirty">{String(editor.isDirty)}</span>
+          <span data-testid="pos">
+            {editor.index}/{editor.versionCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => editor.update({ subject: 'Changed' }, { commit: true })}
+          >
+            Edit
+          </button>
+          <button type="button" onClick={editor.undo} disabled={!editor.canUndo}>
+            Undo
+          </button>
+          <button type="button" onClick={editor.redo} disabled={!editor.canRedo}>
+            Redo
+          </button>
+          <button type="button" onClick={() => editor.reset()}>
+            Reset
+          </button>
+        </div>
+      );
+    };
+
+    render(<Harness />);
+    expect(screen.getByTestId('subject').textContent).toBe('Initial');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+    // Untouched record never entered Zustand
+    expect(Object.keys(useAppStore.getState().editors.emailTemplate.records)).toHaveLength(0);
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Edit' })));
+    expect(screen.getByTestId('subject').textContent).toBe('Changed');
+    expect(screen.getByTestId('dirty').textContent).toBe('true');
+    expect(screen.getByTestId('pos').textContent).toBe('1/2');
+    expect(Object.keys(useAppStore.getState().editors.emailTemplate.records)).toHaveLength(1);
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
+    expect(screen.getByTestId('subject').textContent).toBe('Initial');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Redo' })));
+    expect(screen.getByTestId('subject').textContent).toBe('Changed');
+    expect(screen.getByTestId('dirty').textContent).toBe('true');
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+    expect(screen.getByTestId('subject').textContent).toBe('Initial');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+  });
+});

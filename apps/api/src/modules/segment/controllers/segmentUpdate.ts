@@ -4,7 +4,7 @@
  * @partOf feature:segment
  * @uses primitive:routeTemplates, mutex
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
@@ -14,7 +14,6 @@ import { segmentUpdateRoute } from '#/modules/segment/routes/segmentUpdate';
 import { attachRuleHealthToSegment } from '#/modules/segment/services/attachRuleHealthToSegments';
 
 export const segmentUpdateController = makeController(segmentUpdateRoute, async (c, respond) => {
-  const db = c.get('db');
   const segment = contextResource<'segment'>(c);
   const body = c.req.valid('json');
 

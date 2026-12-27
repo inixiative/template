@@ -5,7 +5,8 @@
  * @uses none
  */
 import type { QueryClient } from '@tanstack/react-query';
-import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
 import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
@@ -14,10 +15,8 @@ import { signIn as signInFn } from '@template/ui/lib/auth/signIn';
 import { signInWithOneTimeToken } from '@template/ui/lib/auth/signInWithOneTimeToken';
 import { signUp as signUpFn } from '@template/ui/lib/auth/signUp';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
-import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import type { AuthMethod } from '@template/ui/lib/auth/types';
-import { emailVerificationCallbackURL } from '@template/ui/lib/routeRedirect';
 import type { AppStore } from '@template/ui/store/types';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import { createAuthClient } from 'better-auth/client';
@@ -28,9 +27,14 @@ const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
   queryClient?.removeQueries({ predicate: (query) => query.meta?.public !== true });
 };
 
+const clearAuthenticatedSessionState = (get: () => AppStore): void => {
+  clearAuthenticatedQueries(get().queryClient);
+  get().editors.clearAll();
+};
+
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
   const client = createAuthClient({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    baseURL: apiBaseUrl(),
     plugins: [oneTimeTokenClient()],
     fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
   });
@@ -66,7 +70,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
     }));
     get().permissions.clear();
     get().tenant.switchToPublicContext();
-    clearAuthenticatedQueries(get().queryClient);
+    clearAuthenticatedSessionState(get);
   };
 
   return {
@@ -104,7 +108,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         const previousUserId = get().auth.user?.id ?? null;
         const user = await fetchAndHydrateMe(set, get);
         if (previousUserId && previousUserId !== user.id) {
-          clearAuthenticatedQueries(get().queryClient);
+          clearAuthenticatedSessionState(get);
         }
         syncWsAuth();
       },
@@ -112,7 +116,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       signIn: async (method: AuthMethod) => {
         const result = await signInFn(client, method);
         if (result.status === 'authenticated') {
-          clearAuthenticatedQueries(get().queryClient);
+          clearAuthenticatedSessionState(get);
           await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
@@ -121,17 +125,9 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
 
       completeOAuthSignIn: async (oneTimeToken: string) => {
         await signInWithOneTimeToken(client, oneTimeToken);
-        clearAuthenticatedQueries(get().queryClient);
+        clearAuthenticatedSessionState(get);
         await fetchAndHydrateMe(set, get);
         syncWsAuth();
-      },
-
-      sendVerificationEmail: async (email) => {
-        const { error } = await client.sendVerificationEmail({
-          email,
-          callbackURL: emailVerificationCallbackURL(),
-        });
-        if (error) throwBetterAuthError(error);
       },
 
       requestPasswordReset: (email: string) => requestPasswordReset(client, email),
@@ -147,16 +143,11 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         syncWsAuth();
       },
 
-      setTwoFactorAction: (action: TwoFactorAction | null) => {
-        set((state: AppStore) => ({ auth: { ...state.auth, twoFactorAction: action } }));
-        if (action === null) syncWsAuth();
-      },
-
       signUp: async (method: AuthMethod) => {
         const result = await signUpFn(client, method);
         if (result.status === 'verification-pending') clearLocalAuth();
         if (result.status === 'authenticated') {
-          clearAuthenticatedQueries(get().queryClient);
+          clearAuthenticatedSessionState(get);
           await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
@@ -173,7 +164,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         })),
 
       setSpoof: async (email: string | null) => {
-        clearAuthenticatedQueries(get().queryClient);
+        clearAuthenticatedSessionState(get);
         set((state: AppStore) => ({ auth: { ...state.auth, spoofUserEmail: email } }));
         await fetchAndHydrateMe(set, get);
         const token = fetchStoredTokenAndClearIfExpired();
@@ -185,7 +176,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
 
       logout: async () => {
         clearLocalAuth();
-        get().navigation.navigate?.({ to: '/login' });
+        get().navigation.navigate?.({ to: AUTH_PATHS.login });
       },
     },
   };

@@ -112,6 +112,47 @@ describe('switching context from the picker', () => {
   });
 });
 
+describe('following a link that names another context', () => {
+  const settings = [...dashboard, { label: 'Settings', path: '/settings' }];
+
+  beforeEach(() => {
+    navConfig.user = settings;
+    navConfig.organization = settings;
+  });
+
+  afterEach(() => {
+    navConfig.user = dashboard;
+    navConfig.organization = dashboard;
+  });
+
+  it('opens the page the link points to, not the dashboard', async () => {
+    const router = renderAt('/dashboard');
+    act(() => useAppStore.getState().tenant.switchToUserContext());
+    await settle();
+
+    act(() => router.history.push(`/settings?org=${ORG}`));
+    await settle();
+
+    expect(context().organization?.id).toBe(ORG);
+    expect(router.state.location.pathname).toBe('/settings');
+    expect(router.state.location.search).toMatchObject({ org: ORG });
+  });
+
+  it('still goes to the dashboard when the picker changes the context on that page', async () => {
+    const router = renderAt('/settings');
+    act(() => useAppStore.getState().tenant.switchToUserContext());
+    await settle();
+
+    act(() => {
+      useAppStore.getState().tenant.switchToOrganizationContext(ORG);
+    });
+    await settle();
+
+    expect(context().organization?.id).toBe(ORG);
+    expect(router.state.location.pathname).toBe('/dashboard');
+  });
+});
+
 describe('spoofing', () => {
   const EMAIL = 'viewer@example.test';
   const setSpoof = mock(async (_email: string | null) => {});

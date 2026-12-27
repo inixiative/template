@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
 import { type AccessorName, db, type HydratedRecord, hydrateMany, Prisma } from '@template/db';
 import {
@@ -28,11 +28,24 @@ import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwne
 import type { AppEnv } from '#/types/appEnv';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
 
+const restoreFindMany: (() => void)[] = [];
+
+// why: spyOn never sees a Prisma delegate's calls, because the delegate is a proxy
+const watchFindMany = (accessor: AccessorName) => {
+  const delegate = db.delegate(accessor);
+  const { findMany } = delegate;
+  const watched = mock(findMany.bind(delegate));
+  delegate.findMany = watched;
+  restoreFindMany.push(() => {
+    delegate.findMany = findMany;
+  });
+  return watched;
+};
+
 const fakeContext = (permix: Permix): Context<AppEnv> =>
   ({
     get: (key: string) => {
       if (key === 'permix') return permix;
-      if (key === 'db') return db;
       return undefined;
     },
   }) as unknown as Context<AppEnv>;
@@ -80,6 +93,7 @@ const assertDifferentialEquivalence = async (
 
 describe('fetchAdmittedRecordsWhere differential equivalence against check()', () => {
   afterEach(async () => {
+    for (const restore of restoreFindMany.splice(0)) restore();
     await cleanupTouchedTables(db);
   });
 
@@ -757,53 +771,20 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
       spaceUsers: [],
     });
 
-    const callsByAccessor: Record<string, number> = {};
-    const originalDelegate = db.delegate.bind(db);
-    const countingDb = Object.create(db, {
-      delegate: {
-        value: (accessor: AccessorName) => {
-          const delegate = originalDelegate(accessor);
-          return new Proxy(delegate, {
-            get(target, prop, receiver) {
-              if (prop === 'findMany') {
-                return (...args: unknown[]) => {
-                  callsByAccessor[accessor] = (callsByAccessor[accessor] ?? 0) + 1;
-                  return (target.findMany as (...a: unknown[]) => unknown)(...args);
-                };
-              }
-              return Reflect.get(target, prop, receiver);
-            },
-          });
-        },
-      },
-    });
-    const requestContext = {
-      get: (key: string) => {
-        if (key === 'permix') return strangerPermix;
-        if (key === 'db') return countingDb;
-        return undefined;
-      },
-    } as unknown as Context<AppEnv>;
+    const requestContext = fakeContext(strangerPermix);
+    const tenantReads = (['organization', 'space', 'user'] as const).map(watchFindMany);
+    const tenantReadCounts = () => tenantReads.map((read) => read.mock.calls.length);
 
     await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read');
-    const organizationCallsAfterFirst = callsByAccessor.organization ?? 0;
-    const spaceCallsAfterFirst = callsByAccessor.space ?? 0;
-    const userCallsAfterFirst = callsByAccessor.user ?? 0;
-    expect(organizationCallsAfterFirst).toBe(1);
-    expect(spaceCallsAfterFirst).toBe(1);
-    expect(userCallsAfterFirst).toBe(1);
+    expect(tenantReadCounts()).toEqual([1, 1, 1]);
 
     // Warm Redis cache hit on repeated calls without issuing extra DB queries.
     await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'manage');
-    expect(callsByAccessor.organization ?? 0).toBe(organizationCallsAfterFirst);
-    expect(callsByAccessor.space ?? 0).toBe(spaceCallsAfterFirst);
-    expect(callsByAccessor.user ?? 0).toBe(userCallsAfterFirst);
+    expect(tenantReadCounts()).toEqual([1, 1, 1]);
 
     // Switching to db.withDeleted bypasses the withoutDeleted Redis cache.
     await db.withDeleted(() => fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'));
-    expect(callsByAccessor.organization ?? 0).toBe(organizationCallsAfterFirst + 1);
-    expect(callsByAccessor.space ?? 0).toBe(spaceCallsAfterFirst + 1);
-    expect(callsByAccessor.user ?? 0).toBe(userCallsAfterFirst + 1);
+    expect(tenantReadCounts()).toEqual([2, 2, 2]);
 
     // Updating tenantPermissionRules (including inside db.txn) invalidates the cache on the same Context.
     const { entity: artifactA } = await createArtifact({

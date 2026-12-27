@@ -4,6 +4,14 @@
  * @partOf primitive:ui
  * @uses none
  */
+import type { ReactElement } from 'react';
+
+export type PendingConfirmation = {
+  confirmation: ReactElement;
+  askedAt: number;
+  answer: (isConfirmed: boolean) => void;
+};
+
 export type Theme = 'light' | 'dark' | 'system';
 
 export type UISlice = {
@@ -14,6 +22,9 @@ export type UISlice = {
     shortName: string;
     logo: string;
     description: string;
+    pendingConfirmation: PendingConfirmation | null;
     setTheme: (theme: Theme) => void;
+    confirm: (confirmation: ReactElement) => Promise<boolean>;
+    answerConfirmation: (isConfirmed: boolean) => void;
   };
 };

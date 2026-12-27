@@ -1,9 +1,10 @@
 /**
  * @atlas
- * @kind component
+ * @kind component, componentPrimitive
  * @partOf primitive:ui
  * @uses none
  */
+
 import { Icon } from '@iconify/react';
 import { Button } from '@template/ui/components/primitives/Button';
 import { cn } from '@template/ui/lib/utils';
@@ -18,8 +19,6 @@ export type PaginationProps = {
   onPageSizeChange?: (pageSize: number) => void;
   className?: string;
 };
-
-const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 export function buildPageRange(
   currentPage: number,
@@ -62,31 +61,29 @@ export function buildPageRange(
   return pages;
 }
 
+const counts = new Intl.NumberFormat('en');
+
+const formatRange = (from: number, to: number, total: number) =>
+  `Showing ${counts.format(from)}–${counts.format(to)} of ${counts.format(total)}`;
+
 export const Pagination = ({
   currentPage,
   totalPages,
   onPageChange,
   totalRecords,
   pageSize,
-  pageSizeOptions,
+  pageSizeOptions = [10, 20, 50, 100],
   onPageSizeChange,
   className,
 }: PaginationProps) => {
-  const showPageSizeSelector =
-    pageSizeOptions && pageSizeOptions.length > 0 && onPageSizeChange && pageSize;
+  const showPageSizeSelector = onPageSizeChange && pageSize;
 
   if (totalPages <= 1 && !totalRecords && !showPageSizeSelector) return null;
 
-  const effectiveOptions = pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS;
-
-  // "Showing X-Y of Z results"
+  const offset = (currentPage - 1) * (pageSize ?? 0);
   const recordRange =
-    totalRecords != null && pageSize != null && (currentPage - 1) * pageSize < totalRecords
-      ? {
-          from: (currentPage - 1) * pageSize + 1,
-          to: Math.min(currentPage * pageSize, totalRecords),
-          total: totalRecords,
-        }
+    totalRecords != null && pageSize != null && offset < totalRecords
+      ? formatRange(offset + 1, Math.min(offset + pageSize, totalRecords), totalRecords)
       : null;
 
   const pages = buildPageRange(currentPage, totalPages);
@@ -95,11 +92,8 @@ export const Pagination = ({
     <div className={cn('flex items-center justify-between gap-4 text-sm', className)}>
       {/* Left: record count + page size selector */}
       <div className="flex items-center gap-4 text-muted-foreground">
-        {recordRange && (
-          <span>
-            Showing {recordRange.from}–{recordRange.to} of {recordRange.total}
-          </span>
-        )}
+        {totalRecords === 0 && <span>No results</span>}
+        {recordRange && <span>{recordRange}</span>}
         {showPageSizeSelector && (
           <div className="flex items-center gap-2">
             <span>Rows</span>
@@ -112,7 +106,7 @@ export const Pagination = ({
               value={String(pageSize)}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
             >
-              {effectiveOptions.map((size) => (
+              {pageSizeOptions.map((size) => (
                 <option key={size} value={String(size)}>
                   {size}
                 </option>
@@ -163,7 +157,7 @@ export const Pagination = ({
                 size="icon"
                 className="h-8 w-8"
                 onClick={() => onPageChange(page)}
-                aria-label={`Page ${page}`}
+                aria-label={`Page ${counts.format(page)}`}
                 aria-current={page === currentPage ? 'page' : undefined}
               >
                 {page}

@@ -11,7 +11,8 @@
 // rooted at CustomerRelationship. `type` says when it is evaluated: a `static` segment
 // is computed once when it is created or its conditions change; a `dynamic`
 // segment is recomputed continuously as the rows its rule reads are written.
-// A hand-picked audience is a static segment whose rule is `id in [...]`.
+// Customers are included or excluded by hand on the member row
+// (`SegmentMember.manualMembership`), never by naming their ids in the rule.
 //
 // Nothing about a rule's health is stored here. The segments a rule names are
 // RuleReference edges (sourceSegmentId → targetSegmentId); a rule whose named
@@ -39,7 +40,7 @@ model Segment {
   description String?
   type        SegmentType @default(static)
 
-  // json-rules Condition over the segment lens (apps/api/src/modules/segment/lib/segmentLens.ts).
+  // json-rules Condition over the segment lens (apps/api/src/modules/segment/lib/segmentRuleLens.ts).
   // Validated, normalized and reference-checked by the segmentConditions hook on every write.
   conditions       Json
   conditionsPrompt String?

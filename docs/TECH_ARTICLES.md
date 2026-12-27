@@ -147,7 +147,7 @@ Eight deep-dive technical articles targeting senior/staff engineers. Each articl
    - Frontend: `if (status === 400) showGenericError()`
    - The gap: no contract for error shape, no semantic meaning in error responses
 2. Structured error shape
-   - `label`: Machine-readable error identifier (`InvalidInput`, `Forbidden`, `RateLimited`)
+   - `error`: Machine-readable error identifier (`InvalidInput`, `Forbidden`, `RateLimited`)
    - `message`: Human-readable description
    - `guidance`: What the frontend should do about it
    - `fieldErrors`: Per-field validation errors for form rendering
@@ -207,9 +207,9 @@ Eight deep-dive technical articles targeting senior/staff engineers. Each articl
 
 ---
 
-## Article 7: Hierarchical Multi-Tenancy — Three Token Scopes No Auth Service Provides
+## Article 7: Hierarchical Multi-Tenancy — Six Token Scopes No Auth Service Provides
 
-**Hook:** Clerk gives you organizations. Auth0 gives you tenants. Neither gives you Organization → Space hierarchy with three-tier token scoping. Here's what that looks like.
+**Hook:** Clerk gives you organizations. Auth0 gives you tenants. Neither gives you Organization → Space hierarchy with six-model token scoping. Here's what that looks like.
 
 **Outline:**
 
@@ -223,10 +223,10 @@ Eight deep-dive technical articles targeting senior/staff engineers. Each articl
    - Space: project, workspace, environment within an org
    - Separate join tables: `OrganizationUser` and `SpaceUser`
    - A user can be in an org without accessing all spaces
-3. Three-tier token scoping
-   - **User-scope**: Cross-organization access (superadmins, platform operators)
-   - **Org-scope**: Access to all spaces in one organization (org admins)
-   - **Space-scope**: Access to a single space only (API integrations, service accounts)
+3. Six-model token scoping (`TokenOwnerModel`)
+   - **Tenant and user owners**: `User`, `Organization`, and `Space`
+   - **Member owners**: `OrganizationUser` and `SpaceUser`
+   - **Integration owners**: `Integration`
    - Token resolution: SHA-256 lookup + Redis cache
 4. Permission system: RBAC + ABAC + ReBAC unified
    - `@inixiative/permissions` for relationship walks over your own rows, with no tuple store

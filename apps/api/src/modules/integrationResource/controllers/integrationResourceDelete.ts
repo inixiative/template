@@ -3,6 +3,7 @@
  * @kind controller
  * @partOf feature:integrations
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { integrationResourceDeleteRoute } from '#/modules/integrationResource/routes/integrationResourceDelete';
@@ -10,7 +11,6 @@ import { integrationResourceDeleteRoute } from '#/modules/integrationResource/ro
 export const integrationResourceDeleteController = makeController(
   integrationResourceDeleteRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const resource = contextResource<'integrationResource'>(c);
     await db.integrationResource.update({
       where: { id: resource.id },

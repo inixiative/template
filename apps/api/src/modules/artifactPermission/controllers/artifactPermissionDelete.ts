@@ -4,6 +4,7 @@
  * @partOf feature:files
  * @uses primitive:routeTemplates, primitive:authz
  */
+import { db } from '@template/db';
 import { check } from '@template/permissions/rebac';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
@@ -15,7 +16,6 @@ import { withLockedArtifactPermission } from '#/modules/artifactPermission/servi
 export const artifactPermissionDeleteController = makeController(
   artifactPermissionDeleteRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const permission = contextResource<'artifactPermission'>(c);
     const permix = c.get('permix');
     await withLockedArtifactPermission(permission, async (current, hydratedArtifact) => {

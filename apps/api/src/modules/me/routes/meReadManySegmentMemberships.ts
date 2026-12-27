@@ -4,11 +4,13 @@
  * @partOf feature:users
  * @uses primitive:routeTemplates, feature:segment
  */
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
-import { segmentMembershipSchema } from '#/modules/segment/schemas/segmentSchemas';
+import {
+  segmentMembershipListFilterLens,
+  segmentMembershipSchema,
+} from '#/modules/segment/schemas/segmentSchemas';
 
 export const meReadManySegmentMembershipsRoute = readRoute({
   model: Modules.me,
@@ -17,7 +19,7 @@ export const meReadManySegmentMembershipsRoute = readRoute({
   many: true,
   skipId: true,
   paginate: true,
-  filterLens: { parent: lensFor('SegmentMember') },
+  filterLens: segmentMembershipListFilterLens,
   responseSchema: segmentMembershipSchema,
   tags: [OpenApiTags.me, OpenApiTags.segment, OpenApiTags.segmentMembership],
 });

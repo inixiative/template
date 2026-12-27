@@ -4,12 +4,16 @@
  * @partOf feature:auth
  * @uses infrastructure:prisma, infrastructure:redis, primitive:appEvents
  */
-import { dbAcceptingCreateManyAndUpdateMany, redisClient, redisNamespace } from '@template/db';
+import { db, dbAcceptingCreateManyAndUpdateMany, redisClient, redisNamespace } from '@template/db';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { passwordLength } from '@template/shared/auth/passwordLength';
+import { appUrls } from '@template/shared/utils/appUrls';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
+import { deletePasswordOfUnverifiedUser } from '#/lib/auth/deletePasswordOfUnverifiedUser';
+import { fetchUserHasAccount } from '#/lib/auth/queries/fetchUserHasAccount';
 import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
@@ -23,7 +27,7 @@ export const auth = betterAuth({
   }),
 
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.API_URL,
+  baseURL: appUrls.baseUrls.api,
 
   emailAndPassword: {
     enabled: true,
@@ -31,14 +35,33 @@ export const auth = betterAuth({
     minPasswordLength: passwordLength.min,
     maxPasswordLength: passwordLength.max,
     resetPasswordTokenExpiresIn: 60 * 60,
-    sendResetPassword: async ({ user, url }) => {
-      await emitAppEvent('user.passwordResetRequested', { userId: user.id, passwordResetUrl: url });
+    // why: after the first sign-up, only the inbox owner may choose the password until the email is verified.
+    onExistingUserSignUp: async ({ user }) => {
+      await deletePasswordOfUnverifiedUser(user.id);
+      if (await fetchUserHasAccount(user.id)) return;
+      await auth.api.requestPasswordReset({
+        body: { email: user.email, redirectTo: appUrls.primaryFrontend(AUTH_PATHS.resetPassword) },
+      });
     },
-    onPasswordReset: async ({ user }) => rotateUserJwts(user.id),
+    sendResetPassword: async ({ user, url }) => {
+      await emitAppEvent('user.passwordResetRequested', {
+        userId: user.id,
+        emailVerified: user.emailVerified,
+        passwordResetUrl: url,
+      });
+    },
+    onPasswordReset: async ({ user }) => {
+      await rotateUserJwts(user.id);
+      if (user.emailVerified) return;
+      await db.txn(async () => {
+        await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+        await emitAppEvent('user.emailVerified', { userId: user.id });
+      });
+    },
   },
 
   emailVerification: {
-    sendVerificationEmail: async ({ user, url }: { user: { id: string }; url: string }) => {
+    sendVerificationEmail: async ({ user, url }) => {
       await emitAppEvent('user.verificationRequested', { userId: user.id, verificationUrl: url });
     },
     afterEmailVerification: async (user) => {
@@ -134,12 +157,17 @@ export const auth = betterAuth({
     '/get-access-token',
     '/refresh-token',
     '/one-time-token/generate',
+    // why: only the first sign-up sends a verification link; asking again sends a password reset link.
+    '/send-verification-email',
   ],
 
   trustedOrigins: allowedCorsOrigins(),
 
-  // Failures before the flow's own errorCallbackURL is known (e.g. state_mismatch) land on web login, not the API.
-  onAPIError: process.env.WEB_URL ? { errorURL: `${process.env.WEB_URL}/login` } : undefined,
+  // Failures before the flow's own errorCallbackURL is known (e.g. state_mismatch) land on login, not the API.
+  onAPIError:
+    appUrls.frontendOrigins().length > 0
+      ? { errorURL: appUrls.primaryFrontend(AUTH_PATHS.login) }
+      : undefined,
 
   secondaryStorage: {
     get: async (key) => {

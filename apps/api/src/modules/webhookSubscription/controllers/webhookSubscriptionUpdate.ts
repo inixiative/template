@@ -4,6 +4,7 @@
  * @partOf feature:webhooks
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { webhookSubscriptionUpdateRoute } from '#/modules/webhookSubscription/routes/webhookSubscriptionUpdate';
@@ -11,7 +12,6 @@ import { webhookSubscriptionUpdateRoute } from '#/modules/webhookSubscription/ro
 export const webhookSubscriptionUpdateController = makeController(
   webhookSubscriptionUpdateRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const subscription = contextResource<'webhookSubscription'>(c);
     const body = c.req.valid('json');
 

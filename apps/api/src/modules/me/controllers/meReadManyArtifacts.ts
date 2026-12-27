@@ -4,7 +4,8 @@
  * @partOf feature:files
  * @uses primitive:routeTemplates
  */
-import { paginate } from '#/lib/prisma/paginate';
+import { db } from '@template/db';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { ownerArtifactsQuery } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import { meReadManyArtifactsRoute } from '#/modules/me/routes/meReadManyArtifacts';
@@ -12,11 +13,7 @@ import { meReadManyArtifactsRoute } from '#/modules/me/routes/meReadManyArtifact
 export const meReadManyArtifactsController = makeController(
   meReadManyArtifactsRoute,
   async (c, respond) => {
-    const { data, pagination } = await paginate(
-      c,
-      c.get('db').artifact,
-      await ownerArtifactsQuery(c),
-    );
+    const { data, pagination } = await paginate(c, db.artifact, await ownerArtifactsQuery(c));
     return respond.ok(data, { pagination });
   },
 );

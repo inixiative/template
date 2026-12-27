@@ -1,12 +1,11 @@
 /**
  * @atlas
- * @kind component
+ * @kind page
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
 import type { MeCreateTokenData, OrganizationReadManyTokensResponse } from '@template/sdk';
 import {
   ActionButtonsSkeleton,
@@ -16,7 +15,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Confirmation,
   Page,
+  Skeleton,
   SkeletonText,
   Table,
 } from '@template/ui/components';
@@ -26,8 +27,10 @@ import {
   createOptimisticListTarget,
   useHasTenantMembership,
   useOptimisticMutation,
+  usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { tokenContextQueries } from '@template/ui/lib/tokenContextQueries';
 import { useAppStore } from '@template/ui/store';
@@ -58,13 +61,7 @@ const TokenSection = ({
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
-
-  const { data, isLoading } = useQuery({
-    queryKey: tokenQueries.readMany.queryKey,
-    queryFn: tokenQueries.readMany.queryFn,
-  });
-
-  const tokens = data?.data ?? [];
+  const paginatedTokens = usePaginatedData(tokenQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: tokenQueries.delete.mutationFn,
@@ -100,9 +97,7 @@ const TokenSection = ({
       label: 'Created',
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
-        <span className="text-muted-foreground">
-          {new Date(item.createdAt).toLocaleDateString()}
-        </span>
+        <span className="text-muted-foreground">{formatLocalDate(item.createdAt)}</span>
       ),
     },
     {
@@ -111,7 +106,7 @@ const TokenSection = ({
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
         <span className="text-muted-foreground">
-          {item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleDateString() : 'Never'}
+          {item.lastUsedAt ? formatLocalDate(item.lastUsedAt) : 'Never'}
         </span>
       ),
     },
@@ -120,7 +115,7 @@ const TokenSection = ({
       label: 'Expires',
       render: (item: Token) => (
         <span className="text-muted-foreground">
-          {item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'Never'}
+          {item.expiresAt ? formatLocalDate(item.expiresAt) : 'Never'}
         </span>
       ),
     },
@@ -135,6 +130,14 @@ const TokenSection = ({
             size="sm"
             aria-label={`Delete ${item.name}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
+            confirmation={
+              <Confirmation
+                title={`Delete ${item.name}?`}
+                description="Anything that signs in with this token stops working right away."
+                confirmLabel="Delete token"
+                variant="destructive"
+              />
+            }
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
           </Button>
@@ -163,18 +166,22 @@ const TokenSection = ({
   );
 
   const table = (
-    <Table
-      columns={columns}
-      data={tokens}
-      keyExtractor={(item) => item.id}
-      emptyMessage="No API tokens created yet"
-      empty={{
-        icon: 'lucide:key-round',
-        description: 'Tokens let scripts and integrations call the API on your behalf.',
-        action: { label: 'Create token', onClick: () => setIsModalOpen(true) },
-      }}
-      isLoading={isLoading}
-    />
+    <Skeleton query={paginatedTokens.query}>
+      {(tokens) => (
+        <Table
+          columns={columns}
+          data={tokens?.data}
+          keyExtractor={(item) => item.id}
+          pagination={paginatedTokens.pagination}
+          emptyMessage="No API tokens created yet"
+          empty={{
+            icon: 'lucide:key-round',
+            description: 'Tokens let scripts and integrations call the API on your behalf.',
+            action: { label: 'Create token', onClick: () => setIsModalOpen(true) },
+          }}
+        />
+      )}
+    </Skeleton>
   );
 
   return (

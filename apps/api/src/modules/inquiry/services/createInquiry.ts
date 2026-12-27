@@ -5,7 +5,7 @@
  * @uses primitive:authz, infrastructure:prisma
  */
 import type { z } from '@hono/zod-openapi';
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { validatePseudoRecordsPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
@@ -30,7 +30,6 @@ export const createInquiry = async (
   c: ValidatedContext<'json', InquiryCreateBody>,
   source: InquirySourceFields,
 ) => {
-  const db = c.get('db');
   const { targetEmail: _targetEmail, status, ...body } = c.req.valid('json');
 
   const service = inquiryServices[body.type];

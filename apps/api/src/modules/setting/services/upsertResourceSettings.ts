@@ -6,6 +6,7 @@
  */
 import {
   buildAttributeUpsertData,
+  db,
   fetchSettingDefinitionForRow,
   type HydratedRecord,
   hydrate,
@@ -42,7 +43,6 @@ export const upsertResourceSettings = async (
     seenKeys.add(item.key);
   }
 
-  const db = c.get('db');
   const permix = c.get('permix');
   const resource = c.get('resource') as Record<string, unknown>;
   const resourceId = resource.id as string;

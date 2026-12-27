@@ -2,16 +2,31 @@
  * @atlas
  * @kind schema
  * @partOf feature:integrations
- * @uses primitive:authz
+ * @uses primitive:authz, infrastructure:prisma
  */
 import { z } from '@hono/zod-openapi';
+import type { LensNarrowing, ModelNarrowing } from '@inixiative/json-rules';
 import {
   EntitlementScalarSchema,
+  IntegrationFamilyScalarSchema,
   IntegrationScalarInputSchema,
   IntegrationScalarSchema,
 } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
+import { labelledId, lensFor } from '@template/db/lens';
 import { entitlementInputsSchema } from '@template/permissions/rebac';
+
+const integrationFamilyRelation = { integrationFamily: labelledId() };
+
+export const labelledIntegration: ModelNarrowing = {
+  ...labelledId(),
+  relations: integrationFamilyRelation,
+};
+
+export const integrationListFilterLens: LensNarrowing = {
+  parent: lensFor('Integration'),
+  root: { relations: integrationFamilyRelation },
+};
 
 export const INTEGRATION_IMMUTABLE_FIELDS = [
   'ownerModel',
@@ -39,6 +54,10 @@ export const integrationUpdateBodySchema = integrationCreateBodySchema
   })
   .partial();
 
-export const integrationReadResponseSchema = IntegrationScalarSchema.extend({
+export const integrationWithFamilySchema = IntegrationScalarSchema.extend({
+  integrationFamily: IntegrationFamilyScalarSchema.nullable(),
+});
+
+export const integrationReadResponseSchema = integrationWithFamilySchema.extend({
   targetEntitlements: z.array(EntitlementScalarSchema),
 });

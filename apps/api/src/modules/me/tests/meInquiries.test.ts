@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Inquiry, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -22,7 +23,6 @@ const mount: MountFn[] = [(app) => app.route('/api/v1/me', meRouter)];
 
 describe('GET /api/v1/me/inquiries/sent', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let otherUser: User;
 
@@ -34,7 +34,6 @@ describe('GET /api/v1/me/inquiries/sent', () => {
 
     const harness = createTestApp({ mockUser: user, mount });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -75,7 +74,6 @@ describe('GET /api/v1/me/inquiries/sent', () => {
 
 describe('GET /api/v1/me/inquiries/received', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let otherUser: User;
 
@@ -87,7 +85,6 @@ describe('GET /api/v1/me/inquiries/received', () => {
 
     const harness = createTestApp({ mockUser: user, mount });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

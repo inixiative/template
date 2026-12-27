@@ -28,6 +28,7 @@ export const useAuthProviders = () => {
       authProviderReadMany(opts),
     ),
     enabled: !organizationId,
+    meta: { public: true },
     retry: 2,
   });
 
@@ -37,6 +38,7 @@ export const useAuthProviders = () => {
       organizationReadAuthProvider({ ...opts, path: { id: organizationId! } }),
     ),
     enabled: !!organizationId,
+    meta: { public: true },
     retry: 2,
   });
 

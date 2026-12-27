@@ -74,7 +74,7 @@ Generated from `prismaMap` and the live registries above via `bun run with test 
 | AuditLog | - | - | subjectModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | AuthProvider | soft | yes | - | - | - | yes | - | sensitive | - | - | - | - | yes |
 | CommunicationComponentVersion | - | - | - | - | - | - | - | - | - | - | - | - | - |
-| CommunicationLog | - | - | senderModel | - | - | - | - | immutable-override | yes | - | - | - | - |
+| CommunicationLog | - | - | senderModel | - | - | - | - | sensitive, immutable-override | yes | - | - | - | - |
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
 | CronJob | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | yes |

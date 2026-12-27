@@ -1,12 +1,12 @@
 /**
  * @atlas
- * @kind component
+ * @kind page
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
+
 import type { InquiryItem } from '@template/sdk';
-import { Badge, Page, SkeletonText, Table } from '@template/ui/components';
+import { Badge, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
   InquirySourceControlsSkeleton,
@@ -14,6 +14,9 @@ import {
   InquiryTargetControls,
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
+import { Checkbox } from '@template/ui/components/primitives/Checkbox';
+import { usePaginatedData } from '@template/ui/hooks';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import {
   receivedInquiryContextQueries,
   sentInquiryContextQueries,
@@ -60,15 +63,9 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
   const hasSearchFields = !isEmptyObject(searchFields);
   const queryParams = hasSearchFields ? { query: { searchFields } } : undefined;
 
-  const sentSlot = sentInquiryContextQueries(context, queryParams);
-  const receivedSlot = receivedInquiryContextQueries(context, queryParams);
-
-  const sentQuery = useQuery({ ...sentSlot, enabled: direction === 'sent' });
-  const receivedQuery = useQuery({ ...receivedSlot, enabled: direction === 'received' });
-
-  const activeQuery = direction === 'sent' ? sentQuery : receivedQuery;
-  const data = activeQuery.data;
-  const inquiries = (data?.data ?? []) as Row[];
+  const contextQueries =
+    direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
+  const paginatedInquiries = usePaginatedData(contextQueries(context, queryParams));
 
   // Derive page title: registry label for single-type filter, else prop title, else default
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
@@ -114,13 +111,13 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
     {
       key: 'sentAt',
       label: 'Sent',
-      render: (inq: Row) => (inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—'),
+      render: (inq: Row) => (inq.sentAt ? formatLocalDate(inq.sentAt) : '—'),
       skeleton: <SkeletonText width="5.5rem" />,
     },
     {
       key: 'expiresAt',
       label: 'Expires',
-      render: (inq: Row) => (inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—'),
+      render: (inq: Row) => (inq.expiresAt ? formatLocalDate(inq.expiresAt) : '—'),
       skeleton: <SkeletonText width="5.5rem" />,
     },
     {
@@ -169,33 +166,35 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
             </select>
           )}
           {filters?.includeExpired === undefined && (
-            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={hideExpired}
-                onChange={(e) => setHideExpired(e.target.checked)}
-                className="h-4 w-4"
-              />
+            <Checkbox
+              labelClassName="flex items-center gap-2 text-sm cursor-pointer select-none"
+              checked={hideExpired}
+              onChange={(e) => setHideExpired(e.target.checked)}
+            >
               Hide expired
-            </label>
+            </Checkbox>
           )}
         </>
       }
     >
-      <Table
-        columns={columns}
-        data={inquiries}
-        keyExtractor={(inq) => inq.id}
-        emptyMessage={emptyMessage ?? defaultEmptyMessage}
-        empty={{
-          icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
-          description:
-            direction === 'sent'
-              ? 'Requests you send will be tracked here until they are resolved.'
-              : 'Requests addressed to you will appear here for review.',
-        }}
-        isLoading={activeQuery.isLoading}
-      />
+      <Skeleton query={paginatedInquiries.query}>
+        {(inquiries) => (
+          <Table
+            columns={columns}
+            data={inquiries?.data as Row[] | undefined}
+            keyExtractor={(inq) => inq.id}
+            pagination={paginatedInquiries.pagination}
+            emptyMessage={emptyMessage ?? defaultEmptyMessage}
+            empty={{
+              icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
+              description:
+                direction === 'sent'
+                  ? 'Requests you send will be tracked here until they are resolved.'
+                  : 'Requests addressed to you will appear here for review.',
+            }}
+          />
+        )}
+      </Skeleton>
     </Page>
   );
 };

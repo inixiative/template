@@ -78,6 +78,7 @@ test('opening the second family with the same key navigates to its own ID', asyn
 test('the chosen family appears after creation', async () => {
   const actor = await buildActor();
   const rows: MeReadManyIntegrationFamiliesResponse['data'] = [];
+  let isNameTaken = true;
   await withPage(
     <IntegrationFamiliesPage />,
     {
@@ -87,6 +88,9 @@ test('the chosen family appears after creation', async () => {
         'GET /api/v1/me/integrationFamilies': makeFamilyListHandler(rows),
         'POST /api/v1/me/integrationFamilies': async (request) => {
           expect(await request.json()).toEqual({ key: 'github', name: 'Acme org' });
+          if (isNameTaken) {
+            return Response.json({ message: 'That name is taken' }, { status: 409 });
+          }
           rows.push(await family(actor.me.id, 'Acme org'));
           return jsonResponse<MeCreateIntegrationFamilyResponse>({ data: rows[0] }, 201);
         },
@@ -98,6 +102,9 @@ test('the chosen family appears after creation', async () => {
       const button = screen.getByRole('button', { name: 'Set up family' });
       expect(button.hasAttribute('disabled')).toBe(true);
       fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Acme org' } });
+      fireEvent.click(button);
+      expect((await screen.findByRole('alert')).textContent).toBe('That name is taken');
+      isNameTaken = false;
       fireEvent.click(button);
       await screen.findByText('Acme org (GitHub)');
       expect(rows).toHaveLength(1);
@@ -115,10 +122,12 @@ test('a family reads its own settings, counts its products and connects a new pr
       provider,
       ownerModel: 'User',
       userId: actor.me.id,
-      integrationFamilyId: current.id,
+      integrationFamily: current,
     });
   const members = [await member('Me', 'githubUser'), await member('Me at work', 'githubUser')];
   let settingsRead = false;
+  let isNameTaken = true;
+  const { promise: membersHeld, resolve: releaseMembers } = Promise.withResolvers<void>();
   await withPage(
     <IntegrationFamilyPage integrationFamilyId={current.id} />,
     {
@@ -148,10 +157,11 @@ test('a family reads its own settings, counts its products and connects a new pr
           settingsRead = true;
           return jsonResponse<IntegrationFamilyReadManySettingsResponse>({ data: [] });
         },
-        'GET /api/v1/me/integrations': (_, url) => {
-          expect(url.searchParams.get('searchFields[integrationFamilyId][equals]')).toBe(
+        'GET /api/v1/me/integrations': async (_, url) => {
+          expect(url.searchParams.get('searchFields[integrationFamily][id][equals]')).toBe(
             current.id,
           );
+          await membersHeld;
           return jsonResponse<MeReadManyIntegrationsResponse>(
             paginatedBody(members, { pageSize: 1000 }),
           );
@@ -162,6 +172,9 @@ test('a family reads its own settings, counts its products and connects a new pr
             provider: 'githubOrganization',
             integrationFamilyId: current.id,
           });
+          if (isNameTaken) {
+            return Response.json({ message: 'That name is taken' }, { status: 409 });
+          }
           const added = await member('Acme', 'githubOrganization');
           members.push(added);
           return jsonResponse<MeCreateIntegrationResponse>({ data: added }, 201);
@@ -182,12 +195,18 @@ test('a family reads its own settings, counts its products and connects a new pr
       const githubOrganization = screen.getByTestId(
         'integration-family-product-githubOrganization',
       );
+      expect(githubUser.title).toBe('GitHub user');
+      releaseMembers();
       await within(githubUser).findByText('2');
+      expect(githubOrganization.title).toBe('GitHub organization: not connected');
       expect(githubUser.dataset.active).toBe('true');
       expect(githubOrganization.dataset.active).toBe('false');
       expect(githubOrganization.textContent).toBe('');
       fireEvent.click(screen.getByRole('button', { name: 'Add GitHub organization' }));
       fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Acme' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('That name is taken');
+      isNameTaken = false;
       fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
       await waitFor(() => expect(githubOrganization.dataset.active).toBe('true'));
       expect(members).toHaveLength(3);
@@ -209,7 +228,9 @@ test('a missing family gives a clear message', async () => {
       },
     },
     async () => {
-      await screen.findByText('Integration family not found');
+      await screen.findByText(
+        'This integration family could not be loaded or you do not have permission to view it.',
+      );
     },
   );
 });

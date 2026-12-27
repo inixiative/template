@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:authz, primitive:routeTemplates, feature:auth
  */
+import { db } from '@template/db';
 import { check, schemaMap } from '@template/permissions/rebac';
 import { configuredPlatformProviders } from '#/lib/auth/platformProviders';
 import { contextResource } from '#/lib/context/contextResource';
@@ -13,7 +14,6 @@ import { organizationReadAuthProviderRoute } from '#/modules/organization/routes
 export const organizationReadAuthProviderController = makeController(
   organizationReadAuthProviderRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const organization = contextResource(c);
     const permix = c.get('permix');
 

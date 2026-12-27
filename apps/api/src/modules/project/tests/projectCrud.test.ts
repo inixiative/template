@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -64,7 +65,7 @@ describe('Project', () => {
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(app.db);
+    await cleanupTouchedTables(db);
   });
 
   describe('each of the five owners creates and lists its own projects', () => {
@@ -169,7 +170,7 @@ describe('Project', () => {
         patch(`/api/v1/project/${project.id}`, { ownerModel: 'User', userId: otherUser.id }),
       );
       expect(response.status).toBe(422);
-      const unchanged = await app.db.project.findUniqueOrThrow({ where: { id: project.id } });
+      const unchanged = await db.project.findUniqueOrThrow({ where: { id: project.id } });
       expect(unchanged.userId).toBe(user.id);
     });
   });
@@ -191,7 +192,7 @@ describe('Project', () => {
         { resourceModel: 'Project' },
         { tag, project },
       );
-      const tagged = await app.db.project.findUniqueOrThrow({
+      const tagged = await db.project.findUniqueOrThrow({
         where: { id: project.id },
         include: { tagAttachments: true },
       });

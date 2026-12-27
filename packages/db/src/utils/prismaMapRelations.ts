@@ -14,7 +14,7 @@ import {
 import { isString } from 'es-toolkit';
 
 // field-map shortens a single same-name pair to the column name.
-const foreignKeyColumns = ({ foreignKey, isList }: RelationInfo) => {
+const localColumnByReferencedColumn = ({ foreignKey, isList }: RelationInfo) => {
   if (isList || !foreignKey) return null;
   return isString(foreignKey) ? { [foreignKey]: foreignKey } : foreignKey;
 };
@@ -37,6 +37,6 @@ export const relationsOfModel = (modelName: ModelName): ModelRelation[] =>
     field: relation.field,
     targetModel: toModelName(relation.targetModel),
     targetAccessor: toAccessor(relation.targetModel),
-    foreignKey: foreignKeyColumns(relation),
+    foreignKey: localColumnByReferencedColumn(relation),
     isRequired: relation.isRequired,
   }));

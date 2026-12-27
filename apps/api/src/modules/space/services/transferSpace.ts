@@ -31,13 +31,16 @@ export const transferSpace = async ({
     await validateSpaceSlugFree({ organizationId, slug });
 
     const transferredAt = new Date();
-    await db.projectIntegration.updateManyAndReturn({
-      where: {
-        project: { spaceId },
-        OR: [{ integration: { spaceId: null } }, { integration: { spaceId: { not: spaceId } } }],
-      },
-      data: { deletedAt: transferredAt },
-    });
+    // why: re-stamp already-deleted cross-space links too, so reviving the old org's integration never restores them across orgs.
+    await db.withDeleted(() =>
+      db.projectIntegration.updateManyAndReturn({
+        where: {
+          project: { spaceId },
+          OR: [{ integration: { spaceId: null } }, { integration: { spaceId: { not: spaceId } } }],
+        },
+        data: { deletedAt: transferredAt },
+      }),
+    );
     await db.spaceUser.updateManyAndReturn({
       where: {
         spaceId,

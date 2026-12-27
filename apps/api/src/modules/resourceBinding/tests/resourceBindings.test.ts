@@ -283,6 +283,29 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(anonOrganizationList.data.map((row) => row.id)).toEqual([createdLogo.data.id]);
 
+      // A related row is filtered by its id; its name and the foreign key are never filterable
+      const listUrl = `/api/v1/organization/${organization.id}/resourceBindings`;
+      for (const relatedRow of [
+        `searchFields[sourceArtifact][id]=${organizationLogo.id}`,
+        `searchFields[targetOrganization][id]=${organization.id}`,
+      ]) {
+        const related = await parseSuccessBody<ResourceBinding[]>(
+          await anonFetch(get(`${listUrl}?${relatedRow}`)),
+        );
+        expect(related.data.map((row) => row.id)).toEqual([createdLogo.data.id]);
+      }
+      for (const refusedFilter of [
+        `searchFields[sourceArtifactId]=${organizationLogo.id}`,
+        'searchFields[sourceArtifact][name][startsWith]=o',
+        'searchFields[targetOrganization][name][startsWith]=a',
+      ]) {
+        expect((await anonFetch(get(`${listUrl}?${refusedFilter}`))).status).toBe(400);
+      }
+      const otherSource = await parseSuccessBody<ResourceBinding[]>(
+        await anonFetch(get(`${listUrl}?searchFields[sourceArtifact][id]=${tracked.data.id}`)),
+      );
+      expect(otherSource.data).toEqual([]);
+
       const strangerOrganizationList = await parseSuccessBody<ResourceBinding[]>(
         await strangerFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)),
       );

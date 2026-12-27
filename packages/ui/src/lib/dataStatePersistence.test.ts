@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
+import { parseOrderByStrings } from '@template/shared/orderBy';
 import { buildFilterQuery } from '@template/ui/lib/buildFilterQuery';
 import {
   currentUrlWithListStateParams,
   listPageStateFromUrl,
-  parseOrderByStrings,
 } from '@template/ui/lib/dataStatePersistence';
 
 describe('listPageStateFromUrl — page/pageSize hardening', () => {
@@ -19,27 +19,12 @@ describe('listPageStateFromUrl — page/pageSize hardening', () => {
     expect(listPageStateFromUrl('?page=0&pageSize=-5')).toEqual({});
   });
 
-  it('carries search and orderBy through', () => {
+  it('carries search and valid orderBy through, dropping malformed orderBy entries', () => {
     expect(listPageStateFromUrl('?search=hi&orderBy=name:asc')).toEqual({
       search: 'hi',
       orderBy: ['name:asc'],
     });
-  });
-});
-
-describe('parseOrderByStrings — direction fallback', () => {
-  it('keeps explicit asc and desc', () => {
-    expect(parseOrderByStrings(['name:desc', 'organizationUser.role:asc'])).toEqual([
-      { field: 'name', direction: 'desc' },
-      { field: 'organizationUser.role', direction: 'asc' },
-    ]);
-  });
-
-  it('falls back to asc for a missing or arbitrary direction', () => {
-    expect(parseOrderByStrings(['name', 'age:sideways'])).toEqual([
-      { field: 'name', direction: 'asc' },
-      { field: 'age', direction: 'asc' },
-    ]);
+    expect(listPageStateFromUrl('?orderBy=bogus&orderBy=age:sideways')).toEqual({});
   });
 });
 
@@ -103,14 +88,6 @@ describe('URL round-trip', () => {
     const restored = listPageStateFromUrl(searchString);
     expect(restored.page).toBeUndefined(); // page 1 not in URL
     expect(restored.pageSize).toBe(20);
-  });
-});
-
-// --- parseOrderByStrings ---
-
-describe('parseOrderByStrings', () => {
-  it('handles empty', () => {
-    expect(parseOrderByStrings([])).toEqual([]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   EmailComponent,
   EmailTemplate,
@@ -11,6 +12,7 @@ import type {
 import {
   cleanupTouchedTables,
   createEmailComponent,
+  createEntitlement,
   createOrganizationUser,
   createSpaceUser,
   createToken,
@@ -46,7 +48,6 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
   let spaceAdminFetch: ReturnType<typeof createTestApp>['fetch'];
   let superadminFetch: ReturnType<typeof createTestApp>['fetch'];
   let outsiderFetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let orgUser: OrganizationUser;
   let space: Space;
@@ -65,7 +66,6 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
 
     const harness = createTestApp({ mockUser: orgAdmin, mockOrganizationUsers: [orgUser], mount });
     adminFetch = harness.fetch;
-    testDb = harness.db;
 
     spaceAdminFetch = createTestApp({
       mockUser: spaceSetup.context.user,
@@ -79,7 +79,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   const slug = (prefix = 'cmp') => `${prefix}-${nextFactorySequenceNumber()}`;
@@ -111,7 +111,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     ).toBe(409);
 
     // Single GET returns hydrated nested body while stored DB row stays decomposed.
-    const stored = await testDb.emailComponent.findUniqueOrThrow({ where: { id: createdRow.id } });
+    const stored = await db.emailComponent.findUniqueOrThrow({ where: { id: createdRow.id } });
     expect(stored.mjml).toBe(
       `<mj-text>Header</mj-text>{{#component:${innerSlug}}}{{/component:${innerSlug}}}`,
     );
@@ -175,7 +175,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     );
     expect(untouchedSpaceTplRes.status).toBe(201);
     expect(
-      await testDb.emailComponent.count({
+      await db.emailComponent.count({
         where: { slug: footerSlug, ownerModel: 'Space', spaceId: space.id },
       }),
     ).toBe(0);
@@ -259,17 +259,15 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       { ownerModel: 'Organization' },
       { organization: org },
     );
-    const entitlement = await testDb.entitlement.create({
-      data: {
-        resource: 'EmailComponent',
-        sourceModel: 'EmailComponent',
-        sourceId: outer.id,
-        sourceEmailComponentId: outer.id,
-        targetModel: 'Token',
-        targetId: token.id,
-        targetTokenId: token.id,
-        actions: ['manage'],
-      },
+    const { entity: entitlement } = await createEntitlement({
+      resource: 'EmailComponent',
+      sourceModel: 'EmailComponent',
+      sourceId: outer.id,
+      sourceEmailComponentId: outer.id,
+      targetModel: 'Token',
+      targetId: token.id,
+      targetTokenId: token.id,
+      actions: ['manage'],
     });
     const scopedFetch = createTestApp({
       mockUser: grantee,
@@ -305,11 +303,11 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
         )
       ).status,
     ).toBe(403);
-    expect(await testDb.emailComponent.count({ where: { slug: innerSlug } })).toBe(0);
+    expect(await db.emailComponent.count({ where: { slug: innerSlug } })).toBe(0);
 
     // A slug-scoped create rule sees the nested component's slug and locale: matching prefix passes, others still 403.
     const campaignSlug = slug('campaign-hero');
-    await testDb.organization.update({
+    await db.organization.update({
       where: { id: org.id },
       data: {
         tenantPermissionRules: {
@@ -328,7 +326,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
         )
       ).status,
     ).toBe(200);
-    const createdCampaign = await testDb.emailComponent.findFirstOrThrow({
+    const createdCampaign = await db.emailComponent.findFirstOrThrow({
       where: { slug: campaignSlug },
     });
 
@@ -354,9 +352,9 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
         )
       ).status,
     ).toBe(200);
-    expect(
-      (await testDb.emailComponent.findFirstOrThrow({ where: { slug: campaignSlug } })).id,
-    ).toBe(createdCampaign.id);
+    expect((await db.emailComponent.findFirstOrThrow({ where: { slug: campaignSlug } })).id).toBe(
+      createdCampaign.id,
+    );
 
     expect(
       (
@@ -407,7 +405,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
 
     // submodelPermission: 'read' honors tenantPermissionRules on db:EmailComponent.
     expect((await outsiderFetch(get(orgCmpPath()))).status).toBe(403);
-    await testDb.organization.update({
+    await db.organization.update({
       where: { id: org.id },
       data: { tenantPermissionRules: { 'db:EmailComponent': { read: true } } },
     });
@@ -442,7 +440,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       (await adminFetch(post(orgCmpPath(), { slug: ctaSlug, mjml: '<mj-text>Org CTA</mj-text>' })))
         .status,
     ).toBe(201);
-    const orgBanner = await testDb.emailComponent.findFirstOrThrow({
+    const orgBanner = await db.emailComponent.findFirstOrThrow({
       where: { slug: bannerSlug, ownerModel: 'Organization', organizationId: org.id },
     });
     expect(

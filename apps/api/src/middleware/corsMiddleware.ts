@@ -3,6 +3,8 @@
  * @kind middleware
  * @uses infrastructure:env, primitive:errors
  */
+import { appUrls } from '@template/shared/utils/appUrls';
+import { exactHttpOrigin } from '@template/shared/utils/exactHttpOrigin';
 import { uniq } from 'es-toolkit';
 import { cors } from 'hono/cors';
 import type { Env } from '#/config/env';
@@ -15,11 +17,6 @@ const allowedOrigins: Record<Env['ENVIRONMENT'], string[]> = {
   pr: [],
   staging: [],
   prod: [],
-};
-
-const exactOriginOf = (value: string): string | null => {
-  const parsed = URL.parse(value);
-  return parsed && ['http:', 'https:'].includes(parsed.protocol) ? parsed.origin : null;
 };
 
 type HttpsWildcardPattern = {
@@ -60,24 +57,16 @@ const configuredOriginPatterns = (): string[] =>
     const entry = raw.trim();
     if (!entry || entry === '*') return [];
     if (entry.includes('*')) return parseHttpsWildcardPattern(entry) ? [entry] : [];
-    const exact = exactOriginOf(entry);
+    const exact = exactHttpOrigin(entry);
     return exact ? [exact] : [];
   });
 
-export const allowedCorsOrigins = (): string[] => {
-  const envUrls = [process.env.WEB_URL, process.env.ADMIN_URL, process.env.SUPERADMIN_URL].flatMap(
-    (value) => {
-      if (!value) return [];
-      const exact = exactOriginOf(value);
-      return exact ? [exact] : [];
-    },
-  );
-  return uniq([
+export const allowedCorsOrigins = (): string[] =>
+  uniq([
     ...(allowedOrigins[process.env.ENVIRONMENT] ?? []),
-    ...envUrls,
+    ...appUrls.frontendOrigins(),
     ...configuredOriginPatterns(),
   ]);
-};
 
 export const matchingCorsOriginUrl = (origin: string): URL | null => {
   const parsed = URL.parse(origin);

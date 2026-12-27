@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Inquiry,
   Organization,
@@ -29,7 +30,6 @@ const mount: MountFn[] = [(app) => app.route('/api/v1/space', spaceRouter)];
 
 describe('GET /api/v1/space/:id/inquiries/sent', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOu: OrganizationUser;
@@ -61,7 +61,6 @@ describe('GET /api/v1/space/:id/inquiries/sent', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -121,7 +120,6 @@ describe('GET /api/v1/space/:id/inquiries/sent', () => {
 
 describe('POST /api/v1/space/:id/inquiries', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOu: OrganizationUser;
@@ -153,7 +151,6 @@ describe('POST /api/v1/space/:id/inquiries', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -199,7 +196,6 @@ describe('POST /api/v1/space/:id/inquiries', () => {
 
 describe('GET /api/v1/space/:id/inquiries/received', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let owner: User;
   let org: Organization;
   let ownerOu: OrganizationUser;
@@ -231,7 +227,6 @@ describe('GET /api/v1/space/:id/inquiries/received', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

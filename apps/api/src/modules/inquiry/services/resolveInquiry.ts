@@ -4,7 +4,7 @@
  * @partOf feature:inquiry
  * @uses infrastructure:prisma, primitive:appEvents
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
@@ -25,8 +25,6 @@ export const resolveInquiry = async (
   expectedUpdatedAt?: Date,
   computedResolution: Record<string, unknown> = {},
 ) => {
-  const db = c.get('db');
-
   // why: attribute all resolution writes to this inquiry across audit and request hooks
   return auditActorContext.scope(
     { ...(auditActorContext.currentActor() ?? nullAuditActor), sourceInquiryId: inquiry.id },

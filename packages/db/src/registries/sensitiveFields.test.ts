@@ -5,6 +5,7 @@ import {
   maskSensitiveFieldsInPayload,
   SENSITIVE_FIELDS,
   sensitiveFieldsOf,
+  WEBHOOK_EXCLUDED_FIELDS,
 } from '@template/db/registries';
 
 describe('SENSITIVE_FIELDS', () => {
@@ -66,5 +67,28 @@ describe('maskSensitiveFieldsInPayload', () => {
     expect(result.items[0].keyHash).toBe('[MASKED]');
     expect(result.provider.encryptedSecrets).toBe('[MASKED]');
     expect(result.userId).toBe('1');
+  });
+});
+
+describe('OAuth account credentials', () => {
+  it('masks OAuth credentials in account records, diffs and nested event payloads', () => {
+    const tokens = {
+      accessToken: 'synthetic-access',
+      refreshToken: 'synthetic-refresh',
+      idToken: 'synthetic-id',
+    };
+    for (const result of [
+      maskSensitiveFields('Account', tokens),
+      maskSensitiveFieldsInPayload({ accounts: [tokens] }).accounts[0],
+    ])
+      for (const key of Object.keys(tokens))
+        expect(result[key as keyof typeof tokens]).toBe('[MASKED]');
+    expect(
+      maskSensitiveFieldsInChangeDiff('Account', { refreshToken: { before: 'old', after: 'new' } }),
+    ).toEqual({
+      refreshToken: { before: '[MASKED]', after: '[MASKED]' },
+    });
+    expect(WEBHOOK_EXCLUDED_FIELDS.Account).toEqual(expect.arrayContaining(Object.keys(tokens)));
+    expect(tokens.accessToken).toBe('synthetic-access');
   });
 });

@@ -4,9 +4,9 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import type { LensNarrowing } from '@inixiative/json-rules';
+import type { LensNarrowing, ModelNarrowing } from '@inixiative/json-rules';
 import { ResourceBindingScalarInputSchema } from '@template/db';
-import { lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { z } from 'zod';
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
@@ -41,19 +41,19 @@ export const resourceBindingUpdateBodySchema = resourceBindingCreateBodySchema
   })
   .partial();
 
+// why: anyone may list a public binding, and a name the lens shows can be guessed through the filter.
+const pickableByName: ModelNarrowing = { ...labelledId(), picks: ['id'] };
+
 export const resourceBindingListFilterLens: LensNarrowing = {
   parent: lensFor('ResourceBinding'),
   root: {
-    picks: [
-      'bindingType',
-      'sourceModel',
-      'sourceArtifactId',
-      'targetModel',
-      'targetUserId',
-      'targetOrganizationId',
-      'targetSpaceId',
-      'preserveOnRevoke',
-    ],
+    picks: ['bindingType', 'sourceModel', 'targetModel', 'preserveOnRevoke'],
+    relations: {
+      sourceArtifact: pickableByName,
+      targetUser: pickableByName,
+      targetOrganization: pickableByName,
+      targetSpace: pickableByName,
+    },
   },
 };
 

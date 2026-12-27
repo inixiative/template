@@ -171,6 +171,7 @@ export {
   fetchRuleReferenceTargetsDeletedAtForUpdate,
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
+export { fetchSourceValues } from './utils/fetchSourceValues';
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
 export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
 export { hasTrigramIndex } from './utils/hasTrigramIndex';

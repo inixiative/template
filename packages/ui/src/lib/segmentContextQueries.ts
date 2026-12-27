@@ -5,14 +5,20 @@
  * @uses primitive:sdk
  */
 import {
+  meReadLensSegment,
+  meReadLensSegmentQueryKey,
   meReadManySegmentMemberships,
   meReadManySegmentMembershipsQueryKey,
   meReadManySegments,
   meReadManySegmentsQueryKey,
+  organizationReadLensSegment,
+  organizationReadLensSegmentQueryKey,
   organizationReadManySegmentMemberships,
   organizationReadManySegmentMembershipsQueryKey,
   organizationReadManySegments,
   organizationReadManySegmentsQueryKey,
+  spaceReadLensSegment,
+  spaceReadLensSegmentQueryKey,
   spaceReadManySegmentMemberships,
   spaceReadManySegmentMembershipsQueryKey,
   spaceReadManySegments,
@@ -35,6 +41,10 @@ export const segmentContextQueries = makeContextQueries()({
         meReadManySegmentMemberships(opts),
       ),
     }),
+    lens: query({
+      queryKey: meReadLensSegmentQueryKey(),
+      queryFn: apiQuery((opts: Parameters<typeof meReadLensSegment>[0]) => meReadLensSegment(opts)),
+    }),
   }),
   organization: ({ organization }) => ({
     owned: query({
@@ -49,6 +59,12 @@ export const segmentContextQueries = makeContextQueries()({
         organizationReadManySegmentMemberships({ ...opts, path: { id: organization.id } }),
       ),
     }),
+    lens: query({
+      queryKey: organizationReadLensSegmentQueryKey({ path: { id: organization.id } }),
+      queryFn: apiQuery((opts: Parameters<typeof organizationReadLensSegment>[0]) =>
+        organizationReadLensSegment({ ...opts, path: { id: organization.id } }),
+      ),
+    }),
   }),
   space: ({ space }) => ({
     owned: query({
@@ -61,6 +77,12 @@ export const segmentContextQueries = makeContextQueries()({
       queryKey: spaceReadManySegmentMembershipsQueryKey({ path: { id: space.id } }),
       queryFn: apiQuery((opts: Parameters<typeof spaceReadManySegmentMemberships>[0]) =>
         spaceReadManySegmentMemberships({ ...opts, path: { id: space.id } }),
+      ),
+    }),
+    lens: query({
+      queryKey: spaceReadLensSegmentQueryKey({ path: { id: space.id } }),
+      queryFn: apiQuery((opts: Parameters<typeof spaceReadLensSegment>[0]) =>
+        spaceReadLensSegment({ ...opts, path: { id: space.id } }),
       ),
     }),
   }),

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -18,7 +19,6 @@ import { get, parseSuccessBody } from '#tests/utils/request';
 
 describe('GET /api/v1/space/:id', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -46,15 +46,14 @@ describe('GET /api/v1/space/:id', () => {
       mount: [(app) => app.route('/api/v1/space', spaceRouter)],
     });
     fetch = harness.fetch;
-    testDb = harness.db;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   it('returns the space without its tenantPermissionRules (public endpoint)', async () => {
-    await testDb.space.update({
+    await db.space.update({
       where: { id: space.id },
       data: { tenantPermissionRules: { 'db:Contact': { read: true } } },
     });

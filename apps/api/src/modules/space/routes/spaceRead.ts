@@ -4,12 +4,12 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
-import { SpaceScalarSchema } from '@template/db';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
+import { spacePublicSchema } from '#/modules/space/schemas/spacePublicSchema';
 
 export const spaceReadRoute = readRoute({
   model: Modules.space,
   public: true,
-  responseSchema: SpaceScalarSchema.omit({ tenantPermissionRules: true }).strip(),
+  responseSchema: spacePublicSchema,
 });

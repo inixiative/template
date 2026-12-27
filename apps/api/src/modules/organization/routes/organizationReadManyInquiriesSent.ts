@@ -3,9 +3,8 @@
  * @kind route
  * @partOf feature:tenancy
  */
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { inquiryPicks } from '#/modules/inquiry/schemas/inquiryPicks';
+import { inquirySentListFilterLens } from '#/modules/inquiry/schemas/inquiryListFilterLenses';
 import { inquiryResponseSchema } from '#/modules/inquiry/schemas/inquiryResponseSchemas';
 import { Modules } from '#/modules/modules';
 
@@ -15,10 +14,7 @@ export const organizationReadManyInquiriesSentRoute = readRoute({
   action: 'sent',
   many: true,
   paginate: true,
-  filterLens: {
-    parent: lensFor('Inquiry'),
-    root: { picks: inquiryPicks },
-  },
+  filterLens: inquirySentListFilterLens,
   responseSchema: inquiryResponseSchema,
   permission: 'manage',
 });

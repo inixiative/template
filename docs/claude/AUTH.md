@@ -62,7 +62,7 @@ Two credentials, both populate the same context. Both are bearer-only, and neith
 
 Both set `user`, `organizationUsers`, and configure `permix`.
 
-Why no sessions: a session is server state that every request must look up, and a session cookie is a second way in. Sessions lived on as the real credential under an earlier JWE cookie cache, and a revoked session stayed valid in that cache for up to 7 days. A user JWT is verified from its signature, and revocation is a per-user check in Redis ([Revocation and sign-out](#revocation-and-sign-out)).
+Why no sessions: a session is server state that every request must look up, and a session cookie is a second way in. Sessions lived on as the real credential under an earlier JWE cookie cache, and a revoked session stayed valid in that cache for up to 7 days. A user JWT is verified from its signature, and revocation checks the JWT's `ver` claim against `User.jwtVersion` ([Revocation and sign-out](#revocation-and-sign-out)).
 
 ---
 
@@ -74,17 +74,18 @@ Located in `apps/api/src/lib/auth.ts`. BetterAuth runs sign-up, sign-in, email v
 
 ```typescript
 export const auth = betterAuth({
-  database: prismaAdapter(db, { provider: 'postgresql' }),
+  database: prismaAdapter(dbAcceptingCreateManyAndUpdateMany, { provider: 'postgresql' }),
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.API_URL,
+  baseURL: appUrls.baseUrls.api,
 
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
     resetPasswordTokenExpiresIn: 60 * 60,
+    onExistingUserSignUp: /* delete an unverified user's password, then send a link to a user with no Account */,
     sendResetPassword: async ({ user, url }) =>
-      emitAppEvent('user.passwordResetRequested', { userId: user.id, passwordResetUrl: url }),
-    onPasswordReset: async ({ user }) => rotateUserJwts(user.id),
+      emitAppEvent('user.passwordResetRequested', { userId: user.id, emailVerified: …, passwordResetUrl: url }),
+    onPasswordReset: /* rotateUserJwts, and verify the email if it was not verified */,
   },
   emailVerification: {
     sendVerificationEmail: async ({ user, url }) =>
@@ -101,7 +102,7 @@ export const auth = betterAuth({
   session: { expiresIn: 10 * 60 },          // handshake only
 
   plugins: authPlugins(),                   // jwt(), oneTimeToken, oauthCallbackToken, jwtHandoffPlugin
-  disabledPaths: [/* every endpoint that acts on a live session, see below */],
+  disabledPaths: [/* see below */],
   trustedOrigins: allowedCorsOrigins(),
   secondaryStorage: { get, set, delete, getAndDelete },  // Redis, `redisNamespace.session`
 });
@@ -122,10 +123,17 @@ The plugin list lives in `apps/api/src/lib/auth/authPlugins.ts`. Its order matte
 - **Why the signing keys use the template field encryption:** one scheme for secrets at rest, rotated by the existing `rotateEncryptionKeys` job, instead of a second scheme keyed off `BETTER_AUTH_SECRET`.
 - **Why 30 days and no refresh token:** revocation is the control, not short expiry. A refresh token would be a second long-lived credential to store, rotate and revoke; incrementing `User.jwtVersion` already ends every JWT a user holds.
 - **Email verification is required** for email/password sign-up; the verification email goes out through the `user.verificationRequested` app event. Verifying does not sign the user in; they sign in afterwards.
-- **Password reset** goes out through the `user.passwordResetRequested` app event (`password-reset` template). The link is BetterAuth's own `url`, `<API>/api/auth/reset-password/<token>?callbackURL=<reset page URL>`: the requesting app passes its reset page URL (its own origin + `/resetPassword`, BetterAuth's `redirectTo`, checked against `trustedOrigins`), and BetterAuth redirects the click to `<reset page URL>?token=<token>`, or `?error=INVALID_TOKEN` when the token is used or expired. That page posts the token and the new password to `/api/auth/reset-password`. So each app's users land back on the app they asked from. The token is valid one hour and single use and lives in Redis (`secondaryStorage`). `passwordResetUrl` is in `SENSITIVE_FIELD_NAMES`, so the recorded app event stores `[MASKED]`; the `CommunicationLog` row (`variables`, `evaluatedMjml`) and the email jobs' data still hold the link in plaintext, as they do the verification link. An unknown address sends nothing.
+- **Password reset** goes out through the `user.passwordResetRequested` app event (`password-reset` template, or `account-setup` while the email is unverified). The link is BetterAuth's own `url`, `<API>/api/auth/reset-password/<token>?callbackURL=<reset page URL>`: the requesting app passes its reset page URL (its own origin + `/resetPassword`, BetterAuth's `redirectTo`, checked against `trustedOrigins`), and BetterAuth redirects the click to `<reset page URL>?token=<token>`, or `?error=INVALID_TOKEN` when the token is used or expired. That page posts the token and the new password to `/api/auth/reset-password`. So each app's users land back on the app they asked from. The token is valid one hour and single use and lives in Redis (`secondaryStorage`). `passwordResetUrl` is in `SENSITIVE_FIELD_NAMES`, so the recorded app event stores `[MASKED]`; the `CommunicationLog` row (`variables`, `evaluatedMjml`) and the email jobs' data still hold the link in plaintext, as they do the verification link. An unknown address sends nothing.
+- **Until an email is verified, only its inbox chooses the password.** The first sign-up saves the typed password and sends the one verification link, which lives an hour. After that, signing up again and "Send a new link" both send a password reset link (in the `account-setup` email while unverified).
+  - *Signing up again:* `onExistingUserSignUp` deletes an unverified user's password (`deletePasswordOfUnverifiedUser`), then sends a password reset link if the user has no `Account` row (`fetchUserHasAccount`). Someone who then opens the first verification link is verified with no `Account`, so signing up again still sends them a link. The link always points at the primary configured frontend (`appUrls.primaryFrontend`); nothing in it comes from the request. The password typed the second time is never saved.
+  - *An invited person* already has a `User` (`findUserOrCreateGuest` made it) and no `Account`, so their first sign-up is already "again" and gets the same link.
+  - *"Send a new link"* on the sign-up and login pages is `requestPasswordReset`.
+  - *Google:* BetterAuth never links a provider to a user whose email is unverified (`account_not_linked`), and we keep that rule. The login page tells the person to choose a password from their inbox first (`/forgotPassword`); that verifies the email, and Google links on the next try.
+  - Someone with a verified email and an `Account` gets nothing, and the sign-up page answers the same in every case.
+- **A reset link proves the inbox**, so using one also verifies the email (`onPasswordReset` updates `emailVerified: true` and emits `user.emailVerified` inside `db.txn`). Without that, an invited person would choose a password and still be refused at login.
 - **Reset pages (web, admin and superadmin):** `/forgotPassword` asks for the address and always gives the same "check your email" answer, so it never reveals whether an account exists. `/resetPassword?token=…` sets the new password, then sends the user to `/login`; `?error=INVALID_TOKEN` or no token shows the invalid-link notice with a way to ask for a new one. Every app's login form links to `/forgotPassword`. Superadmin resets and does two-factor like the other apps.
 - **BetterAuth's writes run our hooks.** The adapter gets `dbAcceptingCreateManyAndUpdateMany` ([HOOKS.md](HOOKS.md#libraries-that-call-createmany-or-updatemany)), so its `updateMany` on the credential `Account` during a password reset runs our hooks instead of being blocked.
-- **Welcome email** (`welcome` template) is sent only by `user.emailVerified`, once the address is known to be real: BetterAuth's `afterEmailVerification` for email/password sign-ups and guests who later verify, and `databaseHooks.user.create.after` for accounts created already verified (Google). `user.created` fires only for guests (`findOrCreateGuest`) and sends no email. `/change-email` is disabled; enabling it needs its own event, because BetterAuth calls `afterEmailVerification` again on an email change.
+- **Welcome email** (`welcome` template) is sent only by `user.emailVerified`, once the address is known to be real: BetterAuth's `afterEmailVerification` for email/password sign-ups, `onPasswordReset` for invited people (guests) and anyone whose reset link verifies them, and `databaseHooks.user.create.after` for accounts created already verified (Google). `user.created` fires only for guests (`findUserOrCreateGuest`) and sends no email. `/change-email` is disabled; enabling it needs its own event, because BetterAuth calls `afterEmailVerification` again on an email change.
 
 ### jwtHandoffPlugin
 
@@ -133,7 +141,7 @@ The plugin list lives in `apps/api/src/lib/auth/authPlugins.ts`. Its order matte
 
 1. expires the session cookie on the response;
 2. on `/callback/*` (the OAuth redirect) stops there, because the one-time token must still resolve to that session;
-3. otherwise signs the user's JWT (`signJWT` with `userJwtOptions()` from `apps/api/src/lib/auth/userJwt.ts`), deletes the session, and replaces the response body with:
+3. otherwise signs the user's JWT (`issueUserJwt` from `apps/api/src/lib/auth/issueUserJwt.ts`), deletes the session, and replaces the response body with:
 
 ```json
 { "token": "<jwt>", "expiresAt": "<ISO time>", "user": { "...": "..." } }
@@ -155,7 +163,7 @@ POST /api/auth/one-time-token/verify   # OAuth handoff exchange → { token, exp
 GET  /api/auth/jwks                    # public signing keys
 ```
 
-`disabledPaths` turns every endpoint that acts on a live session into a 404: `/token` (it would mint a JWT from a session), `/get-session`, `/update-session`, `/list-sessions`, `/revoke-session`, `/revoke-sessions`, `/revoke-other-sessions`, `/sign-out`, `/update-user`, `/change-email`, `/change-password`, `/verify-password`, `/delete-user`, `/delete-user/callback`, `/link-social`, `/unlink-account`, `/list-accounts`, `/account-info`, `/get-access-token`, `/refresh-token`, `/one-time-token/generate`. They stay 404 over HTTP. Account changes that need one of them (a password change today) are JWT routes of our own that call BetterAuth's server API through `withThrowawaySession` ([below](#account-changes-through-betterauth-withthrowawaysession)); `disabledPaths` gates only BetterAuth's HTTP router, not `auth.api.*`.
+`disabledPaths` turns every endpoint that acts on a live session into a 404: `/token` (it would mint a JWT from a session), `/get-session`, `/update-session`, `/list-sessions`, `/revoke-session`, `/revoke-sessions`, `/revoke-other-sessions`, `/sign-out`, `/update-user`, `/change-email`, `/change-password`, `/verify-password`, `/delete-user`, `/delete-user/callback`, `/link-social`, `/unlink-account`, `/list-accounts`, `/account-info`, `/get-access-token`, `/refresh-token`, `/one-time-token/generate`. `/send-verification-email` is off too, because only the first sign-up sends a verification link. They stay 404 over HTTP. Account changes that need one of them (a password change today) are JWT routes of our own that call BetterAuth's server API through `withThrowawaySession` ([below](#account-changes-through-betterauth-withthrowawaysession)); `disabledPaths` gates only BetterAuth's HTTP router, not `auth.api.*`.
 
 ---
 
@@ -222,7 +230,7 @@ BetterAuth already implements the account changes a person makes: changing a pas
 
 The session token never leaves the helper except inside those headers, and the helper logs nothing. A BetterAuth `APIError` comes out as an `AppError` (`makeError`): a 4xx keeps its status and message; a 5xx becomes a plain 500; a 401 becomes a 409 "try again", because a 401 inside the call means a concurrent account change revoked the throwaway session, not that the caller's JWT is bad. Every call gets its own session, so concurrent calls never share or reuse one.
 
-Why not let the browser hold a short-lived session for one call (the first design): web and API are cross-site on the template's pr and staging hosts (`*.vercel.app`, `*.render.com`), where a SameSite=Lax cookie is never sent and third-party cookies are blocked, and a kept session was reachable through the one-time-token header. A server-side session never reaches a browser at all. The `bearer-only-auth` fence enforces that this file is the only one that builds a session credential: importing or re-exporting a cookie signer (`makeSignature`, `setRequestCookie`, `createHMAC`, …) from better-auth, `@better-auth/*` or better-call, a namespace import of a signer module, or any reference to `createSession`, anywhere else fails CI. The same fence names who may call the helper: importing `withThrowawaySession` (import, re-export, dynamic `import()`, `require`) outside `THROWAWAY_SESSION_CALLERS` in `scripts/ci/rules/lib/bearerOnlyAuth.ts` (today `meChangePassword`) fails CI, so each new caller is a one-line addition a reviewer sees.
+Why not let the browser hold a short-lived session for one call (the first design): web and API are cross-site on the template's pr and staging hosts (`*.vercel.app`, `*.render.com`), where a SameSite=Lax cookie is never sent and third-party cookies are blocked, and a kept session was reachable through the one-time-token header. A server-side session never reaches a browser at all. The `bearer-only-auth` fence enforces that this file is the only one that builds a session credential: importing or re-exporting a cookie signer (`makeSignature`, `setRequestCookie`, `createHMAC`, …) from better-auth, `@better-auth/*` or better-call, a namespace import of a signer module, or any reference to `createSession`, anywhere else fails CI. The same fence names who may call the helper: importing `withThrowawaySession` (import, re-export, dynamic `import()`, `require`) outside `THROWAWAY_SESSION_CALLERS` in `scripts/ci/rules/lib/bearerOnlyAuth.ts` (today `meChangePassword` and `verifyUserPassword`) fails CI, so each new caller is a one-line addition a reviewer sees.
 
 ### Change password
 
@@ -436,10 +444,11 @@ const authenticateToken = async (c: Context<AppEnv>) => {
   if (!signIn) return;
   if (signIn.fetched) await db.token.update({ where: { id: signIn.context.token.id }, data: { lastUsedAt: new Date() } });
   await setTokenContext(c, signIn.context);  // the actor is actorFromRecordOmittingSensitiveFields(Token, the token's scalar columns)
+  c.set('authCredentialKind', 'token');
 };
 
 export const tokenAuthMiddleware = async (c: Context<AppEnv>, next: Next) => {
-  if (!c.get('user')) {
+  if (!c.get('user') && !c.get('token')) {
     try {
       await authenticateToken(c);
     } catch (err) {
@@ -586,10 +595,11 @@ apiRouter.route('/internal', internalRouter);    // Shared-secret auth only
 apiRouter.use('/auth/*', authRateLimit);         // BetterAuth: the sign-in handshake
 apiRouter.all('/auth/*', (c) => auth.handler(c.req.raw));
 apiRouter.route('/unsubscribe', …);              // Public, signed link
-apiRouter.use('*', jwtAuthMiddleware);           // 2. User JWT
-apiRouter.use('*', tokenAuthMiddleware);         // 3. API token
-apiRouter.use('*', spoofMiddleware);             // 4. Superadmin spoofing (after user is resolved)
-apiRouter.use('*', auditActorMiddleware);        // 5. Actor context for audit logs
+apiRouter.use('*', jwtAuthMiddleware);                  // 2. User JWT
+apiRouter.use('*', tokenAuthMiddleware);                // 3. API token
+apiRouter.use('*', requireTwoFactorSessionMiddleware);  // 4. 2FA session gating (before spoofing)
+apiRouter.use('*', spoofMiddleware);                    // 5. Superadmin spoofing (after user is resolved)
+apiRouter.use('*', auditActorMiddleware);               // 6. Actor context for audit logs
 apiRouter.use('*', apiRateLimit);
 ```
 
@@ -615,9 +625,12 @@ jwtAuthMiddleware
   - Otherwise pass through unchanged
   ↓
 tokenAuthMiddleware
-  - If already has user (JWT) → skip
-  - If valid Bearer/URL token matches a Token row → set token, setUserContext()
+  - If already has user or token → skip
+  - If valid Bearer/URL token matches a Token row → setTokenContext(), authCredentialKind = 'token'
   - Otherwise pass through unchanged
+  ↓
+requireTwoFactorSessionMiddleware
+  - 2FA session gating (before spoofing)
   ↓
 spoofMiddleware
   - If superadmin + spoof header → replace user context
@@ -632,24 +645,37 @@ Located in `apps/api/src/middleware/auth/spoofMiddleware.ts`. Allows superadmins
 
 ```typescript
 export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
-  const user = c.get('user');
-  if (!user || !isSuperadmin(c)) return next();
+  // why: batch sub-requests inherit the parent batch's already-resolved identity and cannot re-spoof
+  if (isBatchSubRequest(c)) return next();
+  const spoofer = actingUser(c);
+  if (!spoofer || !isSuperadmin(c)) return next();
 
-  const rawEmail = c.req.header('x-spoof-user-email');
+  const rawEmail = c.req.header(SPOOF_USER_EMAIL_HEADER);
   if (!rawEmail) return next();
 
+  if (pendingTwoFactorAction(c, spoofer)) {
+    throw makeError({
+      status: 403,
+      message: 'Two-factor verification is required before spoofing another user',
+    });
+  }
+
   const spoofEmail = normalizeEmail(rawEmail);
+
   const spoofedBasic = await fetchUserByEmail(spoofEmail);
   if (!spoofedBasic) return next();
-  if (isSuperadminUser(spoofedBasic)) throw makeError({ status: 403, message: 'A superadmin cannot be spoofed' });
+  if (isSuperadminUser(spoofedBasic))
+    throw makeError({ status: 403, message: 'A superadmin cannot be spoofed' });
+
   const spoofedUser = await fetchUserWithRelations(spoofedBasic.id);
   if (!spoofedUser) return next();
 
+  c.set('spoofedBy', spoofer);
+  c.set('token', null);
   await setUserContext(c, spoofedUser);
-  c.set('spoofedBy', user);
-  c.header('x-spoofing-user-email', user.email);
-  c.header('x-spoofed-user-email', spoofEmail);
-  c.header('x-spoofed-user-id', spoofedUser.id);
+  c.header(SPOOFING_USER_EMAIL_HEADER, spoofer.email);
+  c.header(SPOOFED_USER_EMAIL_HEADER, spoofEmail);
+  c.header(SPOOFED_USER_ID_HEADER, spoofedUser.id);
 
   await next();
 };

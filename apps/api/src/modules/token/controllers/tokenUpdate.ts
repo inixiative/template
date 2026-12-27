@@ -4,7 +4,7 @@
  * @partOf feature:auth
  * @uses primitive:authz, infrastructure:prisma
  */
-import { type HydratedRecord, hydrate, includeTargetEntitlements } from '@template/db';
+import { db, type HydratedRecord, hydrate, includeTargetEntitlements } from '@template/db';
 import { omit } from 'es-toolkit';
 import { contextResource } from '#/lib/context/contextResource';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
@@ -15,7 +15,6 @@ import { tokenUpdateRoute } from '#/modules/token/routes/tokenUpdate';
 import { validateTokenWrite } from '#/modules/token/validations/validateTokenWrite';
 
 export const tokenUpdateController = makeController(tokenUpdateRoute, async (c, respond) => {
-  const db = c.get('db');
   const permix = c.get('permix');
   const token = contextResource<'token'>(c);
   const body = c.req.valid('json');

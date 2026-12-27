@@ -33,13 +33,34 @@ describe('describeError', () => {
     });
   });
 
-  it('without a friendly message, shows the raw error with stack or body as detail', () => {
+  it('without a friendly message, shows a crash with its stack and an API error by its message only', () => {
     const error = new Error('boom');
     expect(describeError(error)).toEqual({ message: 'boom', detail: error.stack });
-    expect(describeError({ error: 'Nope' })).toEqual({
-      message: 'Nope',
-      detail: JSON.stringify({ error: 'Nope' }, null, 2),
+    expect(describeError({ error: 'INTERNAL', message: 'The database is away' })).toEqual({
+      message: 'The database is away',
     });
-    expect(describeError(42)).toEqual({ message: '42' });
+    expect(describeError({ status: 500 })).toEqual({ message: 'Request failed' });
+    expect(describeError(undefined)).toEqual({ message: 'Request failed' });
+  });
+
+  it('never shows the page a proxy answers with when the API is down', () => {
+    expect(describeError('<html><h1>502 Bad Gateway</h1></html>')).toEqual({
+      message: 'Request failed',
+    });
+  });
+
+  it('says which fields were refused instead of the general message', () => {
+    const error = {
+      message: 'Validation failed',
+      fieldErrors: { name: ['Too short'], '': ['Pick one owner'] },
+    };
+    expect(describeError(error).message).toBe('name: Too short; Pick one owner');
+    expect(describeError(error, 'Sign up failed.')).toEqual({
+      message: 'Sign up failed.',
+      detail: 'name: Too short; Pick one owner',
+    });
+    expect(describeError({ message: 'Validation failed', fieldErrors: {} }).message).toBe(
+      'Validation failed',
+    );
   });
 });

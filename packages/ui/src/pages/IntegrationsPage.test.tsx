@@ -9,6 +9,7 @@ import { buildProjectIntegration } from '@template/db/test';
 import { flowReadQueryKeyFor } from '@template/ui/lib/flows/flowReadQueryOptions';
 import { integrationProviderValues } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
@@ -77,12 +78,16 @@ describe('IntegrationsPage', () => {
 
   it("links a family member to its family's settings page, and leaves the rest unlinked", async () => {
     const actor = await buildActorInOrganization();
-    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
-      makeIntegrationsPageScenario(actor);
+    const {
+      withIntegrationsPage,
+      buildIntegrationForOwner,
+      integrationsByOwner,
+      addIntegrationFamily,
+    } = makeIntegrationsPageScenario(actor);
 
-    const integrationFamilyId = '0195f7a2-0000-7000-8000-00000000f001';
+    const google = await addIntegrationFamily('google', 'Organization');
     integrationsByOwner.Organization = [
-      await buildIntegrationForOwner('Drive', 'drive', 'Organization', integrationFamilyId),
+      await buildIntegrationForOwner('Drive', 'drive', 'Organization', google),
       await buildIntegrationForOwner('Team chat', 'slack', 'Organization'),
     ];
     await withIntegrationsPage(async () => {
@@ -92,7 +97,7 @@ describe('IntegrationsPage', () => {
       expect(screen.queryByRole('button', { name: 'Family settings for Team chat' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Family settings for Drive' }));
       expect(navigate).toHaveBeenCalledWith({
-        to: `/settings/integrations/families/${integrationFamilyId}`,
+        to: `/settings/integrations/families/${google.id}`,
         search: { org: actor.organizationId },
       });
     });
@@ -216,7 +221,10 @@ describe('IntegrationsPage', () => {
 
       await waitFor(() => expect(batchRequests).toHaveLength(1));
       expect(batchRequests[0]).toEqual([
-        { method: 'GET', path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=100` },
+        {
+          method: 'GET',
+          path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=1000`,
+        },
       ]);
 
       fireEvent.click(github.getByRole('button', { name: 'Show 102' }));
@@ -619,6 +627,7 @@ describe('IntegrationsPage', () => {
       await screen.findByText('Old chat');
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete Old chat' }));
+      await answerConfirmation('Delete integration');
 
       await waitForElementToBeRemoved(() => screen.queryByText('Old chat'));
       await waitFor(() =>

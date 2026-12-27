@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Contact,
   Organization,
@@ -24,7 +25,6 @@ import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
 
 describe('Contact CRUD', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -44,7 +44,6 @@ describe('Contact CRUD', () => {
       ],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

@@ -5,12 +5,9 @@
  * @uses none
  */
 import { redirect } from '@tanstack/react-router';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
-import {
-  PRESERVED_REDIRECT_PARAMS,
-  safeInternalRedirect,
-  TWO_FACTOR_PATH,
-} from '@template/ui/lib/routeRedirect';
+import { PRESERVED_REDIRECT_PARAMS, safeInternalRedirect } from '@template/ui/lib/routeRedirect';
 import {
   buildPathWithSearch,
   pickSearchParams,
@@ -27,7 +24,7 @@ type BeforeLoadContext = {
 };
 
 const redirectWithReturnPath = (
-  to: '/login' | typeof TWO_FACTOR_PATH,
+  to: typeof AUTH_PATHS.login | typeof AUTH_PATHS.twoFactor,
   context?: BeforeLoadContext,
 ): never => {
   const { pathname = '/dashboard', search, hash } = context?.location ?? {};
@@ -63,11 +60,14 @@ export const createAuthGuards = (currentAppStore: () => AppStore) => ({
     await currentAppStore().auth.initialize();
 
     if (!currentAppStore().auth.isAuthenticated) {
-      redirectWithReturnPath('/login', context);
+      redirectWithReturnPath(AUTH_PATHS.login, context);
     }
 
-    if (currentAppStore().auth.twoFactorAction && context?.location.pathname !== TWO_FACTOR_PATH) {
-      redirectWithReturnPath(TWO_FACTOR_PATH, context);
+    if (
+      currentAppStore().auth.twoFactorAction &&
+      context?.location.pathname !== AUTH_PATHS.twoFactor
+    ) {
+      redirectWithReturnPath(AUTH_PATHS.twoFactor, context);
     }
   },
 
@@ -75,7 +75,7 @@ export const createAuthGuards = (currentAppStore: () => AppStore) => ({
     await currentAppStore().auth.initialize();
 
     if (!currentAppStore().auth.isAuthenticated) {
-      redirectWithReturnPath('/login', context);
+      redirectWithReturnPath(AUTH_PATHS.login, context);
     }
 
     const search = context?.location.search;
@@ -99,7 +99,7 @@ export const createAuthGuards = (currentAppStore: () => AppStore) => ({
 
       if (currentAppStore().auth.twoFactorAction) {
         throw redirect({
-          to: TWO_FACTOR_PATH,
+          to: AUTH_PATHS.twoFactor,
           search: { redirectTo, ...preserved },
         });
       }

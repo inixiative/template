@@ -4,22 +4,17 @@
  * @partOf feature:users
  * @uses infrastructure:prisma, primitive:appEvents
  */
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { normalizeEmail } from '@template/shared/utils';
-import type { Context } from 'hono';
 import { emitAppEvent } from '#/appEvents/emit';
-import type { AppEnv } from '#/types/appEnv';
 
 type GuestParams = {
   email: string;
   name?: string;
 };
 
-export const findUserOrCreateGuest = async (
-  c: Context<AppEnv>,
-  { email, name }: GuestParams,
-): Promise<User> => {
-  const db = c.get('db');
+export const findUserOrCreateGuest = async ({ email, name }: GuestParams): Promise<User> => {
   const normalized = normalizeEmail(email);
 
   const existing = await db.user.findUnique({ where: { email: normalized } });

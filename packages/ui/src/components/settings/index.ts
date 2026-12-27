@@ -1,3 +1,4 @@
+export * from './AppearanceCard';
 export * from './AuthProviderModal';
 export * from './ChangePasswordCard';
 export * from './CreateIntegrationModal';
@@ -7,4 +8,5 @@ export * from './ProfileFormCard';
 export * from './SettingField';
 export * from './SettingsLayout';
 export * from './SettingTreeView';
+export * from './ThemeSelector';
 export * from './TwoFactorSecurityCard';

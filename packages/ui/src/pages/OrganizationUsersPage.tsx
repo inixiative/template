@@ -1,12 +1,11 @@
 /**
  * @atlas
- * @kind component
+ * @kind page
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import {
@@ -17,17 +16,27 @@ import {
   organizationReadManyUsersQueryKey,
   organizationUserDelete,
 } from '@template/sdk';
-import { ActionButtonsSkeleton, Button, Page, SkeletonText, Table } from '@template/ui/components';
+import {
+  ActionButtonsSkeleton,
+  Button,
+  Confirmation,
+  Page,
+  Skeleton,
+  SkeletonText,
+  Table,
+} from '@template/ui/components';
 import { InviteUserModal } from '@template/ui/components/users/InviteUserModal';
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
+  usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
 import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateInquiryMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
 import { useAppStore } from '@template/ui/store';
 
@@ -61,13 +70,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     ),
   );
 
-  const { data, isLoading } = useQuery({
-    queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
+  const membersQueryKey = organizationReadManyUsersQueryKey({ path: { id: organizationId } });
+  const paginatedMembers = usePaginatedData({
+    queryKey: membersQueryKey,
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
       organizationReadManyUsers({ ...requestOptions, path: { id: organizationId } }),
     ),
   });
-  const users = data?.data ?? [];
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: apiMutation((requestOptions: Parameters<typeof organizationUserDelete>[0]) =>
@@ -75,7 +84,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     ),
     targets: [
       createOptimisticListTarget<OrganizationUser, Omit<OrganizationUserDeleteData, 'url'>>({
-        queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
+        queryKey: membersQueryKey,
         operation: 'delete',
         itemId: (member) => member.organizationUser.id,
       }),
@@ -111,8 +120,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       key: 'createdAt',
       label: 'Joined',
       skeleton: <SkeletonText width="5.5rem" />,
-      render: (orgUser: OrganizationUser) =>
-        new Date(orgUser.organizationUser.createdAt).toLocaleDateString(),
+      render: (orgUser: OrganizationUser) => formatLocalDate(orgUser.organizationUser.createdAt),
     },
     {
       key: 'actions',
@@ -133,6 +141,14 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
               size="sm"
               aria-label="Remove member"
               onClick={() => deleteMutation.mutate({ path: { id: member.id } })}
+              confirmation={
+                <Confirmation
+                  title={`Remove ${orgUser.name ?? orgUser.email}?`}
+                  description="They lose access to this organization and its spaces."
+                  confirmLabel="Remove member"
+                  variant="destructive"
+                />
+              }
               show={canActOnRecordIfPresent(
                 permissions,
                 'organizationUser',
@@ -188,21 +204,25 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
           </Button>
         }
       >
-        <Table
-          columns={columns}
-          data={users}
-          keyExtractor={(user) => user.id}
-          emptyMessage="No users in this organization yet"
-          empty={{
-            icon: 'lucide:users',
-            description: 'Invite people to collaborate in this organization.',
-            action:
-              inviteRoles.length > 0
-                ? { label: 'Invite member', onClick: () => setIsInviteModalOpen(true) }
-                : undefined,
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={paginatedMembers.query}>
+          {(members) => (
+            <Table
+              columns={columns}
+              data={members?.data}
+              keyExtractor={(user) => user.id}
+              pagination={paginatedMembers.pagination}
+              emptyMessage="No users in this organization yet"
+              empty={{
+                icon: 'lucide:users',
+                description: 'Invite people to collaborate in this organization.',
+                action:
+                  inviteRoles.length > 0
+                    ? { label: 'Invite member', onClick: () => setIsInviteModalOpen(true) }
+                    : undefined,
+              }}
+            />
+          )}
+        </Skeleton>
       </Page>
 
       {isInviteModalOpen && (

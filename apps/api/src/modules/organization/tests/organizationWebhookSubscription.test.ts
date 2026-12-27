@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -17,7 +18,6 @@ import { get, parseSuccessBody, post } from '#tests/utils/request';
 
 describe('organization/webhookSubscriptions', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -34,7 +34,6 @@ describe('organization/webhookSubscriptions', () => {
       mount: [(app) => app.route('/api/v1/organization', organizationRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   beforeEach(() => {

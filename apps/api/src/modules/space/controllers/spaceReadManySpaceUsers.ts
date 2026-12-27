@@ -4,16 +4,15 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
-import { includeTargetEntitlements } from '@template/db';
+import { db, includeTargetEntitlements } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceReadManySpaceUsersRoute } from '#/modules/space/routes/spaceReadManySpaceUsers';
 
 export const spaceReadManySpaceUsersController = makeController(
   spaceReadManySpaceUsersRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const space = contextResource<'space'>(c);
 
     const { data, pagination } = await paginate(c, db.spaceUser, {

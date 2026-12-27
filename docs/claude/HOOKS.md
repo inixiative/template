@@ -139,18 +139,18 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
 | `publicUrl` | Holds every path in `PUBLIC_URL_MODELS` to `validatePublicUrl` on write, stored as the entry's `urlSchema` parses it ([Storing a Public URL](#storing-a-public-url)) |
 | `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
-| `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
+| `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization; same space for a space-scoped integration; a person's integration on their own project, never on another person's, and on a project no person owns only for a `projectPerUser` provider) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
 | `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
 | `ruleReference` | Keeps `RuleReference` edges in step with each rule-bearing column (`RULE_REFERENCE_SURFACES`, `apps/api/src/hooks/ruleReference/surfaces.ts`: email templates and components, segment `conditions`, `Entitlement.where` read through `entitlementWhereLens`, which names the entitled record by id) |
 | `ruleReference:target` | Copies a named row's `deletedAt` onto the edges that name it, for every edge in `NAMING_EDGES` (`targetHook.ts`): `RuleReference.targetDeletedAt` and `Entitlement.sourceDeletedAt`. A purged row is left to the null FK |
 | `rules` | Declarative validation via `@inixiative/json-rules` (registry-driven) |
-| `segmentConditions` | Segment `conditions` required, validated by `validateSegmentConditions` (against `customerRelationshipLens`, compiled with `resolvedCustomerRelationshipLens(ownerModel, …)`) + normalized on write; refuses self-reference, path-read references, and references to segments the owner does not hold as not-deleted rows |
+| `segmentConditions` | Segment `conditions` required, validated by `validateSegmentConditions` (against `segmentRuleLens`, compiled with `resolvedCustomerRelationshipLens(ownerModel, …)`) + normalized on write; refuses self-reference, path-read references, and references to segments the owner does not hold as not-deleted rows |
 | `segmentMemberOwner` | A SegmentMember's customer relationship must belong to the segment's owner as its provider |
 | `softDeleteCascade` | Cascades `deletedAt` to owned children (`tombstoneChildren` in `apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts`; shared `deletedAt` timestamp = the revive group; revive matches it exactly). Revivals execute as a topological parents-before-children cascade (`reviveOrder` in `reviveGraph.ts`, `reviveCascade` in `reviveCascade.ts`) so multi-parent diamonds (e.g. `Integration` → `{ProjectIntegration, IntegrationResource}` → `ProjectIntegrationResource`, or `Organization` → `{OrganizationUser, Space}` → `SpaceUser`) revive every reachable parent before its join rows, require all applicable soft-deletable parents of each reviving child to be not-deleted (`parentRelations`), and defer post-revive repair hooks (`runAfterReviveCascade`, e.g. `ownerRootArtifact`) until soft-deletable descendants finish reviving. Each delete/revive behavior has its own registry, keyed by the child model: `HARD_DELETE_ON_TOMBSTONE` (`@template/db` registries) hard-deletes ephemeral or derived rows that must not survive a revive — `Session`, `WebhookSubscription`, `WebhookEvent`, `RuleReference`, `Flow`, `ArtifactPlacement`, `ArtifactAncestor`, `ArtifactEffectivePermission`; `REGENERATE_ON_REVIVE` rebuilds the derived ones (`RuleReference`, `ArtifactPlacement` placed fresh at root) when the parent is revived; `SINGLETON_ON_REVIVE` (`@template/db` registries, e.g. `ProjectIntegrationResource.isIdentity`; enforced by `reviveModelRows.ts`) locks candidate singleton scopes and demotes colliding conditional singletons on cascaded revive instead of failing with a unique constraint error while preserving non-colliding rows; `SKIP_REVIVE` (`@template/db` registries: `Token`, `TwoFactor`, `Passkey`) tombstones a row with its parent and never revives it (a grant has to be issued again), and the cascade never reaches its children (a token's entitlement rows stay dead); `CLOSE_ON_PARENT_DELETE` closes a child instead of burying it: its open rows get the close written and nothing is tombstoned, so every row stays as the record (an `Inquiry` whose party is tombstoned is canceled unless already decided), and every parent of such a model must be soft-delete; `CASCADE_EXEMPT` lists the reference relations that never cascade (every `Entitlement` source, every `RuleReference` target, `ResourceBinding.sourceArtifact`, `CustomerRelationship.customer*`); `validateDeleteBehavior` refuses an inconsistent registry or revivable-graph cycle at boot; `unclassifiedChildViolations` names a child of a soft-delete parent with none of these behaviours, which the cascade would leave not-deleted under a deleted parent ([DATABASE.md](DATABASE.md#soft-delete-cascade-every-child-is-classified)) |
 | `tagOwnerCategory` | A created Tag's ownerModel + FK must match its TagCategory's owner. A tag never moves: `tagCategoryId` is refused on update (422) and the owner fields are stripped |
 | `webhooks` | Webhook delivery on mutations (post-commit) |
 
-`apps/api/src/hooks/falsePolymorphism/` lives under `hooks/` but is **not** a runtime hook — it's a pair of transformers (`toRules.ts`, `toImmutableFields.ts`) that inject polymorphism constraints into the rules and immutableFields registries at module load time.
+In `apps/api/src/hooks/falsePolymorphism/`, `toRules.ts` and `toImmutableFields.ts` are **not** runtime hooks — they are transformers that inject polymorphism constraints into the rules and immutableFields registries at module load time — while `ancestorOwnerKeysHook.ts` (`registerAncestorOwnerKeysHook`) is registered as a runtime hook in `apps/api/src/hooks/index.ts`.
 
 ---
 
@@ -371,7 +371,7 @@ stamps `IntegrationRecord.poisonedAt`. `isIntegrationRecordPoisoned({ integratio
 (`apps/api/src/modules/integration/services/isIntegrationRecordPoisoned.ts`) is the check: `sendWebhook`
 calls it first, and later deliveries of that record are skipped before signing,
 with no `WebhookEvent` and nothing fed to the circuit. Nothing clears the stamp yet. See
-`tickets/INFRA-032-webhook-poisoned-records.md`.
+`tickets/archived/INFRA-032-webhook-poisoned-records.md`.
 
 ### No-op Fields
 
@@ -387,8 +387,10 @@ const NOOP_FIELDS_BASE: FieldRegistry = {
   _global: ['updatedAt'],
   User: ['lastLoginAt'],
   Token: ['lastUsedAt'],
+  Passkey: ['lastUsedAt', 'counter'],
   EmailTemplate: ['missingComponentSlugs'],
   EmailComponent: ['missingComponentSlugs'],
+  Artifact: ['effectiveReadAccess', 'effectiveOperateAccess'],
 };
 
 export const NOOP_FIELDS: FieldRegistry = unionRegistries(
@@ -648,7 +650,7 @@ The hook fires for `create`, `createManyAndReturn`, `upsert`, `update`, and `upd
 3. Parses `value` through `inputSchema` → `parseInput` → `valueSchema`.
 4. Sets `valueKey = def.toValueKey(canonical)` so the per-owner unique constraint resolves.
 
-A deleted contact is a tombstone, and the unique key still covers it, so the create routes (`me`, `organization`, `space` → `addContact`, `apps/api/src/modules/contact/services/addContact.ts`) lock the owner's row on the same `type` and `valueKey` (not-deleted or deleted, `db.findForUpdate` inside `db.withDeleted`) and upsert onto it: a tombstone is revived and starts fresh (verification, overrides and opt-ins reset), a not-deleted contact takes the new body, and a key never seen gets a new row. `organizationCreateAuthProvider` upserts the same way on `(organizationId, provider, type)`, locking first because the secrets' encryption needs the row's id.
+A deleted contact is a tombstone, and the unique key still covers it, so the create routes (`me`, `organization`, `space` → `addContact`, `apps/api/src/modules/contact/services/addContact.ts`) lock the owner's row on the same `type` and `valueKey` (not-deleted or deleted, `db.findForUpdate` inside `db.withDeleted`) and upsert onto it: a tombstone is revived and starts fresh (verification, overrides and opt-ins reset), a not-deleted contact is rejected with a 409, and a key never seen gets a new row. `organizationCreateAuthProvider` upserts the same way on `(organizationId, provider, type)`, locking first because the secrets' encryption needs the row's id.
 
 The `position` column is managed by the separate `orderedList` hook (see below) — Contact is registered against it, so position assignment, shifts, soft-delete sentinels, and bulk re-densification all happen automatically.
 

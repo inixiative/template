@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization, OrganizationUser, User } from '@template/db/generated/client/client';
 import { cleanupTouchedTables, createOrganizationUser, createUser } from '@template/db/test';
 import { organizationRouter } from '#/modules/organization';
@@ -7,7 +8,6 @@ import { get, parseSuccessBody } from '#tests/utils/request';
 
 describe('GET /api/v1/organization/:id/protected', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -24,11 +24,10 @@ describe('GET /api/v1/organization/:id/protected', () => {
       mount: [(app) => app.route('/api/v1/organization', organizationRouter)],
     });
     fetch = harness.fetch;
-    testDb = harness.db;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   it('returns protected organization data for authorized user', async () => {

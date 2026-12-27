@@ -16,6 +16,7 @@ import {
   type ScalarFieldOperator,
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
+import { formatOrderByItems, type OrderByItem } from '@template/shared/orderBy';
 import { castArray } from '@template/shared/utils/castArray';
 import { isEmptyObject } from 'es-toolkit';
 
@@ -125,12 +126,12 @@ export const buildFilterQuery = (
   search: string,
   searchableFields: string[],
   filters: FilterMap,
-  orderBy: Array<{ field: string; direction: 'asc' | 'desc' }>,
+  orderBy: readonly OrderByItem[],
 ): Record<string, unknown> => {
   const query: Record<string, unknown> = {};
 
-  // Simple search is server-side: the API's `search` param fans the term out across every
-  // searchable field with OR(contains), token by token. The FE just forwards the raw string.
+  // Simple search is server-side: the API's `search` param looks for each word
+  // in the text fields of the row and its to-one relations. The FE just forwards the raw string.
   if (search && searchableFields.length > 0) {
     query.search = search;
   }
@@ -148,7 +149,7 @@ export const buildFilterQuery = (
   }
 
   if (orderBy.length > 0) {
-    query.orderBy = orderBy.map(({ field, direction }) => `${field}:${direction}`);
+    query.orderBy = formatOrderByItems(orderBy);
   }
 
   return query;

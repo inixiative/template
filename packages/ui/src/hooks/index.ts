@@ -32,10 +32,13 @@ export {
 } from './useAuthStrategy';
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { useCanActOnInquiry } from './useCanActOnInquiry';
+export { useConfirmation } from './useConfirmation';
+export { useCustomerRelationshipOptionsById } from './useCustomerRelationshipOptionsById';
 export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';
 export { useDocumentTitleAndDescription } from './useDocumentTitleAndDescription';
+export { useEditor } from './useEditor';
 export { useHasTenantMembership } from './useHasTenantMembership';
 export {
   type InfiniteDataResult,
@@ -50,13 +53,16 @@ export {
   useInfiniteDataQuery,
 } from './useInfiniteDataQuery';
 export { useInfiniteScrollTrigger } from './useInfiniteScrollTrigger';
+export { type LinkedProjectsSummary, useLinkedProjects } from './useLinkedProjects';
 export {
   type ListSearchFilterAndOrderState,
   useListSearchFilterAndOrderState,
 } from './useListSearchFilterAndOrderState';
+export { useLoadedData } from './useLoadedData';
 export { useMediaQuery } from './useMediaQuery';
 export {
   createOptimisticListTarget,
+  createOptimisticRecordTarget,
   OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
 } from './useOptimisticMutation';
@@ -64,19 +70,7 @@ export {
   type OrganizationContactsStream,
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
-export {
-  type OwnerIntegrationFamily,
-  useOwnerIntegrationFamilies,
-} from './useOwnerIntegrationFamilies';
-export {
-  type OwnerIntegration,
-  useOwnerIntegrations,
-} from './useOwnerIntegrations';
-export {
-  type PaginatedData,
-  type UsePaginatedDataOptions,
-  usePaginatedData,
-} from './usePaginatedData';
+export { type UsePaginatedDataOptions, usePaginatedData } from './usePaginatedData';
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';

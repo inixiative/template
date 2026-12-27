@@ -4,7 +4,7 @@
  * @partOf primitive:flows
  * @uses infrastructure:prisma
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { flowRegistry } from '#/modules/flow/registry/flowRegistry';
@@ -21,7 +21,7 @@ export const createFlow = async (
   const { bindings } = z.object({ bindings: definition.bindingsSchema }).parse(body);
   const steps = await definition.steps(bindings, { userId, now: new Date() });
 
-  const flow = await c.get('db').flow.create({
+  const flow = await db.flow.create({
     data: {
       userId,
       flowKey: body.flowKey,

@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma
  */
 import { z } from '@hono/zod-openapi';
-import { assertValidNarrowing } from '@inixiative/json-rules';
 import type { Prisma } from '@template/db';
 import { searchablePaths } from '@template/db/lens';
 import { buildOrderBySchema } from '#/lib/routeTemplates/filters/buildOrderBySchema';
@@ -116,9 +115,6 @@ export const buildRequest = <const T extends ResolvedRouteArgs>(
     includeDeleted = false,
   } = routeArgs;
 
-  // projectLens silently drops unresolved paths, so validate the authored narrowing up front.
-  if (filterLens) assertValidNarrowing(filterLens);
-
   const searchableFields = filterLens ? searchablePaths(filterLens) : undefined;
 
   const paramsSchema = params ?? (hasId ? idParamsSchema : z.object({}));
@@ -137,14 +133,26 @@ export const buildRequest = <const T extends ResolvedRouteArgs>(
     );
   }
 
-  if (many && paginate)
-    querySchema = querySchema.merge(
-      paginate === 'cursor' ? cursorPaginateRequestSchema : paginateRequestSchema,
-    );
+  if (many && paginate) {
+    // why: drop unconstrained orderBy when a filterLens governs sortable fields
+    if (paginate === 'cursor') {
+      querySchema = querySchema.merge(
+        filterLens
+          ? cursorPaginateRequestSchema.omit({ orderBy: true })
+          : cursorPaginateRequestSchema,
+      );
+    } else {
+      querySchema = querySchema.merge(
+        filterLens ? paginateRequestSchema.omit({ orderBy: true }) : paginateRequestSchema,
+      );
+    }
+  }
 
   if (filterLens) {
-    const orderBy = buildOrderBySchema(filterLens);
-    if (orderBy) querySchema = querySchema.merge(z.object({ orderBy }));
+    const orderBy = buildOrderBySchema(filterLens, { cursor: paginate === 'cursor' });
+    if (orderBy) {
+      querySchema = querySchema.merge(z.object({ orderBy }));
+    }
   }
 
   // admin routes skip search field validation at runtime, so expose searchFields even without a lens.

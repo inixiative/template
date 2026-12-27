@@ -1,10 +1,10 @@
 # API-005: A route declares its permission; the route template runs the check
 
-**Status**: 🚧 In Progress (`template#384` merged, backported as `kingdom#396`; shrink-path follow-up in `feat/shrink-self-authorized-routes`)
+**Status**: Route declarations and the follow-up landed in [#384](https://github.com/inixiative/template/pull/384) and [#396](https://github.com/inixiative/template/pull/396). Reconcile exposure tags, documentation and downstream status before closing.
 **Assignee**: Unassigned
 **Priority**: Medium
 **Created**: 2026-11-10
-**Updated**: 2026-12-20
+**Updated**: 2026-12-26
 
 ---
 

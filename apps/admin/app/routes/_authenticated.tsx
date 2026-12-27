@@ -23,5 +23,5 @@ const AuthenticatedLayout = () => {
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: (ctx) => redirectToLoginUnlessAuthenticated(ctx),
   component: AuthenticatedLayout,
-  errorComponent: ({ error }) => <RouteError error={error} />,
+  errorComponent: RouteError,
 });

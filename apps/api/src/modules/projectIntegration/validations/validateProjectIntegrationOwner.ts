@@ -6,6 +6,7 @@
  */
 import type { ProjectIntegration } from '@template/db/generated/client/client';
 import {
+  type LinkedIntegrationBoundary,
   type OwnerScopeBoundary,
   projectIntegrationOwnerViolation,
 } from '@template/shared/integrations/projectIntegrationOwner';
@@ -14,7 +15,8 @@ import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/ext
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
-type OwnerBoundaryRow = OwnerScopeBoundary & { id: string };
+type ProjectBoundaryRow = OwnerScopeBoundary & { id: string };
+type IntegrationBoundaryRow = LinkedIntegrationBoundary & { id: string };
 
 const OWNER_BOUNDARY_SELECT = {
   id: true,
@@ -31,8 +33,8 @@ export type ProjectIntegrationCreateRow = Partial<ProjectIntegration> & {
 const validateProjectIntegrationPair = (
   projectId: string,
   integrationId: string,
-  projectsById: Record<string, OwnerBoundaryRow>,
-  integrationsById: Record<string, OwnerBoundaryRow>,
+  projectsById: Record<string, ProjectBoundaryRow>,
+  integrationsById: Record<string, IntegrationBoundaryRow>,
 ): void => {
   const project = projectsById[projectId];
   if (!project) {
@@ -74,8 +76,11 @@ export const validateProjectIntegrationOwner = async (
   const uniqueIntegrationIds = uniqMap(pending, (row) => row.integrationId);
 
   const [projectsById, integrationsById] = await Promise.all([
-    fetchRowsById<OwnerBoundaryRow>('Project', uniqueProjectIds, OWNER_BOUNDARY_SELECT),
-    fetchRowsById<OwnerBoundaryRow>('Integration', uniqueIntegrationIds, OWNER_BOUNDARY_SELECT),
+    fetchRowsById<ProjectBoundaryRow>('Project', uniqueProjectIds, OWNER_BOUNDARY_SELECT),
+    fetchRowsById<IntegrationBoundaryRow>('Integration', uniqueIntegrationIds, {
+      ...OWNER_BOUNDARY_SELECT,
+      provider: true,
+    }),
   ]);
 
   for (const { projectId, integrationId } of pending) {

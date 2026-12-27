@@ -4,7 +4,9 @@
  * @partOf feature:auth
  * @uses infrastructure:prisma, primitive:authz
  */
+
 import { createHash } from 'node:crypto';
+import { db } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
 import type { Context, Next } from 'hono';
 import { fetchTokenContext } from '#/lib/context/fetchTokenContext';
@@ -12,8 +14,6 @@ import { setTokenContext } from '#/lib/context/setTokenContext';
 import type { AppEnv } from '#/types/appEnv';
 
 const authenticateToken = async (c: Context<AppEnv>): Promise<void> => {
-  const db = c.get('db');
-
   // Check header first, then URL query param (for WebSocket, email links, etc.)
   const authorization = c.req.header('authorization');
   const urlToken = new URL(c.req.url).searchParams.get('token');

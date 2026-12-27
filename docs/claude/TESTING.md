@@ -345,7 +345,7 @@ Every API test runs with every production hook ([Hooks in tests](#hooks-in-tests
 
 ### Entitlements in Tests
 
-`createToken`, `createIntegration`, `createOrganizationUser` and `createSpaceUser` take an `entitlements` option: a list of `EntitlementInput` rows, written targeted at the new row (`storeEntitlements`, `packages/db/src/test/factories/entitlementFactory.ts`). Like any factory, it skips the grant check; the writer's own rules are tested through the routes. `createEntitlement` builds a single row. `entry(resource, [anchorResource, id, path?], actions)` (`apps/api/tests/utils/entitlementInputFor.ts`) builds an input from the library's words. In `apps/api/tests/utils/entitlements.ts`: `heldEntitlements(target)` reads the rows a target holds as inputs (`entitlementRowToInput`), `entitlementIds(target, inputs)` finds the rows storing them, and `grantEntitlements` / `revokeEntitlements` / `changeEntitlements` call the `POST` / `DELETE` `…/:id/entitlements` routes.
+`createToken`, `createIntegration`, `createOrganizationUser` and `createSpaceUser` take an `entitlements` option: a list of `EntitlementInput` rows, written targeted at the new row (`storeEntitlements`, `packages/db/src/test/factories/entitlementFactory.ts`). Like any factory, it skips the grant check; the writer's own rules are tested through the routes. `createEntitlement` builds a single row. `entitlementInputFor(resource, [anchorResource, id, path?], actions, where?)` (`apps/api/tests/utils/entitlementInputFor.ts`) builds an input from the library's words. In `apps/api/tests/utils/entitlements.ts`: `heldEntitlements(target)` reads the rows a target holds as inputs (`entitlementRowToInput`), `entitlementIds(target, inputs)` finds the rows storing them, and `grantEntitlements` / `revokeEntitlements` / `changeEntitlements` call the `POST` / `DELETE` `…/:id/entitlements` routes.
 
 ### Hooks in tests
 
@@ -387,7 +387,7 @@ afterEach(async () => {
 - **Cleanup is per test by default.** Seed in `beforeEach` and clean in `afterEach`, so no test sees another test's rows and the order they run in does not matter. A `beforeAll` seed would be deleted by the first test's cleanup.
 - **A file may keep its rows until it ends.** Call `keepRowsUntilEndOfFile()` (`@template/db/test/keepRowsUntilEndOfFile`) at the top of the file, before any other `afterAll`: every `cleanupTouchedTables(db)` in that file, the suite's and the file's own, does nothing, and one cleanup runs when the file ends. Use it when every test builds on the same expensive setup: build that once and share it. Why: in Kingdom's conversation admission tests, building one paired Foundry for the file instead of one per test took the file from 30 s to 21 s. Later tests see earlier tests' rows, so a test that expects an empty table, counts or lists everything under the shared rows, or changes them (revokes, disables, deletes) builds its own. Only rows are kept: a file that flushes Redis per test loses the shared setup's tokens and cached state. An `afterAll` registered before the call that throws skips the end-of-file cleanup, and later files then keep their rows too.
 - **The API suite also cleans after every test on its own** (`apps/api/tests/globalSetup.ts`), so a test that writes rows through a shared fixture is covered even when its file has no cleanup.
-- **Never delete rows by hand** (`delete`/`deleteMany`/`TRUNCATE`/`DELETE FROM`) in an after hook: `scripts/lint/check-test-hand-cleanup.sh` fails it. A hand delete either duplicates the cleanup or hides a write the tracker missed; fix the blind spot instead. Ruling: [DB-004](../../tickets/DB-004-test-tracker-always-on.md).
+- **Never delete rows by hand** (`delete`/`deleteMany`/`TRUNCATE`/`DELETE FROM`) in an after hook: `scripts/lint/check-test-hand-cleanup.sh` fails it. A hand delete either duplicates the cleanup or hides a write the tracker missed; fix the blind spot instead. Ruling: [DB-004](../../tickets/archived/DB-004-test-tracker-always-on.md).
 
 ### Test Data Patterns
 
@@ -506,7 +506,7 @@ const harness = createTestApp({
   mount: [(app) => app.route('/api/v1/user', userRouter)],
 });
 
-const { fetch, db } = harness;
+const { fetch } = harness;
 ```
 
 If `mockUser.platformRole === 'superadmin'`, the test harness automatically calls `permix.setSuperadmin(true)`, enabling the superadmin bypass on all permission checks. Use this to test `resolve` on admin-targeted inquiries or any route that requires superadmin.
@@ -563,7 +563,7 @@ The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import
 
 ### SDK-backed UI pages
 
-The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
+The second UI preload blocks Prisma connections, registers the bundled icons and makes a failed assertion print an element as its HTML, all after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
 
 Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
 

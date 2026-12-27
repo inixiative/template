@@ -5,13 +5,14 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:auth
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
 } from '@template/db';
 
 import { actingUser } from '#/lib/context/actingUser';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { meReadManyTokensRoute } from '#/modules/me/routes/meReadManyTokens';
 
@@ -19,7 +20,6 @@ export const meReadManyTokensController = makeController(
   meReadManyTokensRoute,
   async (c, respond) => {
     const user = actingUser(c)!;
-    const db = c.get('db');
 
     const { data, pagination } = await paginate<
       typeof db.token,

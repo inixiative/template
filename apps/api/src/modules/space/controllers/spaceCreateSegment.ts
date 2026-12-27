@@ -4,7 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -14,7 +14,6 @@ import { spaceCreateSegmentRoute } from '#/modules/space/routes/spaceCreateSegme
 export const spaceCreateSegmentController = makeController(
   spaceCreateSegmentRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const space = contextResource<'space'>(c);
     const body = c.req.valid('json');
 

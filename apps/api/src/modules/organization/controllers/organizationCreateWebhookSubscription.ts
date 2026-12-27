@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationCreateWebhookSubscriptionRoute } from '#/modules/organization/routes/organizationCreateWebhookSubscription';
@@ -11,7 +12,6 @@ import { organizationCreateWebhookSubscriptionRoute } from '#/modules/organizati
 export const organizationCreateWebhookSubscriptionController = makeController(
   organizationCreateWebhookSubscriptionRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const org = contextResource<'organization'>(c);
     const body = c.req.valid('json');
 

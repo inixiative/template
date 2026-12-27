@@ -22,5 +22,6 @@ export const communicationsItem: NavItem = {
         { label: 'All', path: '/all' },
       ],
     },
+    { label: 'Email log', path: '/emailLog' },
   ],
 };

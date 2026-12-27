@@ -215,6 +215,33 @@ describe('IntegrationProjectsSetup', () => {
     ]);
   });
 
+  it('can still be skipped when its resources fail to load', async () => {
+    const { entity: organization } = await buildOrganization();
+    const { entity: integration } = await buildIntegration(
+      { ownerModel: 'Organization', organizationId: organization.id },
+      { organization },
+    );
+    fetchSpy = stubFetch(() => Response.json({ message: 'Server down' }, { status: 500 }));
+    let wasSkipped = false;
+    render(
+      <QueryClientProvider client={client}>
+        <IntegrationProjectsSetup
+          integration={integration.__serialize()}
+          projects={[]}
+          projectResourceSpecs={repoSpecs}
+          onSkip={() => {
+            wasSkipped = true;
+          }}
+        />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByRole('button', { name: 'Save projects' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(wasSkipped).toBe(true);
+  });
+
   it('enforces mutual exclusion of isIdentity when two resources target the same existing project', async () => {
     const { entity: organization } = await buildOrganization();
     const { entity: integration } = await buildIntegration(

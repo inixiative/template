@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -18,7 +19,6 @@ import { parseSuccessBody, post } from '#tests/utils/request';
 
 describe('POST /api/v1/space/:id/tokens', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -46,11 +46,10 @@ describe('POST /api/v1/space/:id/tokens', () => {
       mount: [(app) => app.route('/api/v1/space', spaceRouter)],
     });
     fetch = harness.fetch;
-    testDb = harness.db;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   it('creates a space token', async () => {

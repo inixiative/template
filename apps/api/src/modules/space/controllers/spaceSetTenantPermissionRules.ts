@@ -4,7 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
-import { Prisma } from '@template/db';
+import { db, Prisma } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +13,6 @@ import { spaceSetTenantPermissionRulesRoute } from '#/modules/space/routes/space
 export const spaceSetTenantPermissionRulesController = makeController(
   spaceSetTenantPermissionRulesRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { id } = contextResource<'space'>(c);
     const { tenantPermissionRules } = c.req.valid('json');
 

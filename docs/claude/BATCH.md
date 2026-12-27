@@ -368,7 +368,7 @@ data.batch.forEach((round, roundIndex) => {
 - Clear separation: HTTP status (batch succeeded) vs payload status (request outcomes)
 
 **Exception:** Only returns non-200 for:
-- `400` - Invalid batch request syntax (validation failure)
+- `422` - Invalid batch request (validation failure)
 - `400` - Nested batch request attempt (security violation)
 - `400` - A request reaches a route marked `forbid: { batch: true }` (`x-forbid-batch: true` in OpenAPI)
 - `500` - Unexpected server error (not request failures)
@@ -405,7 +405,7 @@ Detection: Requests with `X-Batch-Id` header are rejected.
 }
 ```
 
-Only relative paths are allowed.
+Only relative paths under `/api/` are allowed.
 
 ### Routes That Cannot Batch
 
@@ -417,7 +417,7 @@ A route whose effect a batch transaction cannot roll back (a signed JWT, a passw
 {
   requests: [
     // Max 10 rounds
-    Array(11).fill([...]) // ❌ Rejected with 400
+    Array(11).fill([...]) // ❌ Rejected with 422
   ]
 }
 
@@ -425,7 +425,7 @@ A route whose effect a batch transaction cannot roll back (a signed JWT, a passw
   requests: [
     [
       // Max 50 requests per round
-      Array(51).fill({ method: 'GET', path: '...' }) // ❌ Rejected with 400
+      Array(51).fill({ method: 'GET', path: '...' }) // ❌ Rejected with 422
     ]
   ]
 }

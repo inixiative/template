@@ -14,10 +14,12 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import type { MeReadResponse } from '@template/sdk';
+import { ConfirmationModal } from '@template/ui/components/confirmation/ConfirmationModal';
 import {
   parseRoutingSearchParams,
   syncStoreFromSearchParams,
 } from '@template/ui/hooks/useSyncTenantContextWithUrlAndAuthorizeRoute/querySync';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { setToken } from '@template/ui/lib/auth/token';
 import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
@@ -38,7 +40,7 @@ export type PageRun = (controls: { queryClient: QueryClient }) => Promise<void>;
 
 const interceptRequests = (routes: Routes, errors: Set<unknown>) => {
   let pending = 0;
-  const origin = new URL(import.meta.env.VITE_API_URL || 'http://localhost:8000').origin;
+  const origin = new URL(apiBaseUrl()).origin;
   const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
     pending++;
     try {
@@ -120,6 +122,7 @@ export const withPage = async (
     await router.load();
     render(
       <QueryClientProvider client={queryClient}>
+        <ConfirmationModal />
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );

@@ -1,21 +1,34 @@
 /**
  * @atlas
- * @kind component
+ * @kind page
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
 import type {
   MeCreateWebhookSubscriptionData,
   MeReadManyWebhookSubscriptionsResponse,
   OrganizationReadManyWebhookSubscriptionsResponse,
   SpaceReadManyWebhookSubscriptionsResponse,
 } from '@template/sdk';
-import { ActionButtonsSkeleton, Button, Page, SkeletonText, Table } from '@template/ui/components';
+import {
+  ActionButtonsSkeleton,
+  Button,
+  Confirmation,
+  Page,
+  Skeleton,
+  SkeletonText,
+  Table,
+} from '@template/ui/components';
 import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebhookModal';
-import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
+import {
+  createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
+  useOptimisticMutation,
+  usePaginatedData,
+} from '@template/ui/hooks';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -30,13 +43,7 @@ export const WebhooksPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const webhookQueries = webhookContextQueries(context);
-
-  const { data, isLoading } = useQuery({
-    queryKey: webhookQueries.readMany.queryKey,
-    queryFn: webhookQueries.readMany.queryFn,
-  });
-
-  const webhooks = data?.data ?? [];
+  const paginatedWebhooks = usePaginatedData(webhookQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: webhookQueries.delete.mutationFn,
@@ -79,7 +86,7 @@ export const WebhooksPage = () => {
       skeleton: <SkeletonText width="5.5rem" />,
       render: (item: WebhookSubscription) => (
         <span className="text-muted-foreground">
-          {new Date(item.createdAt).toLocaleDateString()}
+          {item.id === OPTIMISTIC_LIST_ITEM_ID ? 'Saving…' : formatLocalDate(item.createdAt)}
         </span>
       ),
     },
@@ -92,8 +99,17 @@ export const WebhooksPage = () => {
           <Button
             variant="ghost"
             size="sm"
+            disabled={item.id === OPTIMISTIC_LIST_ITEM_ID}
             aria-label={`Delete ${item.url}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
+            confirmation={
+              <Confirmation
+                title="Delete this webhook?"
+                description={`${item.url} stops receiving events.`}
+                confirmLabel="Delete webhook"
+                variant="destructive"
+              />
+            }
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
           </Button>
@@ -119,19 +135,23 @@ export const WebhooksPage = () => {
         </Button>
       }
     >
-      <Table
-        columns={columns}
-        data={webhooks}
-        keyExtractor={(item) => item.id}
-        emptyMessage="No webhooks configured yet"
-        empty={{
-          icon: 'lucide:webhook',
-          description:
-            'Webhooks send an HTTP request to your URL whenever a subscribed model changes.',
-          action: { label: 'Create webhook', onClick: () => setIsModalOpen(true) },
-        }}
-        isLoading={isLoading}
-      />
+      <Skeleton query={paginatedWebhooks.query}>
+        {(webhooks) => (
+          <Table
+            columns={columns}
+            data={webhooks?.data}
+            keyExtractor={(item) => item.id}
+            pagination={paginatedWebhooks.pagination}
+            emptyMessage="No webhooks configured yet"
+            empty={{
+              icon: 'lucide:webhook',
+              description:
+                'Webhooks send an HTTP request to your URL whenever a subscribed model changes.',
+              action: { label: 'Create webhook', onClick: () => setIsModalOpen(true) },
+            }}
+          />
+        )}
+      </Skeleton>
       {isModalOpen && (
         <CreateWebhookModal
           onClose={() => setIsModalOpen(false)}

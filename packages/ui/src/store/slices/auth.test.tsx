@@ -19,6 +19,7 @@ import {
   organizationReadAuthProviderQueryKey,
 } from '@template/sdk';
 import { HTTP_ERROR_MAP } from '@template/shared/errors';
+import { LoginForm } from '@template/ui/components/auth/LoginForm';
 import { SignUpForm } from '@template/ui/components/auth/SignUpForm';
 import { UserMenu } from '@template/ui/components/layout/UserMenu';
 import { createAuthGuards } from '@template/ui/guards/authGuard';
@@ -29,12 +30,15 @@ import {
   storedTokenExpiry,
 } from '@template/ui/lib/auth/token';
 import type { EmailAuthMethod } from '@template/ui/lib/auth/types';
+import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
 import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
+import { EDITOR_DRAFT } from '@template/ui/store/editors/editorKey';
 import { createTestStore } from '@template/ui/test';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 
 const method: EmailAuthMethod = {
   type: 'email',
@@ -257,7 +261,19 @@ test('a 401 from /me on page load signs the user out and sends them to login', a
   expect(fetchStoredTokenAndClearIfExpired()).toBeNull();
 });
 
-test('pending signup offers login and lets the user retry a failed verification request', async () => {
+const renderFormAt = (path: string, form: ReactNode, client: QueryClient) => {
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => form }),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+};
+
+test('pending signup offers login and lets the user retry a failed request for a new link', async () => {
   const bodies: unknown[] = [];
   respond = (path, body) => {
     if (path === '/api/v1/authProvider')
@@ -265,7 +281,7 @@ test('pending signup offers login and lets the user retry a failed verification 
     bodies.push(JSON.parse(String(body)));
     if (path === '/api/auth/sign-up/email')
       return Response.json({ token: null, user: { emailVerified: false } });
-    if (path !== '/api/auth/send-verification-email') throw new Error(path);
+    if (path !== '/api/auth/request-password-reset') throw new Error(path);
     if (bodies.length === 2) return Response.json({ message: 'Try again later' }, { status: 429 });
     return Response.json({ status: true });
   };
@@ -276,16 +292,7 @@ test('pending signup offers login and lets the user retry a failed verification 
     navigation: { ...store.getState().navigation, navigateKeepingSearchParams: navigate },
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const route = createRootRoute({ component: () => <SignUpForm onLoginClick={login} /> });
-  const router = createRouter({
-    routeTree: route,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  const view = renderFormAt('/', <SignUpForm onLoginClick={login} />, client);
   try {
     await waitFor(() => expect(view.getByLabelText('Name')).toBeDefined());
     fireEvent.change(view.getByLabelText('Name'), { target: { value: method.name } });
@@ -295,15 +302,21 @@ test('pending signup offers login and lets the user retry a failed verification 
     await waitFor(() => expect(view.getByRole('status').textContent).toContain(method.email));
     expect(view.getByText('Check your email')).toBeDefined();
     expect(view.getByRole('status').textContent).toContain('already verified');
-    const callbackURL = 'https://app.example.test/login?redirectTo=%2Fsettings%2Fprofile';
+    const callbackURL =
+      'https://app.example.test/login?redirectTo=%2Fsettings%2Fprofile&from=verificationLink';
     expect(bodies).toEqual([expect.objectContaining({ callbackURL })]);
-    const resend = view.getByRole('button', { name: 'Resend verification email' });
-    fireEvent.click(resend);
+    const newLink = view.getByRole('button', { name: 'Send a new link' });
+    fireEvent.click(newLink);
     await waitFor(() => expect(view.getByRole('alert')).toBeDefined());
-    fireEvent.click(resend);
-    await waitFor(() => expect(view.getByText('Verification email requested.')).toBeDefined());
+    fireEvent.click(newLink);
+    await waitFor(() => expect(view.getByText(/a new link is on its way/)).toBeDefined());
     expect(view.queryByRole('alert')).toBeNull();
-    expect(bodies.slice(1)).toEqual(Array(2).fill({ email: method.email, callbackURL }));
+    expect(bodies.slice(1)).toEqual(
+      Array(2).fill({
+        email: method.email,
+        redirectTo: 'https://app.example.test/resetPassword',
+      }),
+    );
     expect(view.queryByLabelText('Password')).toBeNull();
     expect(navigate).not.toHaveBeenCalled();
     expect(requests.some((r) => r.path === '/api/v1/me')).toBe(false);
@@ -313,6 +326,111 @@ test('pending signup offers login and lets the user retry a failed verification 
     view.unmount();
     client.clear();
   }
+});
+
+const renderLoginFormAt = (path: string) => {
+  const client = createAppQueryClient();
+  store.getState().connectQueryClientToWebsocket(client);
+  useAppStore.setState(store.getState());
+  return renderFormAt(path, <LoginForm onForgotPasswordClick={() => {}} />, client);
+};
+
+const logIn = async (view: ReturnType<typeof render>) => {
+  fireEvent.change(await view.findByLabelText('Email'), { target: { value: method.email } });
+  fireEvent.change(view.getByLabelText('Password'), { target: { value: method.password } });
+  fireEvent.click(view.getByRole('button', { name: 'Log In' }));
+};
+
+test('logging in before verifying offers a new link', async () => {
+  respond = (path) => {
+    if (path === '/api/v1/authProvider')
+      return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+    if (path === '/api/auth/sign-in/email')
+      return Response.json(
+        { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' },
+        { status: 403 },
+      );
+    if (path !== '/api/auth/request-password-reset') throw new Error(path);
+    return Response.json({ status: true });
+  };
+  const view = renderLoginFormAt('/login');
+  await logIn(view);
+
+  await waitFor(() => expect(view.getByRole('status').textContent).toContain(method.email));
+  expect(view.queryByRole('alert')).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Send a new link' }));
+  await waitFor(() => expect(view.getByText(/a new link is on its way/)).toBeDefined());
+
+  fireEvent.click(view.getByRole('button', { name: 'Back to log in' }));
+  expect((view.getByLabelText('Email') as HTMLInputElement).value).toBe(method.email);
+});
+
+test.each([
+  [
+    'from=verificationLink&error=TOKEN_EXPIRED',
+    'This verification link is invalid or has expired. If you can’t log in, choose “Forgot password?” and we’ll email you a link to choose your password.',
+  ],
+  [
+    'error=account_not_linked',
+    'You can’t log in that way yet. Choose “Forgot password?” and we’ll email you a link to choose your password. After that, both ways work.',
+  ],
+  ['error=access_denied', 'Log in failed. Please try again.access_denied'],
+])('returning to login with %s says what went wrong', async (query, message) => {
+  respond = () => jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+  const view = renderLoginFormAt(`/login?${query}`);
+
+  expect((await view.findByRole('alert')).textContent).toBe(message);
+  expect(view.queryByRole('status')).toBeNull();
+});
+
+test('logging in from an expired verification link never says the email is verified', async () => {
+  respond = (path) => {
+    if (path === '/api/v1/authProvider')
+      return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+    return Response.json(
+      { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' },
+      { status: 403 },
+    );
+  };
+  const view = renderLoginFormAt('/login?from=verificationLink&error=TOKEN_EXPIRED');
+  await logIn(view);
+  await waitFor(() => expect(view.getByText('Verify your email')).toBeDefined());
+
+  fireEvent.click(view.getByRole('button', { name: 'Back to log in' }));
+  expect(view.queryByRole('status')).toBeNull();
+});
+
+test('a good verification link says the email is verified', async () => {
+  respond = () => jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+  const view = renderLoginFormAt('/login?from=verificationLink');
+
+  expect((await view.findByRole('status')).textContent).toContain('Your email is verified');
+});
+
+test('logging in does not ask for the sign-in methods again before two-factor is set up', async () => {
+  const { entity } = await buildUser({ email: method.email, emailVerified: true });
+  respond = (path) => {
+    if (path === '/api/v1/authProvider')
+      return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+    if (path === '/api/auth/sign-in/email')
+      return Response.json({ token, expiresAt, user: { id: entity.id } });
+    return Response.json({
+      data: {
+        ...entity.__serialize(),
+        organizations: [],
+        organizationUsers: [],
+        spaces: [],
+        spaceUsers: [],
+        twoFactorAction: 'enroll',
+      },
+    });
+  };
+  const view = renderLoginFormAt('/login');
+  await logIn(view);
+
+  await waitFor(() => expect(store.getState().auth.twoFactorAction).toBe('enroll'));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(requests.filter((r) => r.path === '/api/v1/authProvider')).toHaveLength(1);
 });
 
 test('the logout menu signs out on this device without a server call', async () => {
@@ -347,6 +465,13 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
     client.setQueryData(masterKey, { catalog: true });
     client.getQueryCache().build(client, { queryKey: publicMetaKey, meta: { public: true } });
     client.setQueryData(publicMetaKey, { banner: 'ok' });
+    store
+      .getState()
+      .editors.emailTemplate.update(
+        { ownerId: 'org-1', id: EDITOR_DRAFT },
+        { subject: 'Draft' },
+        { baseline: { slug: 'welcome', name: 'Welcome', subject: '', mjml: '' } },
+      );
   };
 
   seedCache();
@@ -355,6 +480,7 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
   expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
   expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
   expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
+  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
 
   const { entity } = await buildUser({ email: 'target@example.test', emailVerified: true });
   const targetUser = entity.__serialize();
@@ -370,4 +496,5 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
   expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
   expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
   expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
+  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
 });

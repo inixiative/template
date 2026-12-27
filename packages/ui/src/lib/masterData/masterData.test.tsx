@@ -15,7 +15,6 @@ import {
   useInquiryInfo,
   useSegmentInfo,
   useSettingCatalog,
-  useSettingInfo,
   useWebhookSubscriptionInfo,
 } from '@template/ui/lib/masterData';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
@@ -144,15 +143,13 @@ describe('master data batch prefetch', () => {
     const { result: contactHook } = renderHook(() => useContactInfo(), { wrapper });
     const { result: inquiryHook } = renderHook(() => useInquiryInfo(), { wrapper });
     const { result: segmentHook } = renderHook(() => useSegmentInfo(), { wrapper });
-    const { result: settingHook } = renderHook(() => useSettingInfo(), { wrapper });
-    const { result: settingCatalogHook } = renderHook(() => useSettingCatalog(), { wrapper });
+    const { result: settingHook } = renderHook(() => useSettingCatalog(), { wrapper });
     const { result: webhookHook } = renderHook(() => useWebhookSubscriptionInfo(), { wrapper });
 
     expect(contactHook.current.data?.data).toEqual(samplePayloads.contact as never);
     expect(inquiryHook.current.data?.data).toEqual(samplePayloads.inquiry as never);
     expect(segmentHook.current.data?.data).toEqual(samplePayloads.segment as never);
-    expect(settingHook.current.data?.data).toEqual(samplePayloads.setting as never);
-    expect(settingCatalogHook.current.catalog).toEqual(samplePayloads.setting.types as never);
+    expect(settingHook.current.data).toEqual(samplePayloads.setting.types as never);
     expect(webhookHook.current.data?.data).toEqual(samplePayloads.webhookSubscription as never);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });

@@ -24,8 +24,8 @@ export const includeProvider = {
   },
 } as const satisfies Prisma.CustomerRelationshipInclude;
 
-// Include both sides (complete)
-export const includeComplete = {
+// Include both sides
+export const includeCustomerRelationshipParties = {
   ...includeCustomer,
   ...includeProvider,
 } as const satisfies Prisma.CustomerRelationshipInclude;

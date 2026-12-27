@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Integration, IntegrationResource, User } from '@template/db/generated/client/client';
 import { EntitlementResourceModel } from '@template/db/generated/client/enums';
 import {
@@ -16,7 +17,6 @@ import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
 
 describe('integration resource status and removal', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let integration: Integration;
 
@@ -34,7 +34,7 @@ describe('integration resource status and removal', () => {
     integration = (
       await createIntegration({ ownerModel: 'User', userId: user.id, provider: 'slack' })
     ).entity;
-    ({ fetch, db } = harnessFor(user));
+    ({ fetch } = harnessFor(user));
   });
 
   afterEach(async () => {

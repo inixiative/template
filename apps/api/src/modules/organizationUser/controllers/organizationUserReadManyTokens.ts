@@ -5,11 +5,12 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:auth
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
 } from '@template/db';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationUserReadManyTokensRoute } from '#/modules/organizationUser/routes/organizationUserReadManyTokens';
@@ -17,7 +18,6 @@ import { organizationUserReadManyTokensRoute } from '#/modules/organizationUser/
 export const organizationUserReadManyTokensController = makeController(
   organizationUserReadManyTokensRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate<
       typeof db.token,
       Prisma.TokenGetPayload<{ include: IncludeTargetEntitlements; omit: { keyHash: true } }>

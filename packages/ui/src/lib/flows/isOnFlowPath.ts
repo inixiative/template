@@ -5,19 +5,15 @@
  * @uses none
  */
 import type { Flow } from '@template/sdk';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { pathnameOf } from '@template/ui/lib/flows/pathnameOf';
-import {
-  FORGOT_PASSWORD_PATH,
-  RESET_PASSWORD_PATH,
-  TWO_FACTOR_PATH,
-} from '@template/ui/lib/routeRedirect';
 
 const ALWAYS_ON_PATH = [
-  '/login',
-  '/auth/callback',
-  TWO_FACTOR_PATH,
-  FORGOT_PASSWORD_PATH,
-  RESET_PASSWORD_PATH,
+  AUTH_PATHS.login,
+  AUTH_PATHS.authCallback,
+  AUTH_PATHS.twoFactor,
+  AUTH_PATHS.forgotPassword,
+  AUTH_PATHS.resetPassword,
   '/dashboard',
 ];
 

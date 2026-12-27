@@ -9,4 +9,5 @@ export * from './Page';
 export * from './ResponsiveDrawer';
 export * from './Sidebar';
 export * from './TenantContextSelector';
+export * from './TenantOwnerTabs';
 export * from './UserMenu';

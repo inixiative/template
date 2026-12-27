@@ -1,7 +1,7 @@
 # FEAT-030: ResourceBindings, Lazy Copy (Copy-on-Revoke) & Orphan Sweeper
 
-> **Status:** In Progress (split into 3 passes; transfer/submit-adopt moved to a separate transfer PR)
-> **Depends on:** `tickets/FEAT-009-file-management.md`, `tickets/FEAT-029-file-storage-and-versioning.md`
+> **Status:** In Progress (split from `tickets/archived/FEAT-009-file-management.md` into 3 passes; transfer/submit-adopt moved to a separate transfer PR)
+> **Depends on:** `tickets/archived/FEAT-009-file-management.md`, `tickets/archived/FEAT-029-file-storage-and-versioning.md`
 
 ## Scope (3 passes)
 

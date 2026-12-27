@@ -5,8 +5,8 @@
  * @uses none
  */
 
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
-import { RESET_PASSWORD_PATH } from '@template/ui/lib/routeRedirect';
 import type { BetterAuthClient } from '@template/ui/store/types/auth';
 
 export const requestPasswordReset = async (
@@ -15,7 +15,7 @@ export const requestPasswordReset = async (
 ): Promise<void> => {
   const { error } = await client.requestPasswordReset({
     email,
-    redirectTo: `${window.location.origin}${RESET_PASSWORD_PATH}`,
+    redirectTo: `${window.location.origin}${AUTH_PATHS.resetPassword}`,
   });
   if (error) throwBetterAuthError(error);
 };

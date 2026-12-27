@@ -13,6 +13,7 @@ import {
   cleanupTouchedTables,
   createInquiry,
   createIntegration,
+  createIntegrationFamily,
   createOrganization,
   createOrganizationUser,
   createSpace,
@@ -239,9 +240,14 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
   });
 
   it("an integration is addressed the same way: its organization's admin answers, a member does not", async () => {
+    const owner = { ownerModel: 'Organization', organizationId: organization.id } as const;
+    const { entity: integrationFamily } = await createIntegrationFamily({
+      ...owner,
+      key: 'google',
+    });
     const { entity: integration } = await createIntegration({
-      ownerModel: 'Organization',
-      organizationId: organization.id,
+      ...owner,
+      integrationFamilyId: integrationFamily.id,
       role: 'viewer',
     });
     const response = await ask(requester, {
@@ -250,7 +256,10 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
     });
     expect(response.status).toBe(201);
     const { data: inquiry } = await parseSuccessBody<Inquiry>(response);
-    expect(inquiry).toMatchObject({ targetOrganizationId: organization.id });
+    expect(inquiry).toMatchObject({
+      targetOrganizationId: organization.id,
+      targetIntegration: { integrationFamily: { id: integrationFamily.id } },
+    });
     const body = { add: [onOrganization(['read'])] };
     expect((await answer(await seat('member'), inquiry, body)).status).toBe(403);
     expect((await answer(admin, inquiry, body)).status).toBe(200);

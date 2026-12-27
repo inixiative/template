@@ -231,7 +231,7 @@ Every action lives on the model it acts on; a dotted action is named after its m
 ```typescript
 // packages/permissions/src/client.ts
 export const OrganizationAction = { ...StandardAction, create: 'create', delete: 'delete' };
-export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotateUserJwts: 'user.rotateJwts', changePassword: 'user.changePassword' };
+export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotateUserJwts: 'user.rotateJwts', changePassword: 'user.changePassword', manageTwoFactor: 'user.manageTwoFactor' };
 export const TokenAction = { create: 'create', delete: 'delete', manage: 'manage' };
 ```
 
@@ -415,7 +415,7 @@ An entitlement on a token is its own row, anchored at the resource: one an admin
 Setting `full` is the action `delegateFull` on the delegate's owner. `validateFullGrant` (`apps/api/src/lib/permissions/validateFullGrant.ts`) is one check:
 
 ```typescript
-check(writer, schemaMap, model, delegate, {
+check(writer, model, delegate, {
   rel: toAccessor(delegate.ownerModel as string),
   action: 'delegateFull',
 });
@@ -516,7 +516,7 @@ A token on M1 acts as M1 only if it holds `operate` on M1:
 
 Acting as M1 is the entitlement, not the role: the viewer-role token given `operate` on M1 manages I1, the owner-role token without it does nothing on I1 (`integrationsUnderOrganization.test.ts`, "a token on your member row acts as you only if it holds operate on the row"). Neither reaches SM1's things or another member's.
 
-A token owned by U1 caps U1's permissions at its role, U1's own entry included. At `member` or above it keeps `operate` on U1, and every one of U1's member rows walks `operate` to U1, so it acts as each of U1's members. A `viewer` User token holds `read` on U1 and acts as none.
+A token owned by U1 caps U1's permissions at its role, U1's own entry included. At `admin` or above it keeps `manage` on U1, and every one of U1's member rows walks `operate` to `manage` on U1, so it acts as each of U1's members. A `member` or `viewer` User token holds at most `operate` on U1 and acts as none.
 
 ### Worked Example: I1
 
@@ -550,7 +550,7 @@ An integration has a nullable `role`, `full` and `entitlements`, held over its o
 
 ### An Integration's Role
 
-`validateIntegrationRole` (`apps/api/src/modules/integration/validations/validateIntegrationRole.ts`) checks the body on a hydrated pseudo integration: `validateFullGrant` when it is `full`, else `integrationRoleWrite`: `manage` on the integration, and the role being set held at its owner (`roleHeldAtOwner`: `owner` needs `own` there, `admin` `manage`, `member` `operate`, `viewer` or none `read`). On I1 the owner is M1, so U1 sets any role M1's actions allow U1: `member` through `operate` on M1, `admin` or `owner` only when U1 also administers O1.
+`validateIntegrationRole` (`apps/api/src/modules/integration/validations/validateIntegrationRole.ts`) checks the body on a hydrated pseudo integration: `validateFullGrant` when it is `full`, else `integrationRoleWrite`: `delegateFull` on the integration's owner, or `manage` on the integration with the role being set held at its owner (`roleHeldAtOwner`: `owner` needs `own` there, `admin` `manage`, `member` `operate`, `viewer` or none `read`). On I1 the owner is M1, so U1 as a person holds `delegateFull` on M1 and can set any role; a token operating M1 falls through to `roleHeldAtOwner` (`member` through `operate` on M1, `admin` or `owner` only when it also holds `manage` or `own` on M1).
 
 Create runs it once; `PATCH /integration/:id` with `role` or `full` runs it on the row as it is and as it will be. Setting `role` to null is allowed; an integration left with no role and no entitlements holds nothing.
 
@@ -672,7 +672,7 @@ A holder can be admitted along several delegation paths, each with its own lens 
 
 ## Adding a Model
 
-1. **Schema entry.** Add `db:<model>` to `schemaMap.permissions` with its actions. A model owned through `user`/`organization`/`space` relations uses `ownerActions()` (or `ownerActions(['user'])` for a subset); a child of another model walks to its parent (`db:SegmentMember` asks the same action of its `segment`). An action may also hold a condition on the record itself: `db:ProjectIntegrationResource` `create` is `all` of `manage` on the project, `operate` on the resource, and `{ rule: { field: 'integrationResource.status', operator: 'in', value: ['tracked', 'missing'] } }`, so an untracked resource cannot be linked. Build the four standard actions with `chainedStandardActions` so each implies the one below.
+1. **Schema entry.** Add `db:<model>` to `schemaMap.permissions` with its actions. A model owned through `user`/`organization`/`space` relations uses `ownerActions()` (or `ownerActions(['user'])` for a subset); a child of another model walks to its parent (`db:SegmentMember` asks the same action of its `segment`). An action may also hold a condition on the record itself: `db:ProjectIntegrationResource` `create` is `all` of `manage` on the project or on its `projectIntegration`, `operate` on the resource, and `{ rule: { field: 'integrationResource.status', operator: 'in', value: ['tracked', 'missing'] } }`, so an untracked resource cannot be linked. Build the four standard actions with `chainedStandardActions` so each implies the one below.
 2. **Every action is on the record.** Name what a caller does to this model (`create`, `delete`, `send`), never what the model does elsewhere. A create rule goes on the created model and is checked on a pseudo record.
 3. **Person-only acts** add `actorIsUser` to their rule. Never use the actor to decide relationships.
 4. **Declare deviations.** If the model does not chain all four standard actions, list exactly which links it misses in `notStandard` in `standardActionsChain.test.ts`.
@@ -817,7 +817,7 @@ For each standard action the helper asks the same action of `user`, `organizatio
 
 `ownerActions()` reads the `user`, `organization` and `space` relations, so it can't tell a member's row from its tenant's: an OrganizationUser-owned row carries `organizationId` too, and `manage` on the organization would reach it. A model owned by any of the five owner kinds (User, OrganizationUser, Organization, Space, SpaceUser) keys its rules on `ownerModel` ([Integrations](#integrations)): an organization's admin manages its organization's rows but can't reach a member's own; the organization's owner can read and delete a member's row, not change it; only the member manages it.
 
-`db:Project` layers `readAccess` (`ReadAccess`: `public | tenant | private`, default `private`) and `operateAccess` (`OperateAccess`: `tenant | private`, default `private`) on top of `omit(integrationAdministering, 'delegateFull')`. See [Record Access](#record-access) below.
+`db:Project` layers `readAccess` (`ReadAccess`: `public | tenant | private`, default `private`) and `operateAccess` (`OperateAccess`: `tenant | private`, default `private`) on top of `omit(integrationAdministering, ['delegateFull'])`. See [Record Access](#record-access) below.
 
 ---
 
@@ -828,7 +828,7 @@ Beside role rules, row `permissionRules`, and `tenantPermissionRules`, access-be
 - **`readAccess` (`ReadAccess`: `private | tenant | public`):**
   - **`private` (default):** Closed to regular org/space members. On `Organization`/`Space` records, only tenant admins/owners (`manage`) hold access; on `OrganizationUser`/`SpaceUser` records, only the member (`operate` → `manage`) and tenant `owner` (`own` → `read`/`delete`, not `admin`); on `User` records, only the user.
   - **`tenant`:** Opens `read` to anyone with `read` on the owning tenant via `ownerTenant('read')` (`Organization`/`OrganizationUser` → `organization:read`, `Space`/`SpaceUser` → `space:read`). Refused (`422`) on `User`-owned rows, which have no tenant.
-  - **`public`:** Strictly `read`-only for any caller (including unauthenticated requests and tokens/bots). Never grants `operate`.
+  - **`public`:** Strictly `read`-only for any caller (including unauthenticated requests and tokens/bots). Never grants `operate`. It does not open `readIntegrations`, which `GET /project/:id/projectIntegrations` asks for: linked integrations name people, so a caller who reads the project only because it is public gets a 403. On a public project, a grant on the project itself has to name `readIntegrations` or let its holder operate the project; `read` on the project is not enough, `read` on the owning tenant is.
 - **`operateAccess` (`OperateAccess`: `private | tenant`):**
   - **`private` (default):** Only `manage` (or explicit grants / `User` owner) can `operate`.
   - **`tenant`:** Opens `operate` (and by implication `read`) to anyone with `operate` on the owning tenant via `ownerTenant('operate')` (`member`+ on the org or space, never `viewer` and never `manage`/`delete`). Independent of `readAccess`: e.g. `readAccess: 'public', operateAccess: 'private'` is a public read-only showcase; `readAccess: 'private', operateAccess: 'tenant'` is member-only (hidden from viewers); `readAccess: 'tenant', operateAccess: 'tenant'` is a team workspace. Refused (`422`) on `User`-owned rows.
@@ -1026,7 +1026,7 @@ await validatePseudoRecordsPermission(c, submodel, [{ id: '', ...pseudoRecord }]
 ```
 
 - `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`) and sets unused owner-axis columns to `null`: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row. `validateSubmodelPermission`, `validateDeferredCreatePermission`, and `createInquiry` delegate to `validatePseudoRecordsPermission` (`apps/api/src/lib/permissions/validatePseudoRecordsPermission.ts`), which clones each pseudo record, calls `injectAncestorOwnerKeys` across every axis on the model (reusing the loaded owner from `c` and falling back to cached reads for any other axis), and checks permissions via `validateRecordsPermission`.
-- For deferred create routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` (creates, `actionRoute`s with a body, and query-based routes such as `GET …/emailTemplate/lens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated item has `permissionRules`/`tenantPermissionRules` omitted, the submodel's pseudo record from `pseudoRecordOfSubmodel` written over it, and `id: ''` pinned last, then passes to `validatePseudoRecordsPermission` (injecting ancestor owner keys across every axis, batch-hydrating, and checking `'create'`, rejecting the entire `many: true` create-many request if any item fails). Deferred create checks see the Zod-validated input (including Zod defaults like `EmailTemplate.locale = 'en'`, `EmailComponent.locale = 'en'`, and `Token.role = null`); omitted fields without a Zod default (including database defaults like `Segment.type` and derived or hook-computed fields like `EmailTemplate.kind` and `Artifact.effectiveReadAccess`) stay `undefined` and fail closed on a positive match to a value. Controller files are checked statically by `scripts/ci/rules/controllers-use-make-controller.sh` and paired at boot for auto-registered modules by `autoRegisterRoutes` via `CONTROLLER_ROUTE`.
+- For deferred create routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` (creates, `actionRoute`s with a body, and query-based routes such as `GET …/emailTemplate/readLens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated item has `permissionRules`/`tenantPermissionRules` omitted, the submodel's pseudo record from `pseudoRecordOfSubmodel` written over it, and `id: ''` pinned last, then passes to `validatePseudoRecordsPermission` (injecting ancestor owner keys across every axis, batch-hydrating, and checking `'create'`, rejecting the entire `many: true` create-many request if any item fails). Deferred create checks see the Zod-validated input (including Zod defaults like `EmailTemplate.locale = 'en'`, `EmailComponent.locale = 'en'`, and `Token.role = null`); omitted fields without a Zod default (including database defaults like `Segment.type` and derived or hook-computed fields like `EmailTemplate.kind` and `Artifact.effectiveReadAccess`) stay `undefined` and fail closed on a positive match to a value. Controller files are checked statically by `scripts/ci/rules/controllers-use-make-controller.sh` and paired at boot for auto-registered modules by `autoRegisterRoutes` via `CONTROLLER_ROUTE`.
 - Checks beyond `create` (a token's recent 2FA, `validateDelegateRole`, `validateFullGrant`, an integration's role, an inquiry's `send`) stay in their services.
 - The relation comes from `relationToOwner` (`packages/db/src/utils/relationToOwner.ts`): the child's only relation to that owner (`ArtifactPermission.granteeUser`), or of several the one on the `ownerModel` axis. Any other pair throws on each request to that route.
 - `submodelPermission` with no `submodel` does not compile, and throws when the route is built.

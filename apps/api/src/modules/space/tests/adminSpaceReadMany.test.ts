@@ -14,7 +14,6 @@ import { get, parseSuccessBody } from '#tests/utils/request';
 
 describe('GET /api/admin/space', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let org1: Organization;
   let org2: Organization;
   let space1: Space;
@@ -38,11 +37,10 @@ describe('GET /api/admin/space', () => {
       mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
-    testDb = harness.db;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   it('filters by organizationId', async () => {

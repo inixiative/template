@@ -4,8 +4,9 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationReadManySegmentMembershipsRoute } from '#/modules/organization/routes/organizationReadManySegmentMemberships';
 import { includeSegmentForCustomer } from '#/modules/segment/queries/segmentIncludes';
@@ -13,7 +14,6 @@ import { includeSegmentForCustomer } from '#/modules/segment/queries/segmentIncl
 export const organizationReadManySegmentMembershipsController = makeController(
   organizationReadManySegmentMembershipsRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const organization = contextResource<'organization'>(c);
 
     const { data, pagination } = await paginate(c, db.segmentMember, {
@@ -22,6 +22,7 @@ export const organizationReadManySegmentMembershipsController = makeController(
         segment: {},
       },
       include: includeSegmentForCustomer,
+      omit: { manualMembership: true },
     });
 
     return respond.ok(data, { pagination });

@@ -4,7 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -14,7 +14,6 @@ import { attachRuleHealthToSegment } from '#/modules/segment/services/attachRule
 export const organizationCreateSegmentController = makeController(
   organizationCreateSegmentRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const organization = contextResource<'organization'>(c);
     const body = c.req.valid('json');
 

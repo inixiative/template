@@ -18,13 +18,10 @@ export {
   EMAIL_SYSTEM_MODEL,
   type EmailLens,
   type EmailLensInput,
-  type EmailRuleDecoration,
-  type EmailRuleFacet,
   type EmailSlotLenses,
   type EmailSurface,
   emailDynamicRuleReferences,
   emailLens,
-  emailRuleDecoration,
   emailRuleReferences,
   emailRuleViolations,
   emailRuleVocabulary,
@@ -44,6 +41,7 @@ export {
   systemFieldsSlotLens,
   walkEmailLensPath,
 } from './emailLens';
+export { emailRuleDecoration } from './emailRuleDecoration';
 export { emptyRowFor } from './emptyRowFor';
 export {
   isRailProvidedSystemField,

@@ -7,6 +7,7 @@
 import type { QueryFunctionContext } from '@tanstack/react-query';
 import { type Client, createClient } from '@template/sdk/generated/client';
 import { bracketQueryString } from '@template/shared/bracketQuery';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import { telemetryFetch } from '@template/ui/lib/browserTelemetry';
 import { toRoutePattern } from '@template/ui/lib/toRoutePattern';
@@ -69,7 +70,7 @@ export const makeAuthenticatedApiFetch = <
     if (token) headers.Authorization = `Bearer ${token}`;
     if (options?.spoofUserEmail) headers['x-spoof-user-email'] = options.spoofUserEmail;
 
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+    const baseUrl = apiBaseUrl();
     let routeTemplate: string | undefined;
     const scopedClient = createClient({
       baseUrl,

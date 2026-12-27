@@ -1,14 +1,17 @@
 /**
  * @atlas
- * @kind component
+ * @kind component, componentSection
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+
 import { Icon } from '@iconify/react';
 import type { MeTwoFactorResponses } from '@template/sdk';
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { useState } from 'react';
 
 type PasskeySummary = MeTwoFactorResponses[200]['data']['passkeys'][number];
@@ -22,7 +25,7 @@ type PasskeyListSectionProps = {
   onDelete: (id: string) => Promise<void>;
 };
 
-const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 'Never');
+const formatDate = (iso: string | null) => (iso ? formatLocalDate(iso) : 'Never');
 
 export const PasskeyListSection = ({
   passkeys,
@@ -129,6 +132,14 @@ export const PasskeyListSection = ({
                           : undefined
                       }
                       onClick={() => void onDelete(passkey.id)}
+                      confirmation={
+                        <Confirmation
+                          title={`Remove ${passkey.name}?`}
+                          description="You can no longer use it to sign in."
+                          confirmLabel="Remove passkey"
+                          variant="destructive"
+                        />
+                      }
                     >
                       Remove
                     </Button>

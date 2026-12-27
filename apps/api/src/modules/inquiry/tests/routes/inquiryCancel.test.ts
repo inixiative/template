@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization, OrganizationUser, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -21,7 +22,6 @@ const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
 describe('DELETE /api/v1/inquiry/:id/cancel', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOrgUser: OrganizationUser;
@@ -43,7 +43,6 @@ describe('DELETE /api/v1/inquiry/:id/cancel', () => {
       mount,
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

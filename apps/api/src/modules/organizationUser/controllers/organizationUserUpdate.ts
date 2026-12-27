@@ -4,7 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:authz, primitive:routeTemplates, infrastructure:prisma
  */
-import { includeTargetEntitlements, Prisma } from '@template/db';
+import { db, includeTargetEntitlements, Prisma } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { assertTransition } from '#/lib/permissions/assertTransition';
@@ -15,7 +15,6 @@ import { organizationUserUpdateRoute } from '#/modules/organizationUser/routes/o
 export const organizationUserUpdateController = makeController(
   organizationUserUpdateRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const orgUser = contextResource<'organizationUser'>(c);
     const body = c.req.valid('json');
     const permix = c.get('permix');

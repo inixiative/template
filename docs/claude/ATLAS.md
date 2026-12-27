@@ -95,7 +95,9 @@ axis is multi-valued (comma-separated on one line). `@atlas` opens the block.
 `@kind` is a **ROLE, never a layer**. Use the file's role(s) from the vocab —
 `controller`, `route`, `service`, `query`, `schema`, `middleware`, `handler`,
 `client`, `registry`, `component`, `hook`, `page`, `type`, etc. A file can hold
-several roles (`registry, type`). **Never** put `feature`/`primitive`/
+several roles (`registry, type`). A front-end component adds its component role
+(`component, componentSection`); the three component roles are in
+[COMPONENTS.md § Component roles](FRONTEND/COMPONENTS.md#component-roles). **Never** put `feature`/`primitive`/
 `infrastructure` in `@kind` — those are concept *classes*, expressed via `@partOf`.
 
 ### `@partOf` — membership
@@ -197,7 +199,8 @@ bunx atlas stamp --overwrite       # resync derivable axes to current rules
 - **Additive (default):** fills only what's absent; never modifies an existing
   tag; **never** touches `@uses`.
 - **Overwrite:** resyncs the derivable axes (`@kind`/`@partOf`) to the rules;
-  still never overwrites curated `@uses`.
+  still never overwrites curated `@uses`. It also drops component roles picked by
+  hand: only `components/primitives/` has a rule for its role, so review the diff.
 
 Stamp fills the derivable `@kind`/`@partOf` from `.atlas/config.ts`; you curate
 `@uses` by hand. If a capture resolves to no concept, stamp leaves the file

@@ -12,6 +12,7 @@ import {
 import { RuleDegradedError } from '@template/shared/rules';
 import { attachRuleHealthToSegment } from '#/modules/segment/services/attachRuleHealthToSegments';
 import { evaluateSegment } from '#/modules/segment/services/evaluateSegment';
+import { membersOf } from '#/modules/segment/tests/fixtures';
 import { expectRuleReferenceErrorDeadReferences } from '#tests/utils/deadReferences';
 
 const acmeEmailDomainRule = {
@@ -19,12 +20,6 @@ const acmeEmailDomainRule = {
   operator: Operator.endsWith,
   value: '@acme.test',
 };
-
-const membersOf = (segmentId: string) => ({
-  field: 'segmentMembers',
-  arrayOperator: 'any',
-  condition: { field: 'segment.id', operator: Operator.equals, value: segmentId },
-});
 
 describe('segment rule health — the segments a rule names, as edges', () => {
   let space: Space;

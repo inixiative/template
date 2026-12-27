@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { TWO_FACTOR_REVERIFY_REQUIRED_CODE } from '@template/shared/auth/twoFactor';
 import { createAuthGuards } from '@template/ui/guards/authGuard';
 import { isTwoFactorReverifyError } from '@template/ui/lib/auth/twoFactor';
@@ -7,7 +8,6 @@ import {
   redirectAfterLogin,
   redirectAfterTwoFactor,
   safeInternalRedirect,
-  TWO_FACTOR_PATH,
 } from '@template/ui/lib/routeRedirect';
 import type { AppStore } from '@template/ui/store/types';
 
@@ -48,7 +48,7 @@ describe('frontend two-factor helpers', () => {
       }),
     ).rejects.toMatchObject({
       options: {
-        to: TWO_FACTOR_PATH,
+        to: AUTH_PATHS.twoFactor,
         search: {
           redirectTo: '/settings/tokens?org=org-1&flow=flow-1',
           org: 'org-1',
@@ -62,7 +62,7 @@ describe('frontend two-factor helpers', () => {
     const anonGuard = makeGuard({ isAuthenticated: false });
     await expect(
       anonGuard.redirectUnlessTwoFactorRequired({
-        location: { pathname: TWO_FACTOR_PATH, search: { flow: 'flow-1' }, hash: '' },
+        location: { pathname: AUTH_PATHS.twoFactor, search: { flow: 'flow-1' }, hash: '' },
       }),
     ).rejects.toMatchObject({
       options: {
@@ -75,7 +75,7 @@ describe('frontend two-factor helpers', () => {
     await expect(
       verifiedGuard.redirectUnlessTwoFactorRequired({
         location: {
-          pathname: TWO_FACTOR_PATH,
+          pathname: AUTH_PATHS.twoFactor,
           search: { redirectTo: '/settings/tokens?tab=keys#sec', flow: 'flow-1' },
           hash: '',
         },
@@ -92,7 +92,7 @@ describe('frontend two-factor helpers', () => {
     await expect(
       verifiedGuard.redirectUnlessTwoFactorRequired({
         location: {
-          pathname: TWO_FACTOR_PATH,
+          pathname: AUTH_PATHS.twoFactor,
           search: { mode: 'reverify', redirectTo: '/settings/profile' },
           hash: '',
         },
@@ -123,7 +123,7 @@ describe('frontend two-factor helpers', () => {
     });
 
     expect(
-      isOnFlowPath(TWO_FACTOR_PATH, {
+      isOnFlowPath(AUTH_PATHS.twoFactor, {
         id: 'flow-1',
         returnUrl: '/dashboard',
         steps: [],

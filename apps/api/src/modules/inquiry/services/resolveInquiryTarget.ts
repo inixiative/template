@@ -4,7 +4,7 @@
  * @partOf feature:inquiry
  * @uses infrastructure:prisma, feature:tenancy, feature:users
  */
-import { emptySideKeyColumns, polymorphicAxis } from '@template/db';
+import { db, emptySideKeyColumns, polymorphicAxis } from '@template/db';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import { type ValidatedContext, validatedBody } from '#/lib/context/validatedRequestData';
 import { makeError } from '#/lib/errors';
@@ -52,7 +52,6 @@ export type InquiryTargetFields =
 export const resolveInquiryTarget = async <C extends ValidatedContext<'json', InquiryTargetBody>>(
   c: C,
 ): Promise<InquiryTargetFields> => {
-  const db = c.get('db');
   const body = validatedBody(c);
   const targetModel: InquiryResourceModel = body.targetModel;
 
@@ -63,7 +62,7 @@ export const resolveInquiryTarget = async <C extends ValidatedContext<'json', In
       return { ...nullTargetFields, targetModel, targetUserId: user.id };
     }
     if (body.targetEmail) {
-      const user = await findUserOrCreateGuest(c, { email: body.targetEmail as string });
+      const user = await findUserOrCreateGuest({ email: body.targetEmail as string });
       return { ...nullTargetFields, targetModel, targetUserId: user.id };
     }
     throw makeError({ status: 422, message: 'targetUserId or targetEmail is required' });

@@ -6,10 +6,11 @@
  */
 import { z } from '@hono/zod-openapi';
 import { Prisma } from '@template/db';
+import { ORDER_BY_ITEM_PATTERN, parseOrderByStrings } from '@template/shared/orderBy';
 import { castArray } from '@template/shared/utils/castArray';
 import { buildNestedPath } from '#/lib/prisma/pathNotation';
 
-const orderByItemSchema = z.string().regex(/^[\w.]+:(asc|desc)$/i);
+const orderByItemSchema = z.string().regex(ORDER_BY_ITEM_PATTERN);
 
 export const orderByRequestSchema = z
   .union([z.array(orderByItemSchema), orderByItemSchema])
@@ -23,10 +24,6 @@ export const orderByRequestSchema = z
 // orderBy arrives validated by the lens-derived enum (buildOrderBySchema), so
 // this is a pure transform from `field:dir` into Prisma's nested orderBy shape.
 export const parseOrderBy = (orderBy: string[]): Record<string, unknown>[] =>
-  orderBy.map((item) => {
-    const [field, direction] = item.split(':');
-    return buildNestedPath(
-      field,
-      direction.toLowerCase() === 'asc' ? Prisma.SortOrder.asc : Prisma.SortOrder.desc,
-    );
-  });
+  parseOrderByStrings(orderBy).map(({ field, direction }) =>
+    buildNestedPath(field, direction === 'asc' ? Prisma.SortOrder.asc : Prisma.SortOrder.desc),
+  );

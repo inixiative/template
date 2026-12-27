@@ -10,18 +10,13 @@ import {
   createSpace,
 } from '@template/db/test';
 import { fetchHealthyDynamicSegmentsInDependencyOrder } from '#/modules/segment/services/fetchHealthyDynamicSegmentsInDependencyOrder';
+import { membersOf } from '#/modules/segment/tests/fixtures';
 
 const acmeEmailDomainRule = {
   field: 'customerUser.email',
   operator: Operator.endsWith,
   value: '@acme.test',
 };
-
-const membersOf = (segmentId: string) => ({
-  field: 'segmentMembers',
-  arrayOperator: 'any',
-  condition: { field: 'segment.id', operator: Operator.equals, value: segmentId },
-});
 
 describe('fetchHealthyDynamicSegmentsInDependencyOrder: what the nightly reconcile enqueues', () => {
   let space: Space;

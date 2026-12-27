@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
 import type { EntitlementInput } from '@template/db';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -22,7 +23,6 @@ type UpdateOrgUserResponse = z.infer<typeof organizationUserUpdateRoute.response
 
 describe('PATCH /api/v1/organizationUser/:id', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let adminOrgUser: OrganizationUser;
@@ -39,7 +39,6 @@ describe('PATCH /api/v1/organizationUser/:id', () => {
       mount: [(app) => app.route('/api/v1/organizationUser', organizationUserRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

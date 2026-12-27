@@ -5,12 +5,13 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:tenancy
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
 } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
-import { paginate } from '#/lib/prisma/paginate';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { meReadManyOrganizationsRoute } from '#/modules/me/routes/meReadManyOrganizations';
 
@@ -22,7 +23,6 @@ export const meReadManyOrganizationsController = makeController(
   meReadManyOrganizationsRoute,
   async (c, respond) => {
     const user = actingUser(c)!;
-    const db = c.get('db');
 
     const { data: orgs, pagination } = await paginate<typeof db.organization, OrgWithUsers>(
       c,

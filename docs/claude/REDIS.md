@@ -132,10 +132,25 @@ BetterAuth's `secondaryStorage` (in `apps/api/src/lib/auth.ts`). It holds only t
 ```typescript
 // In lib/auth.ts
 secondaryStorage: {
-  get: (key) => redis.get(`${redisNamespace.session}:${key}`),
-  set: (key, value, ttl) => redis.setex(`${redisNamespace.session}:${key}`, ttl, JSON.stringify(value)),
-  delete: (key) => redis.del(`${redisNamespace.session}:${key}`),
-  getAndDelete: (key) => redis.getdel(`${redisNamespace.session}:${key}`),
+  get: async (key) => {
+    const value = await redisClient().get(`${redisNamespace.session}:${key}`);
+    return value ? JSON.parse(value) : null;
+  },
+  set: async (key, value, ttl) => {
+    await redisClient().setex(
+      `${redisNamespace.session}:${key}`,
+      ttl ?? 86400,
+      JSON.stringify(value),
+    );
+  },
+  delete: async (key) => {
+    await redisClient().del(`${redisNamespace.session}:${key}`);
+  },
+  getAndDelete: async (key) => {
+    const value = await redisClient().getdel(`${redisNamespace.session}:${key}`);
+    return value ? JSON.parse(value) : null;
+  },
+  increment: (key, ttl) => incrementSecondaryStorageKey(key, ttl),
 }
 ```
 
@@ -161,8 +176,8 @@ Lua scripts are queries: each lives in its module's `queries/` folder (`lanes/qu
 `redis-lua-scripts-live-in-queries-folder` CI rule holds the line.
 
 These are **identity** limits — abuse protection keyed on who is calling. A batch's sub-requests
-are not counted (the batch request paid once; the skip keys on the registry-resolved batch
-transaction, not the spoofable `x-batch-id` header). A **cost** limit — AI calls, anything that bounds
+are not counted (the batch request paid once; the skip keys on a registered entry in
+`batchRegistry`, not the spoofable `x-batch-id` header). A **cost** limit — AI calls, anything that bounds
 spend — is a separate detector that must still run inside a batch; it is not an `apiRateLimit` rule.
 
 The identity a rule keys on is one of the functions in `apps/api/src/middleware/rateLimit/rateLimitKeys.ts`:
@@ -541,7 +556,7 @@ if (isTest) {
 }
 ```
 
-All connections (`redisClient`, `redisSubscriber`, `createRedisConnection`) return the same mock instance.
+`redisClient`, `redisPublisher`, and `createRedisConnection` return the same mock instance; `redisSubscriber` returns `redisClient().duplicate()` (same broker, separate mode).
 
 ### Test Isolation
 

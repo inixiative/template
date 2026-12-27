@@ -1,4 +1,11 @@
+export {
+  EDITOR_DRAFT,
+  type EditorKey,
+  editorKey,
+} from '@template/ui/store/editors/editorKey';
+
 import { createAuthSlice } from '@template/ui/store/slices/auth';
+import { createEditorsSlice } from '@template/ui/store/slices/editors';
 import { createNavigationSlice } from '@template/ui/store/slices/navigation';
 import { createPermissionsSlice } from '@template/ui/store/slices/permissions';
 import { createQueryClientAndWebsocketSlice } from '@template/ui/store/slices/queryClientAndWebsocket';
@@ -13,6 +20,7 @@ export const useAppStore = create<AppStore>()(
     (...a) => ({
       ...createQueryClientAndWebsocketSlice(...a),
       ...createAuthSlice(...a),
+      ...createEditorsSlice(...a),
       ...createNavigationSlice(...a),
       ...createPermissionsSlice(...a),
       ...createTenantSlice(...a),

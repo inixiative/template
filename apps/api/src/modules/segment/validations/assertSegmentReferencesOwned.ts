@@ -7,8 +7,8 @@
 import type { Condition } from '@inixiative/json-rules';
 import { assertRuleReferencesExist, ruleReferences } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 
 type Candidate = {
   ownerModel: ProviderModel;
@@ -22,7 +22,7 @@ export const assertSegmentReferencesOwned = async ({
   ownerId,
   conditions,
 }: Candidate): Promise<void> => {
-  const references = ruleReferences(customerRelationshipLens, conditions);
+  const references = ruleReferences(segmentRuleLens, conditions);
   await assertRuleReferencesExist([
     { lens: resolvedCustomerRelationshipLens(ownerModel, ownerId), references },
   ]);
