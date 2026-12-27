@@ -1133,6 +1133,35 @@ describe('ResourceBinding routes and invariants', () => {
       }
     });
 
+    it('keeps the current logo when a bind naming another organization is refused', async () => {
+      const path = `/api/v1/organization/${organization.id}/resourceBindings`;
+      const logo = {
+        bindingType: 'logo',
+        sourceModel: 'url',
+        url: 'https://cdn.example.com/logo.png',
+      };
+      const current = await parseSuccessBody<ResourceBinding>(await adminFetch(post(path, logo)));
+      const otherOrganization = (await createOrganization()).entity;
+      const refused = await adminFetch(
+        post(path, {
+          ...logo,
+          targetModel: 'Organization',
+          targetOrganizationId: otherOrganization.id,
+        }),
+      );
+      expect(refused.status).toBe(422);
+
+      const read = await adminFetch(get(`/api/v1/resourceBinding/${current.data.id}`));
+      expect(read.status).toBe(200);
+      const audits = await db.auditLog.findMany({
+        where: auditHistoryWhere({
+          model: AuditSubjectModel.ResourceBinding,
+          id: current.data.id,
+        }),
+      });
+      expect(audits).toHaveLength(1);
+    });
+
     it('refuses to bind an owner root container', async () => {
       const root = await db.artifact.findFirstOrThrow({
         where: { kind: 'root', ownerModel: 'User', userId: stranger.id },
