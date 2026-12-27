@@ -7,13 +7,22 @@
 import { Icon } from '@iconify/react';
 import { Input, type InputProps } from '@template/ui/components/primitives/Input';
 import { cn } from '@template/ui/lib/utils';
+import { type EDITOR_FIELD, isEditorField } from '@template/ui/store/editors/editorField';
 import * as React from 'react';
 
-export type PasswordInputProps = Omit<InputProps, 'type'>;
+export type PasswordInputProps = Omit<InputProps, 'type'> & {
+  /** Secret/password inputs must live in local React state, never Zustand `editors`. */
+  readonly [EDITOR_FIELD]?: never;
+};
 
 const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
   ({ className, ...props }, ref) => {
     const [visible, setVisible] = React.useState(false);
+    if (isEditorField(props) || isEditorField(props.onChange)) {
+      throw new Error(
+        'PasswordInput cannot bind to Zustand editor state; keep secrets in local React state.',
+      );
+    }
 
     return (
       <div className="relative">

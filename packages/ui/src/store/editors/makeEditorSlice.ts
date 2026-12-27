@@ -6,13 +6,20 @@
  * @uses none
  */
 import { isEqualValue } from '@inixiative/json-rules';
+import { encryptedKeyNamesForModel } from '@template/db/lib/encryption/registry';
+import { sensitiveFieldsOf } from '@template/db/registries/sensitiveFields';
 import { type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
+import {
+  EDITOR_REGISTRY,
+  type EditorDraftOf,
+  type EditorName,
+  type EditorPartyOf,
+} from '@template/ui/store/editors/registry';
 import type { AppStore } from '@template/ui/store/types';
 import type {
   EditorEntry,
   EditorNamespace,
   EditorSliceOptions,
-  EditorsNamespaces,
   EditorUpdateOptions,
 } from '@template/ui/store/types/editors';
 import { isEmptyObject, omit } from 'es-toolkit';
@@ -22,8 +29,69 @@ import type { StoreApi } from 'zustand';
 export const DEFAULT_EDITOR_COALESCE_MS = 5_000;
 export const DEFAULT_EDITOR_MAX_VERSIONS = 500;
 
-type EditorValueOf<K extends keyof EditorsNamespaces> =
-  EditorsNamespaces[K] extends EditorNamespace<infer T> ? T : never;
+const forbiddenSecretFieldsFor = (
+  model: string,
+  extraSecretFields?: readonly string[],
+): ReadonlySet<string> =>
+  new Set([
+    ...sensitiveFieldsOf(model),
+    ...encryptedKeyNamesForModel(model),
+    ...(extraSecretFields ?? []),
+  ]);
+
+const throwSecretFieldError = (editorName: string, fieldPath: string): never => {
+  throw new Error(
+    `Editor "${editorName}": field "${fieldPath}" is marked secret/sensitive and must live in local React state, not Zustand`,
+  );
+};
+
+const validateNoSecretFields = (
+  editorName: string,
+  value: unknown,
+  forbidden: ReadonlySet<string>,
+  path = '',
+  seen = new WeakSet<object>(),
+): void => {
+  if (forbidden.size === 0 || value === null || typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      validateNoSecretFields(editorName, value[i], forbidden, `${path}[${i}]`, seen);
+    }
+    return;
+  }
+
+  if (value instanceof Map) {
+    for (const [entryKey, entryValue] of value.entries()) {
+      const entryPath = path ? `${path}.${String(entryKey)}` : String(entryKey);
+      if (typeof entryKey === 'string' && forbidden.has(entryKey)) {
+        throwSecretFieldError(editorName, entryPath);
+      }
+      validateNoSecretFields(editorName, entryKey, forbidden, path, seen);
+      validateNoSecretFields(editorName, entryValue, forbidden, entryPath, seen);
+    }
+  } else if (value instanceof Set) {
+    let i = 0;
+    for (const item of value) {
+      validateNoSecretFields(editorName, item, forbidden, `${path}[${i}]`, seen);
+      i += 1;
+    }
+  } else if (value instanceof URLSearchParams || value instanceof FormData) {
+    for (const [entryKey, entryValue] of value.entries()) {
+      const entryPath = path ? `${path}.${entryKey}` : entryKey;
+      if (forbidden.has(entryKey)) throwSecretFieldError(editorName, entryPath);
+      validateNoSecretFields(editorName, entryValue, forbidden, entryPath, seen);
+    }
+  }
+
+  for (const [field, fieldValue] of Object.entries(value)) {
+    const fieldPath = path ? `${path}.${field}` : field;
+    if (forbidden.has(field)) throwSecretFieldError(editorName, fieldPath);
+    validateNoSecretFields(editorName, fieldValue, forbidden, fieldPath, seen);
+  }
+};
 
 const appendVersion = <T extends object>(
   versions: readonly T[],
@@ -67,21 +135,31 @@ const reconcileSaved = <T extends object>(saved: T, current: T, submitted?: T): 
   return reconciled as T;
 };
 
-export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
+export const makeEditorSlice = <K extends EditorName>(
   name: K,
   set: StoreApi<AppStore>['setState'],
   get: StoreApi<AppStore>['getState'],
   sliceOptions?: EditorSliceOptions,
-): EditorNamespace<EditorValueOf<K>> => {
-  type T = EditorValueOf<K>;
+): EditorNamespace<EditorDraftOf<K>, EditorPartyOf<K>> => {
+  type T = EditorDraftOf<K>;
+  type P = EditorPartyOf<K>;
 
-  const coalesceMs = sliceOptions?.coalesceMs ?? DEFAULT_EDITOR_COALESCE_MS;
-  const maxVersions = Math.max(2, sliceOptions?.maxVersions ?? DEFAULT_EDITOR_MAX_VERSIONS);
+  const definition = EDITOR_REGISTRY[name];
+  const coalesceMs =
+    sliceOptions?.coalesceMs ?? definition.coalesceMs ?? DEFAULT_EDITOR_COALESCE_MS;
+  const maxVersions = Math.max(
+    2,
+    sliceOptions?.maxVersions ?? definition.maxVersions ?? DEFAULT_EDITOR_MAX_VERSIONS,
+  );
+  const forbiddenSecrets = forbiddenSecretFieldsFor(definition.model, [
+    ...(definition.secretFields ?? []),
+    ...(sliceOptions?.secretFields ?? []),
+  ]);
 
-  const records = (): Readonly<Record<string, EditorEntry<T>>> =>
-    get().editors[name].records as Readonly<Record<string, EditorEntry<T>>>;
+  const records = (): Readonly<Record<string, EditorEntry<T, P>>> =>
+    get().editors[name].records as Readonly<Record<string, EditorEntry<T, P>>>;
 
-  const writeRecords = (nextRecords: Readonly<Record<string, EditorEntry<T>>>) =>
+  const writeRecords = (nextRecords: Readonly<Record<string, EditorEntry<T, P>>>) =>
     set((state) => ({
       editors: {
         ...state.editors,
@@ -92,13 +170,18 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       },
     }));
 
-  const writeEntry = (serializedKey: string, entry: EditorEntry<T>) =>
+  const writeEntry = (serializedKey: string, entry: EditorEntry<T, P>) =>
     writeRecords({ ...records(), [serializedKey]: entry });
 
   return {
     records: {},
 
-    update: (key: EditorKey, patch: Partial<T>, options?: EditorUpdateOptions<T>) => {
+    update: (key: EditorKey<P>, patch: Partial<T>, options?: EditorUpdateOptions<T>) => {
+      validateNoSecretFields(name, patch, forbiddenSecrets);
+      if (options?.baseline !== undefined) {
+        validateNoSecretFields(name, options.baseline, forbiddenSecrets);
+      }
+
       const serializedKey = editorKey(key);
       const now = options?.now ?? Date.now();
       const existing = records()[serializedKey];
@@ -174,7 +257,7 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       });
     },
 
-    undo: (key: EditorKey) => {
+    undo: (key: EditorKey<P>) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
       if (!existing || existing.index <= 0) return;
@@ -188,7 +271,7 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       });
     },
 
-    redo: (key: EditorKey) => {
+    redo: (key: EditorKey<P>) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
       if (!existing || existing.index >= existing.versions.length - 1) return;
@@ -202,7 +285,7 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       });
     },
 
-    reset: (key: EditorKey, toIndex?: number) => {
+    reset: (key: EditorKey<P>, toIndex?: number) => {
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
       if (!existing) return;
@@ -258,7 +341,12 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       });
     },
 
-    markSaved: (key: EditorKey, saved: T, submitted?: T, now = Date.now()) => {
+    markSaved: (key: EditorKey<P>, saved: T, submitted?: T, now = Date.now()) => {
+      validateNoSecretFields(name, saved, forbiddenSecrets);
+      if (submitted !== undefined) {
+        validateNoSecretFields(name, submitted, forbiddenSecrets);
+      }
+
       const serializedKey = editorKey(key);
       const existing = records()[serializedKey];
       if (!existing) return;
@@ -298,7 +386,7 @@ export const makeEditorSlice = <K extends keyof EditorsNamespaces>(
       });
     },
 
-    remove: (key: EditorKey) => {
+    remove: (key: EditorKey<P>) => {
       const serializedKey = editorKey(key);
       const current = records();
       if (!(serializedKey in current)) return;

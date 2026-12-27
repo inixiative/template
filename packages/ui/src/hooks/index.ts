@@ -38,7 +38,12 @@ export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';
 export { useDocumentTitleAndDescription } from './useDocumentTitleAndDescription';
-export { useEditor } from './useEditor';
+export {
+  type EditorCheckboxFieldProps,
+  type EditorTextFieldProps,
+  type EditorValueFieldProps,
+  useEditor,
+} from './useEditor';
 export { useHasTenantMembership } from './useHasTenantMembership';
 export {
   type InfiniteDataResult,

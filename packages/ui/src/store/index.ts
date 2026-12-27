@@ -1,8 +1,20 @@
 export {
+  EDITOR_FIELD,
+  type EditorFieldBrand,
+  isEditorField,
+} from '@template/ui/store/editors/editorField';
+export {
   EDITOR_DRAFT,
   type EditorKey,
   editorKey,
 } from '@template/ui/store/editors/editorKey';
+export {
+  EDITOR_REGISTRY,
+  type EditorDraftOf,
+  type EditorKeyOf,
+  type EditorName,
+  type EditorPartyOf,
+} from '@template/ui/store/editors/registry';
 
 import { createAuthSlice } from '@template/ui/store/slices/auth';
 import { createEditorsSlice } from '@template/ui/store/slices/editors';

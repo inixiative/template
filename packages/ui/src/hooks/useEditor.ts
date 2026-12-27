@@ -4,26 +4,56 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { type EditorKey, editorKey, useAppStore } from '@template/ui/store';
+import {
+  EDITOR_FIELD,
+  type EditorDraftOf,
+  type EditorFieldBrand,
+  type EditorKeyOf,
+  type EditorName,
+  type EditorPartyOf,
+  editorKey,
+  useAppStore,
+} from '@template/ui/store';
+import { brandEditorHandler } from '@template/ui/store/editors/editorField';
 import type {
   EditorEntry,
   EditorNamespace,
-  EditorsNamespaces,
   EditorUpdateOptions,
 } from '@template/ui/store/types/editors';
-import { useCallback, useMemo } from 'react';
+import { type ChangeEvent, useCallback, useMemo } from 'react';
 
-type EditorValueOf<K extends keyof EditorsNamespaces> =
-  EditorsNamespaces[K] extends EditorNamespace<infer T> ? T : never;
+type KeysOfType<T extends object, Value> = {
+  [K in keyof T]-?: [Exclude<T[K], undefined | null>] extends [Value]
+    ? [Value] extends [Exclude<T[K], undefined | null>]
+      ? K
+      : never
+    : never;
+}[keyof T];
 
-export const useEditor = <K extends keyof EditorsNamespaces>(
+export type EditorTextFieldProps = EditorFieldBrand & {
+  value: string;
+  onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+};
+
+export type EditorValueFieldProps<V> = EditorFieldBrand & {
+  value: V;
+  onChange: (value: V) => void;
+};
+
+export type EditorCheckboxFieldProps = EditorFieldBrand & {
+  checked: boolean;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+};
+
+export const useEditor = <K extends EditorName>(
   namespace: K,
-  key: EditorKey,
-  baseline: EditorValueOf<K>,
+  key: EditorKeyOf<K>,
+  baseline: EditorDraftOf<K>,
 ) => {
-  type T = EditorValueOf<K>;
+  type T = EditorDraftOf<K>;
+  type P = EditorPartyOf<K>;
 
-  const stableKey = useMemo<EditorKey>(
+  const stableKey = useMemo<EditorKeyOf<K>>(
     () => ({
       ownerId: key.ownerId,
       id: key.id,
@@ -33,11 +63,11 @@ export const useEditor = <K extends keyof EditorsNamespaces>(
   );
   const serializedKey = useMemo(() => editorKey(stableKey), [stableKey]);
   const entry = useAppStore(
-    (state) => state.editors[namespace].records[serializedKey] as EditorEntry<T> | undefined,
+    (state) => state.editors[namespace].records[serializedKey] as EditorEntry<T, P> | undefined,
   );
 
   const readNamespace = useCallback(
-    () => useAppStore.getState().editors[namespace] as unknown as EditorNamespace<T>,
+    () => useAppStore.getState().editors[namespace] as unknown as EditorNamespace<T, P>,
     [namespace],
   );
 
@@ -64,6 +94,39 @@ export const useEditor = <K extends keyof EditorsNamespaces>(
   const versionCount = entry?.versions.length ?? 1;
   const savedIndex = entry ? entry.savedIndex : 0;
 
+  const textField = useCallback(
+    <F extends KeysOfType<T, string>>(field: F): EditorTextFieldProps => ({
+      [EDITOR_FIELD]: true,
+      value: (value[field] as string | null | undefined) ?? '',
+      onChange: brandEditorHandler((event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+        update({ [field]: event.target.value } as unknown as Partial<T>),
+      ),
+    }),
+    [value, update],
+  );
+
+  const valueField = useCallback(
+    <F extends keyof T>(field: F): EditorValueFieldProps<T[F]> => ({
+      [EDITOR_FIELD]: true,
+      value: value[field],
+      onChange: brandEditorHandler((next: T[F]) =>
+        update({ [field]: next } as unknown as Partial<T>),
+      ),
+    }),
+    [value, update],
+  );
+
+  const checkboxField = useCallback(
+    <F extends KeysOfType<T, boolean>>(field: F): EditorCheckboxFieldProps => ({
+      [EDITOR_FIELD]: true,
+      checked: Boolean(value[field]),
+      onChange: brandEditorHandler((event: ChangeEvent<HTMLInputElement>) =>
+        update({ [field]: event.target.checked } as unknown as Partial<T>, { commit: true }),
+      ),
+    }),
+    [value, update],
+  );
+
   return {
     value,
     index,
@@ -78,5 +141,8 @@ export const useEditor = <K extends keyof EditorsNamespaces>(
     reset,
     markSaved,
     remove,
+    textField,
+    valueField,
+    checkboxField,
   };
 };

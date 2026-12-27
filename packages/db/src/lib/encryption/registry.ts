@@ -62,3 +62,13 @@ export const encryptedFieldsByModel = (): Record<string, string[]> =>
         return [encryptedField, metadataField, versionField];
       }),
   );
+
+// Unencrypted logical key names declared in ENCRYPTED_MODELS for a PascalCase Prisma model name
+// (e.g. 'AuthProvider' -> ['secrets'], 'TwoFactor' -> ['totpSecret']).
+const encryptedKeyNamesByModel: Record<string, readonly string[]> = mapValues(
+  mapKeys(ENCRYPTED_MODELS, (_config, accessorName) => upperFirst(accessorName)),
+  (modelConfig) => Object.keys(modelConfig.keys),
+);
+
+export const encryptedKeyNamesForModel = (model: string): readonly string[] =>
+  encryptedKeyNamesByModel[model] ?? [];

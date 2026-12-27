@@ -5,33 +5,50 @@
  * @uses none
  */
 import { makeEditorSlice } from '@template/ui/store/editors/makeEditorSlice';
+import { EDITOR_REGISTRY, type EditorName } from '@template/ui/store/editors/registry';
 import type { AppStore } from '@template/ui/store/types';
-import type { EditorNamespace, EditorsSlice } from '@template/ui/store/types/editors';
-import { isEmptyObject } from 'es-toolkit';
+import type {
+  EditorNamespace,
+  EditorsNamespaces,
+  EditorsSlice,
+} from '@template/ui/store/types/editors';
+import { isEmptyObject, mapValues } from 'es-toolkit';
 import type { StateCreator } from 'zustand';
 
-const clearNamespace = <T extends object>(namespace: EditorNamespace<T>): EditorNamespace<T> =>
+const EDITOR_NAMES = Object.keys(EDITOR_REGISTRY) as EditorName[];
+
+const clearNamespace = <T extends object, P extends string>(
+  namespace: EditorNamespace<T, P>,
+): EditorNamespace<T, P> =>
   isEmptyObject(namespace.records) ? namespace : { ...namespace, records: {} };
 
-export const createEditorsSlice: StateCreator<AppStore, [], [], EditorsSlice> = (set, get) => ({
-  editors: {
-    emailTemplate: makeEditorSlice('emailTemplate', set, get),
-    emailComponent: makeEditorSlice('emailComponent', set, get),
-    segment: makeEditorSlice('segment', set, get),
+export const createEditorsSlice: StateCreator<AppStore, [], [], EditorsSlice> = (set, get) => {
+  const namespaces = mapValues(EDITOR_REGISTRY, (_definition, name) =>
+    makeEditorSlice(name as EditorName, set, get),
+  ) as unknown as EditorsNamespaces;
 
-    clearAll: () => {
-      const current = get().editors;
-      const emailTemplate = clearNamespace(current.emailTemplate);
-      const emailComponent = clearNamespace(current.emailComponent);
-      const segment = clearNamespace(current.segment);
-      if (
-        emailTemplate === current.emailTemplate &&
-        emailComponent === current.emailComponent &&
-        segment === current.segment
-      ) {
-        return;
-      }
-      set({ editors: { ...current, emailTemplate, emailComponent, segment } });
+  return {
+    editors: {
+      ...namespaces,
+
+      clearAll: () => {
+        const current = get().editors;
+        let changed = false;
+        const cleared: Partial<Record<EditorName, EditorNamespace<object>>> = {};
+        for (const name of EDITOR_NAMES) {
+          const existing = current[name] as unknown as EditorNamespace<object>;
+          const next = clearNamespace(existing);
+          if (next !== existing) changed = true;
+          cleared[name] = next;
+        }
+        if (!changed) return;
+        set({
+          editors: {
+            ...current,
+            ...(cleared as unknown as EditorsNamespaces),
+          },
+        });
+      },
     },
-  },
-});
+  };
+};
