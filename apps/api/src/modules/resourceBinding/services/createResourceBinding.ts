@@ -2,16 +2,13 @@
  * @atlas
  * @kind service
  * @partOf feature:files
- * @uses infrastructure:prisma, primitive:authz
+ * @uses infrastructure:prisma
  */
 import { db, toPrismaJsonValue } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
-import type { Permix } from '@template/permissions/client';
 import { resourceBindingType } from '@template/shared/resourceBinding';
 import { isUndefined, omitBy, pick } from 'es-toolkit';
-import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
-import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
-import { ownerColumns } from '#/modules/artifact/services/artifactOwner';
+import { type OwnerRef, ownerColumns } from '#/modules/artifact/services/artifactOwner';
 import type {
   ResourceBindingCreateBody,
   ResourceBindingUpdateBody,
@@ -34,7 +31,6 @@ export const resourceBindingAttributeData = (body: ResourceBindingUpdateBody) =>
 });
 
 export const createResourceBinding = async (
-  permix: Permix,
   owner: OwnerRef,
   body: ResourceBindingCreateBody,
 ): Promise<ResourceBinding> => {
@@ -46,22 +42,13 @@ export const createResourceBinding = async (
     targetOrganizationId: columns.organizationId,
     targetSpaceId: columns.spaceId,
   };
-  const target = {
-    ...(bindingType && body.targetModel === undefined ? ownerAsTarget : {}),
-    ...omitBy(pick(body, TARGET_COLUMNS), isUndefined),
-  };
+  const explicitTarget = omitBy(pick(body, TARGET_COLUMNS), isUndefined);
+  const target =
+    bindingType && Object.keys(explicitTarget).length === 0 ? ownerAsTarget : explicitTarget;
   const type = resourceBindingType(target.targetModel, bindingType);
 
-  if (target.targetModel) {
-    await validateRecordPermission(
-      permix,
-      'resourceBinding',
-      { ...columns, ...target },
-      'bindToTarget',
-    );
-  }
-  if (body.sourceArtifactId) {
-    await validateResourceBindingArtifact(permix, owner, body.sourceArtifactId, type);
+  if (body.sourceModel === 'Artifact' && body.sourceArtifactId) {
+    await validateResourceBindingArtifact(body.sourceArtifactId, type);
   }
 
   return db.resourceBinding.create({

@@ -24,6 +24,7 @@ import {
   createUser,
 } from '@template/db/test';
 import { clearRulesCache, setRulesCache } from '#/hooks/rules/registry';
+import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
 import { auditActorMiddleware } from '#/middleware/auth/auditActorMiddleware';
 import { auditHistoryWhere } from '#/modules/admin/auditLog/queries/auditHistoryWhere';
 import { artifactRouter } from '#/modules/artifact';
@@ -592,6 +593,35 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(403);
       expect(
+        (
+          await adminFetch(
+            post(
+              `/api/v1/organization/${organization.id}/resourceBindings`,
+              {
+                targetModel: 'Organization',
+                targetOrganizationId: otherOrganization.id,
+                bindingType: 'logo',
+                sourceModel: 'url',
+                url: 'https://cdn.example.com/cross-organization-probe.png',
+              },
+              { [AUTH_PROBE_HEADER]: AUTH_PROBE_SECRET },
+            ),
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+              targetOrganizationId: otherOrganization.id,
+              bindingType: 'logo',
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/stray-target-id.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+      expect(
         await db.resourceBinding.findFirst({ where: { id: otherOrganizationLogo.id } }),
       ).not.toBeNull();
 
@@ -760,8 +790,8 @@ describe('ResourceBinding routes and invariants', () => {
     });
   });
 
-  describe('owner-tenancy ReBAC bind rule (public, inherited folder, no cross-tenancy bleed)', () => {
-    it('allows public and folder-inherited artifacts, and refuses personal or member-private files on an Organization', async () => {
+  describe('the caller must be able to read the source', () => {
+    it('binds what the caller can read, publicly, through a folder or privately, and refuses the rest', async () => {
       // 1. Public artifact owned by stranger can be bound as Organization logo (no direct grant needed)
       const strangerPublicImage = await createFile(
         strangerFetch,
@@ -811,85 +841,50 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(boundInherited.data.sourceArtifactId).toBe(folderFile.data.id);
 
-      // 3. Admin's personal private file cannot be bound onto Organization (422: organization lacks read)
-      const adminPersonalPrivate = await createFile(
-        adminFetch,
-        '/api/v1/me/artifacts',
-        'admin-personal.pdf',
-        { readAccess: 'private', contentType: 'application/pdf' },
+      // 3. A private file: whoever can read it may bind it, and nobody else
+      const adminPrivate = await createFile(adminFetch, '/api/v1/me/artifacts', 'admin.pdf', {
+        readAccess: 'private',
+        contentType: 'application/pdf',
+      });
+      const organizationPath = `/api/v1/organization/${organization.id}/resourceBindings`;
+      const adminPrivateBinding = {
+        sourceModel: 'Artifact',
+        sourceArtifactId: adminPrivate.id,
+      };
+      expect((await ownerFetch(post(organizationPath, adminPrivateBinding))).status).toBe(403);
+      const bound = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(post(organizationPath, adminPrivateBinding)),
       );
+
+      // Binding a file shares nothing: a member sees the binding and still cannot open the file
+      const boundPath = `/api/v1/resourceBinding/${bound.data.id}`;
+      expect((await memberFetch(get(boundPath))).status).toBe(200);
+      expect((await memberFetch(get(`/api/v1/artifact/${adminPrivate.id}`))).status).toBe(403);
+
+      // 4. A url binding cannot name an artifact, so it says nothing about one the caller cannot read
       expect(
         (
-          await adminFetch(
-            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              sourceModel: 'Artifact',
-              sourceArtifactId: adminPersonalPrivate.id,
+          await ownerFetch(
+            post(organizationPath, {
+              ...adminPrivateBinding,
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/a.png',
             }),
           )
         ).status,
       ).toBe(422);
 
-      // 4. Organization owner cannot bind a member's private OrganizationUser file onto Organization (no break-glass bleed)
+      // 5. A member binds their own private file onto their seat
       const memberPrivateFile = await createFile(
         memberFetch,
         `/api/v1/organizationUser/${memberSeatId}/artifacts`,
         'member-private.pdf',
         { readAccess: 'private', contentType: 'application/pdf' },
       );
-      expect(
-        (
-          await ownerFetch(
-            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              sourceModel: 'Artifact',
-              sourceArtifactId: memberPrivateFile.id,
-            }),
-          )
-        ).status,
-      ).toBe(422);
-
-      // 5. OrganizationUser seat can bind its own private file or Organization tenant file, but not personal User private file
-      const seatOwnBind = await parseSuccessBody<ResourceBinding>(
-        await memberFetch(
-          post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
-            sourceModel: 'Artifact',
-            sourceArtifactId: memberPrivateFile.id,
-          }),
-        ),
-      );
-      expect(seatOwnBind.data.sourceArtifactId).toBe(memberPrivateFile.id);
-
-      const organizationTenantFile = await createFile(
-        adminFetch,
-        `/api/v1/organization/${organization.id}/artifacts`,
-        'organization-handbook.pdf',
-        { readAccess: 'tenant', contentType: 'application/pdf' },
-      );
-      const seatTenantBind = await parseSuccessBody<ResourceBinding>(
-        await memberFetch(
-          post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
-            sourceModel: 'Artifact',
-            sourceArtifactId: organizationTenantFile.id,
-          }),
-        ),
-      );
-      expect(seatTenantBind.data.sourceArtifactId).toBe(organizationTenantFile.id);
-
-      const memberPersonalPrivate = await createFile(
-        memberFetch,
-        '/api/v1/me/artifacts',
-        'member-home.pdf',
-        { readAccess: 'private', contentType: 'application/pdf' },
-      );
-      expect(
-        (
-          await memberFetch(
-            post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
-              sourceModel: 'Artifact',
-              sourceArtifactId: memberPersonalPrivate.id,
-            }),
-          )
-        ).status,
-      ).toBe(422);
+      const seatBinding = { sourceModel: 'Artifact', sourceArtifactId: memberPrivateFile.id };
+      const seatPath = `/api/v1/organizationUser/${memberSeatId}/resourceBindings`;
+      expect((await memberFetch(post(seatPath, seatBinding))).status).toBe(201);
+      expect((await adminFetch(post(organizationPath, seatBinding))).status).toBe(403);
     });
   });
 

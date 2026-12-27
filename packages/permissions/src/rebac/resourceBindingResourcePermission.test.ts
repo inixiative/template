@@ -40,6 +40,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const publicLogo = {
       id: 'rb-1',
       ownerModel: 'Organization',
+      sourceModel: 'url',
       organizationId: 'org-1',
       organization: { id: 'org-1' },
       targetModel: 'Organization',
@@ -50,6 +51,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const targetlessBinding = {
       id: 'rb-2',
       ownerModel: 'Organization',
+      sourceModel: 'url',
       organizationId: 'org-1',
       organization: { id: 'org-1' },
       targetModel: null,
@@ -67,6 +69,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const binding = {
       id: 'rb-user',
       ownerModel: 'User',
+      sourceModel: 'url',
       userId: 'user-1',
       user: { id: 'user-1' },
       targetModel: null,
@@ -89,6 +92,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const organizationBinding = {
       id: 'rb-organization',
       ownerModel: 'Organization',
+      sourceModel: 'url',
       organizationId: 'org-1',
       organization: { id: 'org-1' },
       targetModel: null,
@@ -98,6 +102,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const spaceBinding = {
       id: 'rb-space',
       ownerModel: 'Space',
+      sourceModel: 'url',
       organizationId: 'org-1',
       spaceId: 'space-1',
       space: { id: 'space-1', organizationId: 'org-1', organization: { id: 'org-1' } },
@@ -108,6 +113,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const organizationUserBinding = {
       id: 'rb-organization-user',
       ownerModel: 'OrganizationUser',
+      sourceModel: 'url',
       organizationId: 'org-1',
       userId: 'u-member',
       organization: { id: 'org-1' },
@@ -166,5 +172,102 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(organizationAdmin, 'resourceBinding', organizationUserBinding, 'read')).toBe(
       false,
     );
+  });
+
+  it('requires permission on every target kind and read on sourceArtifact', async () => {
+    const organizationOwner = await userPermix('u-owner', {
+      organizations: [{ id: 'org-1', role: Role.owner }],
+    });
+    const organizationAdmin = await userPermix('u-admin', {
+      organizations: [{ id: 'org-1', role: Role.admin }],
+    });
+    const organizationMember = await userPermix('u-member', {
+      organizations: [{ id: 'org-1', role: Role.member }],
+    });
+
+    const orgBindingOnSpace = {
+      id: 'rb-org-space',
+      ownerModel: 'Organization',
+      sourceModel: 'url',
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: 'Space',
+      targetOrganizationId: 'org-1',
+      targetSpaceId: 'space-1',
+      targetSpace: { id: 'space-1', organizationId: 'org-1', organization: { id: 'org-1' } },
+      bindingType: 'logo',
+    } as unknown as HydratedRecord;
+
+    expect(check(organizationOwner, 'resourceBinding', orgBindingOnSpace, 'create')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', orgBindingOnSpace, 'manage')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', orgBindingOnSpace, 'delete')).toBe(true);
+    expect(check(organizationAdmin, 'resourceBinding', orgBindingOnSpace, 'create')).toBe(false);
+    expect(check(organizationAdmin, 'resourceBinding', orgBindingOnSpace, 'manage')).toBe(false);
+    expect(check(organizationAdmin, 'resourceBinding', orgBindingOnSpace, 'delete')).toBe(false);
+
+    const crossOrgTarget = {
+      id: 'rb-cross-org',
+      ownerModel: 'Organization',
+      sourceModel: 'url',
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: 'Organization',
+      targetOrganizationId: 'org-2',
+      targetOrganization: { id: 'org-2' },
+      bindingType: 'logo',
+    } as unknown as HydratedRecord;
+    expect(check(organizationOwner, 'resourceBinding', crossOrgTarget, 'create')).toBe(false);
+
+    const memberAvatar = {
+      id: 'rb-member-avatar',
+      ownerModel: 'OrganizationUser',
+      sourceModel: 'url',
+      organizationId: 'org-1',
+      userId: 'u-member',
+      organization: { id: 'org-1' },
+      organizationUser: {
+        organizationId: 'org-1',
+        userId: 'u-member',
+        organization: { id: 'org-1' },
+        user: { id: 'u-member' },
+      },
+      targetModel: 'OrganizationUser',
+      targetOrganizationId: 'org-1',
+      targetUserId: 'u-member',
+      targetOrganizationUser: {
+        organizationId: 'org-1',
+        userId: 'u-member',
+        organization: { id: 'org-1' },
+        user: { id: 'u-member' },
+      },
+      bindingType: 'avatar',
+    } as unknown as HydratedRecord;
+    expect(check(organizationMember, 'resourceBinding', memberAvatar, 'create')).toBe(true);
+    expect(check(organizationMember, 'resourceBinding', memberAvatar, 'manage')).toBe(true);
+    expect(check(organizationMember, 'resourceBinding', memberAvatar, 'delete')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', memberAvatar, 'manage')).toBe(false);
+    expect(check(organizationOwner, 'resourceBinding', memberAvatar, 'delete')).toBe(true);
+    expect(check(organizationAdmin, 'resourceBinding', memberAvatar, 'delete')).toBe(false);
+
+    const artifactBinding = {
+      id: 'rb-artifact',
+      ownerModel: 'Organization',
+      sourceModel: 'Artifact',
+      sourceArtifactId: 'art-1',
+      sourceArtifact: {
+        id: 'art-1',
+        ownerModel: 'User',
+        userId: 'u-admin',
+        user: { id: 'u-admin' },
+        effectiveReadAccess: 'private',
+        artifactEffectivePermissions: [],
+      },
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: null,
+      bindingType: null,
+    } as unknown as HydratedRecord;
+    expect(check(organizationAdmin, 'resourceBinding', artifactBinding, 'create')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', artifactBinding, 'create')).toBe(false);
   });
 });
