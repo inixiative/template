@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { pickBy } from 'es-toolkit';
 import {
   WS_INSTANCE_REPLY,
   type WSInstanceCommand,
@@ -81,12 +80,7 @@ const spawnInstance = async (
   const proc = Bun.spawn([process.execPath, join(import.meta.dir, 'instance.ts')], {
     cwd: API_ROOT,
     env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      ...pickBy({ ...process.env } as Record<string, string | undefined>, (_, name) =>
-        name.startsWith('STORAGE_'),
-      ),
-      DATABASE_URL: process.env.DATABASE_URL,
+      ...(process.env as Record<string, string | undefined>),
       ENVIRONMENT: 'local',
       NODE_ENV: 'development',
       LOG_LEVEL: 'error',
@@ -167,7 +161,9 @@ const removeOrphanedContainers = async (docker: string): Promise<void> => {
   if (orphans.length > 0) await runDocker(docker, ['rm', '-f', ...orphans]);
 };
 
-export const startWsCluster = async (): Promise<WSCluster> => {
+type ClusterRedis = { url: string; stop: () => Promise<void> };
+
+const startDockerRedis = async (): Promise<ClusterRedis> => {
   const docker = resolveDocker();
   await removeOrphanedContainers(docker);
   const container = await runDocker(docker, [
@@ -180,28 +176,32 @@ export const startWsCluster = async (): Promise<WSCluster> => {
     '127.0.0.1::6379',
     REDIS_IMAGE,
   ]);
-  const kills: (() => void)[] = [];
-
   const stop = async () => {
-    for (const kill of kills) kill();
     await runDocker(docker, ['rm', '-f', container]).catch(() => undefined);
   };
-
   try {
     await waitForRedis(docker, container);
     const hostPort = (await runDocker(docker, ['port', container, '6379']))
       .split('\n')[0]
       ?.split(':')
       .pop();
-    const redisUrl = `redis://127.0.0.1:${hostPort}`;
-
-    return {
-      instance: (name, { subscribes = true } = {}) =>
-        spawnInstance(name, redisUrl, subscribes, (kill) => kills.push(kill)),
-      stop,
-    };
+    return { url: `redis://127.0.0.1:${hostPort}`, stop };
   } catch (err) {
     await stop();
     throw err;
   }
+};
+
+export const startWsCluster = async (): Promise<WSCluster> => {
+  const given = process.env.WS_CLUSTER_REDIS_URL;
+  const redis = given ? { url: given, stop: async () => undefined } : await startDockerRedis();
+  const kills: (() => void)[] = [];
+  return {
+    instance: (name, { subscribes = true } = {}) =>
+      spawnInstance(name, redis.url, subscribes, (kill) => kills.push(kill)),
+    stop: async () => {
+      for (const kill of kills) kill();
+      await redis.stop();
+    },
+  };
 };
