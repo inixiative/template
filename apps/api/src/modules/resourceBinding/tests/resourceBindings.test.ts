@@ -1191,6 +1191,9 @@ describe('ResourceBinding routes and invariants', () => {
       const lockedPath = `/api/v1/resourceBinding/${locked.data.id}`;
       expect((await spaceOwnerFetch(del(lockedPath))).status).toBe(403);
       expect((await spaceOwnerFetch(patch(lockedPath, { order: 1 }))).status).toBe(403);
+      // Nor can that organization admin change or remove what the organization owner set
+      expect((await organizationAdminOnlyFetch(del(lockedPath))).status).toBe(403);
+      expect((await organizationAdminOnlyFetch(patch(lockedPath, { order: 1 }))).status).toBe(403);
       const listed = await parseSuccessBody<ResourceBinding[]>(await anonFetch(get(spacePath)));
       expect(listed.data.map((row) => row.id)).toEqual([locked.data.id]);
 

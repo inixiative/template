@@ -9,6 +9,7 @@ import {
   actorMayPerformActionOnOwner,
   integrationAdministering,
   kindRules,
+  rowIsThereAnd,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { resourceBindingTypeEntries } from '@template/shared/resourceBinding';
@@ -37,12 +38,26 @@ const actorMayActOnTarget: ActionRule = kindRules.ruleForEachKind(
   },
 );
 
+// Changing or removing what is bound to a space takes permission on the space, as binding it did.
+const actorMayManageTargetSpace: ActionRule = {
+  any: [
+    rowIsThereAnd('id', fieldIs('targetModel', null)),
+    kindRules.ruleForEachKind('db:ResourceBinding', 'targetModel', {
+      User: true,
+      OrganizationUser: true,
+      SpaceUser: true,
+      Organization: true,
+      Space: { rel: 'targetSpace', action: 'manage' },
+    }),
+  ],
+};
+
 export const resourceBindingResourcePermission: ResourcePermission = {
   actions: {
     create: integrationAdministering.create,
     bindToTarget: actorMayActOnTarget,
-    manage: integrationAdministering.manage,
-    delete: integrationAdministering.delete,
+    manage: { all: [integrationAdministering.manage, actorMayManageTargetSpace] },
+    delete: { all: [integrationAdministering.delete, actorMayManageTargetSpace] },
     read: {
       any: [
         'manage',
