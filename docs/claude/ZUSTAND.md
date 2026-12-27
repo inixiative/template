@@ -40,6 +40,7 @@
   - [Actions](#actions)
 - [7. EditorsSlice](#7-editorsslice)
   - [Composite Key](#composite-key)
+  - [Single-Source Registry & Secret Rejection](#single-source-registry--secret-rejection)
   - [State & Actions](#state--actions)
 - [Access Patterns](#access-patterns)
   - [Reading State](#reading-state)
@@ -420,9 +421,9 @@ Kept search params win over the target's own query on conflicts; the current has
 
 ## 7. EditorsSlice
 
-**Location:** `packages/ui/src/store/slices/editors.ts` (constructor: `packages/ui/src/store/editors/makeEditorSlice.ts`, key: `packages/ui/src/store/editors/editorKey.ts`, type: `packages/ui/src/store/types/editors.ts`)
+**Location:** `packages/ui/src/store/slices/editors.ts` (registry: `packages/ui/src/store/editors/registry.ts`, constructor: `packages/ui/src/store/editors/makeEditorSlice.ts`, key: `packages/ui/src/store/editors/editorKey.ts`, field brand: `packages/ui/src/store/editors/editorField.ts`, type: `packages/ui/src/store/types/editors.ts`)
 
-Per-model in-memory draft and undo/redo history for real editors. Keeps unsaved edits across route navigation and tenant switches without React context providers. Never store secrets, passwords, or credentials in `editors`.
+Per-model in-memory draft and undo/redo history for authored and entitlement-bearing models. Keeps unsaved edits across route navigation and tenant switches without React context providers. Never store secrets, passwords, or credentials in `editors`.
 
 ### Composite Key
 
@@ -434,12 +435,22 @@ import { EDITOR_DRAFT, editorKey } from '@template/ui/store';
 // Existing record
 const existingKey = { ownerId: organization.id, id: template.id };
 
-// New unsaved draft scoped to its owner (and optional party discriminator)
+// New unsaved draft scoped to its owner (and typed polymorphic/junction party)
 const draftKey = { ownerId: organization.id, id: EDITOR_DRAFT };
-const partyDraftKey = { ownerId: space.id, id: EDITOR_DRAFT, party: 'source' };
+const inquirySourceKey = { ownerId: organization.id, id: inquiry.id, party: 'source' };
 ```
 
-`editorKey(key)` serializes `[kind, ownerId, recordId, party]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and parties without colliding with UUIDv7 record IDs.
+`editorKey(key)` serializes `[kind, ownerId, recordId, party]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and parties without colliding with UUIDv7 record IDs. When an editor's model is registered in `PolymorphismRegistry`, `party` narrows automatically to `PolymorphicPartyOf<Model>` (e.g., `'source' | 'target'` on `Inquiry`).
+
+### Single-Source Registry & Secret Rejection
+
+Every editor namespace is declared once in `EDITOR_REGISTRY` (`packages/ui/src/store/editors/registry.ts`) with `defineEditor<Draft, Model>({ model, secretFields? })`. `EditorsNamespaces` types, `createEditorsSlice`, and `clearAll()` all derive directly from `EDITOR_REGISTRY` — adding a model is one entry, and `clearAll()` cannot miss it.
+
+Registered namespaces: `emailTemplate`, `emailComponent`, `segment`, `integration`, `integrationResource`, `project`, `projectIntegration`, `projectIntegrationResource`, `token`, `inquiry`, and `inquiryResolution`.
+
+**Secrets never enter Zustand (two-layer invariant):**
+- **Store backstop:** `makeEditorSlice` derives forbidden keys from `sensitiveFieldsOf(model)` (`SENSITIVE_FIELDS`), `encryptedKeyNamesForModel(model)` (`ENCRYPTED_MODELS`), and `definition.secretFields`, recursively walking plain objects and arrays in `update` and `markSaved` and throwing if any secret field is present.
+- **UI primitive guard:** `useEditor` returns `EDITOR_FIELD`-branded binders (`textField`, `valueField`, `checkboxField`) that spread directly onto standard inputs (`<Input>`, `<SlugInput>`, `<Select>`, `<Checkbox>`) without coupling core `<Input>` to Zustand. Dedicated `<PasswordInput>` forbids `EDITOR_FIELD` at both compile time and runtime — keep secrets in local React `useState`.
 
 ### State & Actions
 
@@ -452,11 +463,11 @@ Each model namespace (built with `makeEditorSlice(name, set, get, options?)`) st
 - `reset(key, toIndex?)` — jumps `index` to `toIndex ?? savedIndex` (preserving other versions in the array; if `savedIndex` was pruned by branching, appends `baseline` and sets `index = savedIndex`).
 - `markSaved(key, saved, submitted?)` — records `savedIndex = index` and updates `baseline` without wiping earlier versions (so `undo` steps back past saves and flips `isDirty` back to `true`). Reconciles concurrent in-flight edits when `submitted` is passed.
 - `remove(key)` / `clear()` — explicitly drops one entry (and its history) or the namespace.
-- `editors.clearAll()` — called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, login/signup/OAuth, spoof, and `refreshMe` user-ID change. Tenant switches keep owner-keyed drafts intact.
+- `editors.clearAll()` — loops `EDITOR_REGISTRY` and is called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, login/signup/OAuth, spoof, and `refreshMe` user-ID change. Tenant switches keep owner-keyed drafts intact.
 
-In React components, use `useEditor(namespace, key, baseline)` from `@template/ui/hooks` to read `value` (falling back to `baseline` when untouched) and call `update` / `undo` / `redo` / `reset` / `markSaved` / `remove`.
+In React components, use `useEditor(namespace, key, baseline)` from `@template/ui/hooks` to read `value` (falling back to `baseline` when untouched), bind controls (`textField`, `valueField`, `checkboxField`), and call `update` / `undo` / `redo` / `reset` / `markSaved` / `remove`.
 
-Composed namespaces (`EditorsNamespaces`): `emailTemplate`, `emailComponent`, and `segment` (typed directly from `@template/sdk` create bodies + `@inixiative/json-rules` `Condition`).
+**Modal Cancel vs. Close semantics:** dismissing a modal via `onClose` (X button, Escape, or backdrop click) preserves the draft in `editors`; clicking the bottom **Cancel** button (or completing a `EDITOR_DRAFT` create) calls `editor.remove()` then `onClose()`.
 
 ---
 
