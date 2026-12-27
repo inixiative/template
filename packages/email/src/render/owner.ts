@@ -14,8 +14,8 @@ import {
 } from '@template/db/registries/polymorphicAxisPointsAt';
 import {
   type OwnerKeys,
-  wherePolymorphicSideIsOneOf,
-} from '@template/db/registries/wherePolymorphicSideIsOneOf';
+  wherePolymorphicPartyIsOneOf,
+} from '@template/db/registries/wherePolymorphicPartyIsOneOf';
 import type { OwnerScope } from '@template/email/render/types';
 import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
@@ -81,7 +81,7 @@ export const ownerTierWhere = (
   tier: EmailOwnerModel = ctx.ownerModel,
 ) => ({
   ownerModel: tier,
-  ...wherePolymorphicSideIsOneOf(model, 'ownerModel', [
+  ...wherePolymorphicPartyIsOneOf(model, 'ownerModel', [
     { ownerKeys: tierOwnerKeys(model, ctx, tier) },
   ]),
   ...(tierRequiresInheritToSpaces(tier, ctx.ownerModel) && { inheritToSpaces: true }),

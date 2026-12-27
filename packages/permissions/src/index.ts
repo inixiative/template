@@ -29,7 +29,12 @@ export {
 // ReBAC
 export { artifactEffectiveRole, artifactMinimumReadableVersion } from './rebac/artifactAccess';
 export { check as rebacCheck } from './rebac/check';
-export { INQUIRY_TYPES, type InquiryParty, type InquiryTypeParties } from './rebac/inquiryTypes';
+export type { InquiryParty } from './rebac/inquiryResourcePermission';
+export {
+  INQUIRY_TYPES,
+  type InquiryPartySpec,
+  type InquiryTypeParties,
+} from './rebac/inquiryTypes';
 export { schemaMap } from './rebac/schema';
 export type { ActionRule } from './rebac/types';
 export type { DelegatePermissions } from './roles/delegatePermissions';

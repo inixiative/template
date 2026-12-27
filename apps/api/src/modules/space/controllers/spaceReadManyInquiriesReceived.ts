@@ -3,7 +3,7 @@
  * @kind controller
  * @partOf feature:tenancy
  */
-import { db, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicPartyIsOneOf } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/paginate';
@@ -17,7 +17,7 @@ export const spaceReadManyInquiriesReceivedController = makeController(
     const space = contextResource<'space'>(c);
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
-        ...wherePolymorphicSideIsOneOf('Inquiry', 'targetModel', [
+        ...wherePolymorphicPartyIsOneOf('Inquiry', 'targetModel', [
           {
             ownerKeys: {
               Organization: space.organizationId,

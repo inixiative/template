@@ -3,7 +3,7 @@
  * @kind utils
  * @partOf feature:webhooks
  */
-import { db, rowPolymorphicAxisPointsAt, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, rowPolymorphicAxisPointsAt, wherePolymorphicPartyIsOneOf } from '@template/db';
 import type { WebhookModel, WebhookSubscription } from '@template/db/generated/client/client';
 import type { Party } from '#/hooks/webhooks/parties';
 
@@ -12,7 +12,7 @@ export const findPartySubscriptions = (model: WebhookModel, parties: Party[]) =>
     where: {
       resourceModel: model,
       isActive: true,
-      ...wherePolymorphicSideIsOneOf('WebhookSubscription', 'ownerModel', parties),
+      ...wherePolymorphicPartyIsOneOf('WebhookSubscription', 'ownerModel', parties),
     },
   });
 

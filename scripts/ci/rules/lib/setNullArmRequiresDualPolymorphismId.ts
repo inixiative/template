@@ -12,16 +12,16 @@
  * soft-delete model (registries/softDeleteModels.ts): it is never hard-deleted, so SetNull never fires.
  */
 import { applyExemptionsAndBaselineThenExit, lineAt, type Violation } from './ciRuleRunner';
-import { readPolymorphicSides, readPrismaModels, readSoftDeleteModels } from './schemaSources';
+import { readPolymorphicParties, readPrismaModels, readSoftDeleteModels } from './schemaSources';
 
-const { sides: registeredSides, unreadable } = readPolymorphicSides();
-const sidesByModel = Map.groupBy(registeredSides, (side) => side.model);
+const { parties: registeredParties, unreadable } = readPolymorphicParties();
+const partiesByModel = Map.groupBy(registeredParties, (party) => party.model);
 const neverHardDeleted = readSoftDeleteModels();
 const violations: Violation[] = [...unreadable];
 
 for (const { file, source, name: model, body, bodyOffset } of readPrismaModels()) {
-  const sides = sidesByModel.get(model);
-  if (!sides) continue;
+  const parties = partiesByModel.get(model);
+  if (!parties) continue;
   for (const relation of body.matchAll(/^[ \t]*(\w+)[ \t]+(\w+)\??[ \t]+@relation\(([^)]*)\)/gm)) {
     const [, name, target, args] = relation;
     if (!/onDelete:\s*SetNull\b/.test(args ?? '') || neverHardDeleted.has(target ?? '')) continue;
@@ -30,15 +30,15 @@ for (const { file, source, name: model, body, bodyOffset } of readPrismaModels()
         .exec(args ?? '')?.[1]
         ?.split(',')
         .map((column) => column.trim()) ?? [];
-    const side = sides.find((s) =>
-      s.arms.some(({ keys }) => keys.some((key) => columns.includes(key))),
+    const party = parties.find((p) =>
+      p.arms.some(({ keys }) => keys.some((key) => columns.includes(key))),
     );
-    if (!side || side.dualPolymorphismId) continue;
+    if (!party || party.dualPolymorphismId) continue;
     violations.push({
       file,
       line: lineAt(source, bodyOffset + (relation.index ?? 0)),
       key: `${model}.${name}`,
-      detail: `${model}.${name} sets null on a ${side.field} arm; register ${side.field} with a dualPolymorphismId plain id, or cascade`,
+      detail: `${model}.${name} sets null on a ${party.field} arm; register ${party.field} with a dualPolymorphismId plain id, or cascade`,
     });
   }
 }

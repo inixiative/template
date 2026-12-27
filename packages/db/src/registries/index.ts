@@ -3,17 +3,19 @@ export * from './auditEnabledModels';
 export * from './discriminatorDefaults';
 export * from './dualPolymorphismIds';
 export {
-  emptySideKeyColumns,
+  emptyPartyKeyColumns,
   type FalsePolymorphismRef,
   type FlexibleRef,
   isFalsePolymorphismRef,
   type PolymorphicAxis,
   type PolymorphicConfig,
+  type PolymorphicPartyOf,
   type PolymorphicValue,
   PolymorphismRegistry,
+  partyKeyColumns,
   polymorphicAxis,
+  polymorphicPartiesOf,
   polymorphismConfigForModel,
-  sideKeyColumns,
 } from './falsePolymorphism';
 export * from './fieldRegistry';
 export * from './hardDeleteOnTombstone';
@@ -26,4 +28,4 @@ export * from './singletonOnRevive';
 export * from './skipRevive';
 export * from './softDeleteModels';
 export * from './webhook';
-export * from './wherePolymorphicSideIsOneOf';
+export * from './wherePolymorphicPartyIsOneOf';

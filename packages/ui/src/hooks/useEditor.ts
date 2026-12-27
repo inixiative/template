@@ -27,9 +27,9 @@ export const useEditor = <K extends keyof EditorsNamespaces>(
     () => ({
       ownerId: key.ownerId,
       id: key.id,
-      ...(key.side !== undefined ? { side: key.side } : {}),
+      ...(key.party !== undefined ? { party: key.party } : {}),
     }),
-    [key.ownerId, key.id, key.side],
+    [key.ownerId, key.id, key.party],
   );
   const serializedKey = useMemo(() => editorKey(stableKey), [stableKey]);
   const entry = useAppStore(

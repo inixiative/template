@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:errors
  */
-import { emptySideKeyColumns, polymorphicAxis, polymorphicKeyColumns } from '@template/db';
+import { emptyPartyKeyColumns, polymorphicAxis, polymorphicKeyColumns } from '@template/db';
 import type { ResourceBindingTargetModel } from '@template/db/generated/client/enums';
 import { mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
@@ -22,7 +22,7 @@ export type ResourceBindingTargetInput = Partial<ResourceBindingTargetColumns> &
   bindingType?: string | null;
 };
 
-const emptyTargetKeys = emptySideKeyColumns(
+const emptyTargetKeys = emptyPartyKeyColumns(
   polymorphicAxis('ResourceBinding', 'targetModel'),
 ) as Omit<ResourceBindingTargetColumns, 'targetModel'>;
 

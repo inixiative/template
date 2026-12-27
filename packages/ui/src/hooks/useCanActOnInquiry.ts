@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import type { InquirySide } from '@template/permissions/rebac/inquiryResourcePermission';
+import type { InquiryParty } from '@template/permissions/rebac/inquiryResourcePermission';
 import type { ActionRule } from '@template/permissions/rebac/types';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import {
@@ -28,14 +28,14 @@ const useInquiryPartyContext = (): InquiryPartyContext => {
 export const useCanActOnInquiry = (
   inquiry: CheckableInquiry,
   action: ActionRule,
-  side: InquirySide,
+  party: InquiryParty,
 ): boolean => {
   const permissions = useAppStore((state) => state.permissions);
   const parties = useInquiryPartyContext();
   return canActOnRecordIfPresent(
     permissions,
     'inquiry',
-    inquiryRecordForPermissionCheck(inquiry, side, parties),
+    inquiryRecordForPermissionCheck(inquiry, party, parties),
     action,
   );
 };

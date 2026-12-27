@@ -14,7 +14,7 @@ import {
   rowPolymorphicAxisPointsAt,
   webhookEnabledModels,
   webhookRelatedModels,
-  wherePolymorphicSideIsOneOf,
+  wherePolymorphicPartyIsOneOf,
 } from '@template/db';
 import type { WebhookModel } from '@template/db/generated/client/client';
 import { mapGroups } from '@template/shared/utils/mapGroups';
@@ -65,7 +65,7 @@ export const fetchWebhookPartiesThroughRelation = async (
     db.delegate(ref.model).findMany({
       where: {
         AND: [
-          wherePolymorphicSideIsOneOf(
+          wherePolymorphicPartyIsOneOf(
             ref.model,
             ref.axis,
             rows.map((row) => ({ model: ref.value, id: row.id })),

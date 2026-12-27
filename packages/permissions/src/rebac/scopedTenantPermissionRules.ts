@@ -12,7 +12,7 @@ import {
   validateActionRule,
 } from '@inixiative/permissions';
 import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxisPointsAt';
-import { reasonRuleIsOffItsOwnSide } from '@template/permissions/rebac/ownSideCheck';
+import { reasonRuleIsOffItsOwnParty } from '@template/permissions/rebac/ownPartyCheck';
 import { scopeRuleToTenant } from '@template/permissions/rebac/scopeRuleToTenant';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
@@ -81,9 +81,9 @@ const addScopedTenantRulesForResource = (
         message,
       });
 
-    const sideIssue = reasonRuleIsOffItsOwnSide(tenant.model, resource, rule);
-    if (sideIssue) {
-      handleInvalidRule(sideIssue);
+    const partyIssue = reasonRuleIsOffItsOwnParty(tenant.model, resource, rule);
+    if (partyIssue) {
+      handleInvalidRule(partyIssue);
       continue;
     }
 

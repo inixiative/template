@@ -6,7 +6,7 @@
  */
 import type { TagAttachment } from '@template/db/generated/client/client';
 import { makeAppEvent } from '#/appEvents/makeAppEvent';
-import { customerSideOfRow } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import { customerPartyOfRow } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { enqueueSegmentReconcileForCustomers } from '#/modules/segment/lib/enqueueSegmentReconcileForCustomers';
 
 export type TagAttachmentCreatedPayload = { tagAttachment: TagAttachment };
@@ -15,7 +15,7 @@ export const tagAttachmentCreated = makeAppEvent<TagAttachmentCreatedPayload>({
   cb: [
     ({ tagAttachment }) =>
       enqueueSegmentReconcileForCustomers([
-        customerSideOfRow({ model: 'TagAttachment', axis: 'resourceModel' }, tagAttachment),
+        customerPartyOfRow({ model: 'TagAttachment', axis: 'resourceModel' }, tagAttachment),
       ]),
   ],
 });

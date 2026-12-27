@@ -6,8 +6,8 @@
 import {
   ATTRIBUTE_MODELS,
   type ModelName,
+  partyKeyColumns,
   polymorphismConfigForModel,
-  sideKeyColumns,
   toModelName,
 } from '@template/db';
 import { foreignKeyColumns } from '@template/db/lens';
@@ -84,7 +84,7 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
       ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
       ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
         axis.field,
-        ...sideKeyColumns(axis),
+        ...partyKeyColumns(axis),
       ]) ?? []),
       'url',
       'bindingType',

@@ -7,9 +7,9 @@
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import {
   applyWriteDataOverPreviousRow,
+  partyKeyColumns,
   polymorphicAxis,
   polymorphicKeyColumns,
-  sideKeyColumns,
 } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
@@ -27,7 +27,7 @@ const familySelect: Record<string, true> = {
   key: true,
   ownerModel: true,
   ...recordFromKeys(
-    sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')),
+    partyKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')),
     () => true as const,
   ),
 };

@@ -434,12 +434,12 @@ import { EDITOR_DRAFT, editorKey } from '@template/ui/store';
 // Existing record
 const existingKey = { ownerId: organization.id, id: template.id };
 
-// New unsaved draft scoped to its owner (and optional side/party discriminator)
+// New unsaved draft scoped to its owner (and optional party discriminator)
 const draftKey = { ownerId: organization.id, id: EDITOR_DRAFT };
-const sideDraftKey = { ownerId: space.id, id: EDITOR_DRAFT, side: 'source' };
+const partyDraftKey = { ownerId: space.id, id: EDITOR_DRAFT, party: 'source' };
 ```
 
-`editorKey(key)` serializes `[kind, ownerId, recordId, side]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and sides without colliding with UUIDv7 record IDs.
+`editorKey(key)` serializes `[kind, ownerId, recordId, party]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and parties without colliding with UUIDv7 record IDs.
 
 ### State & Actions
 

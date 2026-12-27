@@ -12,9 +12,9 @@ import { branchOnRuleHealth } from '@template/shared/rules';
 import { mapGroups } from '@template/shared/utils/mapGroups';
 import { chunk } from 'es-toolkit';
 import {
-  type ProviderSide,
-  providerSideOfCustomerRelationship,
-} from '#/modules/customerRelationship/lib/customerRelationshipSides';
+  type ProviderParty,
+  providerPartyOfCustomerRelationship,
+} from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import { ownedSegments } from '#/modules/customerRelationship/lib/ownedSegments';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
 import { applyMembershipDiff } from '#/modules/segment/services/applyMembershipDiff';
@@ -74,9 +74,9 @@ const fetchManualMembershipKeys = async (
 
 const customerRelationshipIdsByProvider = (
   customerRelationships: CustomerRelationship[],
-): (ProviderSide & { ids: string[] })[] => {
+): (ProviderParty & { ids: string[] })[] => {
   const withProvider = customerRelationships.flatMap((customerRelationship) => {
-    const provider = providerSideOfCustomerRelationship(customerRelationship);
+    const provider = providerPartyOfCustomerRelationship(customerRelationship);
     return provider ? [{ provider, id: customerRelationship.id }] : [];
   });
   return mapGroups(

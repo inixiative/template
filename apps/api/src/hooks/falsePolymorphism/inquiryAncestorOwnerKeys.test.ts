@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { db, type OwnerKeys, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, type OwnerKeys, wherePolymorphicPartyIsOneOf } from '@template/db';
 import type { Prisma } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -161,7 +161,7 @@ describe('an inquiry receives the ancestor owner keys of the record each side na
 
       for (const [view, { owner, holds }] of Object.entries(views)) {
         const listedNames = await listed(
-          wherePolymorphicSideIsOneOf('Inquiry', `${side}Model`, [{ ownerKeys: owner }]),
+          wherePolymorphicPartyIsOneOf('Inquiry', `${side}Model`, [{ ownerKeys: owner }]),
         );
         expect({ view, listedNames }).toEqual({ view, listedNames: [...holds].sort() });
       }

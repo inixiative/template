@@ -11,8 +11,8 @@ import {
   ArtifactPlacementScalarSchema,
   ArtifactScalarInputSchema,
   ArtifactScalarSchema,
+  partyKeyColumns,
   polymorphicAxis,
-  sideKeyColumns,
 } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { polymorphicBodyRefinement } from '#/lib/routeTemplates/polymorphicBodyRefinement';
@@ -25,7 +25,7 @@ export const ownerTargetFields = ArtifactScalarInputSchema.pick({
 }).partial().shape;
 
 const ownerPlacementRefinement = polymorphicBodyRefinement('Artifact', 'ownerModel');
-const OWNER_FK_KEYS = sideKeyColumns(polymorphicAxis('Artifact', 'ownerModel'));
+const OWNER_FK_KEYS = partyKeyColumns(polymorphicAxis('Artifact', 'ownerModel'));
 
 export const makeContainerOrOwnerRefinement =
   (containerField: 'containerArtifactId' | 'targetContainerArtifactId', allowEmpty = false) =>

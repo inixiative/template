@@ -235,10 +235,10 @@ export { sourceQueryWhere } from './utils/sourceQueryWhere';
 export { type RuleReferenceSource, syncRuleReferenceEdges } from './utils/syncRuleReferenceEdges';
 export {
   modelsHeldUnderTenant,
-  relationsToTenantOnSides,
+  relationsToTenantOnParties,
   TENANT_COLUMNS,
   tenantRowsAbove,
-  tenantRowsOnSides,
+  tenantRowsOnParties,
 } from './utils/tenantRowsAbove';
 export { type NodeContext, type NodeScope, walkWhere } from './utils/whereWalker';
 export { assertRuleReferencesExist } from './validations/assertRuleReferencesExist';

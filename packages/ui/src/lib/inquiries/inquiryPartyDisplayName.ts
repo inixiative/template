@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import type { InquirySide } from '@template/permissions/rebac/inquiryResourcePermission';
+import type { InquiryParty } from '@template/permissions/rebac/inquiryResourcePermission';
 import type { InquiryItem } from '@template/sdk';
 
 type InquiryParties = Pick<
@@ -20,8 +20,8 @@ type InquiryParties = Pick<
 > &
   Partial<Pick<InquiryItem, 'targetToken' | 'targetIntegration'>>;
 
-export const inquiryPartyDisplayName = (inquiry: InquiryParties, side: InquirySide): string => {
-  if (side === 'source') {
+export const inquiryPartyDisplayName = (inquiry: InquiryParties, party: InquiryParty): string => {
+  if (party === 'source') {
     if (inquiry.sourceUser) return inquiry.sourceUser.name || inquiry.sourceUser.email;
     return inquiry.sourceSpace?.name ?? inquiry.sourceOrganization?.name ?? inquiry.sourceModel;
   }

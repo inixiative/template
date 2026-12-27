@@ -9,9 +9,9 @@ import {
   type PolymorphicAxisValue,
   type PolymorphicFkColumn,
   type PolymorphicModel,
+  partyKeyColumns,
   polymorphicAxis,
   polymorphicSchema,
-  sideKeyColumns,
 } from '@template/db';
 import { isNil, omitBy, pick } from 'es-toolkit';
 import type { z } from 'zod';
@@ -33,7 +33,7 @@ export const polymorphicBodyRefinement = <
   options: PolymorphicBodyRefinementOptions<Model, Field> = {},
 ) => {
   const schema: z.ZodType = polymorphicSchema(model, axisField, options);
-  const axisColumns = [axisField, ...sideKeyColumns(polymorphicAxis(model, axisField))];
+  const axisColumns = [axisField, ...partyKeyColumns(polymorphicAxis(model, axisField))];
 
   return (body: Record<string, unknown>, ctx: z.RefinementCtx) => {
     const result = schema.safeParse(omitBy(pick(body, axisColumns), isNil));

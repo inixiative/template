@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import { isBindableOwnerModel, type Prisma, wherePolymorphicSideIsOneOf } from '@template/db';
+import { isBindableOwnerModel, type Prisma, wherePolymorphicPartyIsOneOf } from '@template/db';
 import type { Context } from 'hono';
 import { contextResource } from '#/lib/context/contextResource';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
@@ -19,13 +19,13 @@ const sharedThroughCustomerRelationship = (
   return [
     {
       granteeModel: 'CustomerRelationship',
-      granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
+      granteeCustomerRelationship: wherePolymorphicPartyIsOneOf(
         'CustomerRelationship',
         ['customerModel', 'providerModel'],
         owners,
       ),
       artifact: {
-        NOT: wherePolymorphicSideIsOneOf('Artifact', 'ownerModel', owners),
+        NOT: wherePolymorphicPartyIsOneOf('Artifact', 'ownerModel', owners),
       },
     },
   ];

@@ -4,21 +4,21 @@
  * @partOf primitive:jobs
  * @uses feature:segment, primitive:appEvents
  */
-import { db, wherePolymorphicSideIsOneOf } from '@template/db';
+import { db, wherePolymorphicPartyIsOneOf } from '@template/db';
 import { indexBy } from '@template/shared/utils/indexBy';
 import { makeJob } from '#/jobs/makeJob';
-import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
+import type { CustomerParty } from '#/modules/customerRelationship/lib/customerRelationshipParties';
 import {
   type MembershipChange,
   publishMembershipChanges,
 } from '#/modules/segment/services/publishMembershipChanges';
 import { reconcileCustomerRelationships } from '#/modules/segment/services/reconcileCustomerRelationships';
 
-export type ReconcileCustomerRelationshipSegmentsPayload = { customers: CustomerSide[] };
+export type ReconcileCustomerRelationshipSegmentsPayload = { customers: CustomerParty[] };
 
-const fetchCustomerRelationshipsOfCustomers = (customers: CustomerSide[]) =>
+const fetchCustomerRelationshipsOfCustomers = (customers: CustomerParty[]) =>
   db.customerRelationship.findMany({
-    where: wherePolymorphicSideIsOneOf(
+    where: wherePolymorphicPartyIsOneOf(
       'CustomerRelationship',
       'customerModel',
       customers.map(({ customerModel, customerId }) => ({ model: customerModel, id: customerId })),

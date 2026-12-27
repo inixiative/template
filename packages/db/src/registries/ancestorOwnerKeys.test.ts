@@ -7,9 +7,9 @@ import {
 } from '@template/db/registries/ancestorOwnerKeys';
 import {
   PolymorphismRegistry,
+  partyKeyColumns,
   polymorphicAxis,
   polymorphismConfigForModel,
-  sideKeyColumns,
 } from '@template/db/registries/falsePolymorphism';
 import { polymorphicKeyColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 import { type ModelName, toModelName } from '@template/db/utils/modelNames';
@@ -45,7 +45,7 @@ describe('a row filed under an owned record receives its ancestor owner keys (Ar
         expect(polymorphicKeyColumn(model, axis.field, value)).toBeTruthy();
         const mappings = ancestorOwnerKeyMappings(model, axis, value);
         const mappedFromColumns = new Set(mappings.map(({ fromColumn }) => fromColumn));
-        const requiredFromColumns = sideKeyColumns(polymorphicAxis(value, ownerAxisField));
+        const requiredFromColumns = partyKeyColumns(polymorphicAxis(value, ownerAxisField));
         expect([...mappedFromColumns].sort()).toEqual([...requiredFromColumns].sort());
         expect(keysHeldOnAxis(model, axis, value).length).toBeGreaterThan(0);
       }

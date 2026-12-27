@@ -8,7 +8,7 @@ import { projectRows } from '@inixiative/json-rules';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   db,
-  emptySideKeyColumns,
+  emptyPartyKeyColumns,
   isBindableOwnerModel,
   polymorphicArmKeys,
   polymorphicAxis,
@@ -64,7 +64,7 @@ const senderColumns = (sender: Sender) => {
   const row = senderRow(sender);
   return {
     senderModel: sender.type,
-    ...emptySideKeyColumns(polymorphicAxis('CommunicationLog', 'senderModel')),
+    ...emptyPartyKeyColumns(polymorphicAxis('CommunicationLog', 'senderModel')),
     ...(row ? polymorphicArmKeys('CommunicationLog', 'senderModel', sender.type, row) : {}),
   };
 };

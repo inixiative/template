@@ -33,12 +33,12 @@ const templateDraft = (
 });
 
 describe('editorKey', () => {
-  it('produces deterministic composite keys for drafts, records, owners, and sides', () => {
+  it('produces deterministic composite keys for drafts, records, owners, and parties', () => {
     const draftA = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT });
     const draftB = editorKey({ ownerId: ORGANIZATION_B, id: EDITOR_DRAFT });
     const draftMember = editorKey({ ownerId: ORGANIZATION_A_MEMBER, id: EDITOR_DRAFT });
-    const draftSource = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: 'source' });
-    const draftTarget = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: 'target' });
+    const draftSource = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'source' });
+    const draftTarget = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'target' });
     const recordA = editorKey({ ownerId: ORGANIZATION_A, id: TEMPLATE_1 });
     const literalDraftRecord = editorKey({ ownerId: ORGANIZATION_A, id: 'draft' });
 
@@ -49,16 +49,16 @@ describe('editorKey', () => {
     ).toBe(7);
   });
 
-  it('prevents collisions when side contains delimiters', () => {
-    const first = editorKey({ ownerId: ORGANIZATION_A, id: 'a:b', side: 'c' });
-    const second = editorKey({ ownerId: ORGANIZATION_A, id: 'a', side: 'b:c' });
+  it('prevents collisions when party contains delimiters', () => {
+    const first = editorKey({ ownerId: ORGANIZATION_A, id: 'a:b', party: 'c' });
+    const second = editorKey({ ownerId: ORGANIZATION_A, id: 'a', party: 'b:c' });
     expect(first).not.toBe(second);
   });
 
-  it('rejects empty ownerId, id, or side', () => {
+  it('rejects empty ownerId, id, or party', () => {
     expect(() => editorKey({ ownerId: '   ', id: EDITOR_DRAFT })).toThrow();
     expect(() => editorKey({ ownerId: ORGANIZATION_A, id: '' })).toThrow();
-    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, side: ' ' })).toThrow();
+    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, party: ' ' })).toThrow();
   });
 });
 

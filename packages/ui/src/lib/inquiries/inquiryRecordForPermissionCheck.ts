@@ -5,7 +5,7 @@
  * @uses primitive:sdk
  */
 import type { HydratedRecord } from '@template/db';
-import type { InquirySide } from '@template/permissions/rebac/inquiryResourcePermission';
+import type { InquiryParty } from '@template/permissions/rebac/inquiryResourcePermission';
 import type { InquiryItem } from '@template/sdk';
 
 export type CheckableInquiry = Pick<InquiryItem, 'type' | 'sourceModel' | 'targetModel'> & {
@@ -21,11 +21,11 @@ export type InquiryPartyContext = {
 
 export const inquiryRecordForPermissionCheck = (
   inquiry: CheckableInquiry,
-  side: InquirySide,
+  party: InquiryParty,
   { user, organization, space }: InquiryPartyContext,
 ): HydratedRecord => {
   const contextFill =
-    side === 'source'
+    party === 'source'
       ? { sourceUser: user, sourceOrganization: organization, sourceSpace: space }
       : { targetUser: user, targetOrganization: organization, targetSpace: space };
   return { ...contextFill, ...inquiry } as unknown as HydratedRecord;

@@ -4,11 +4,12 @@
  * @partOf primitive:ui, feature:customer
  * @uses primitive:sdk
  */
+import type { PolymorphicPartyOf } from '@template/db/registries/falsePolymorphism';
 import type { SearchableSelectOption } from '@template/ui/components/primitives/SearchableSelect';
 import type { CustomerRelationshipRow } from '@template/ui/lib/customerRelationshipContextQueries';
 import { compact } from 'es-toolkit';
 
-export type CustomerRelationshipParty = 'customer' | 'provider';
+export type CustomerRelationshipParty = PolymorphicPartyOf<'CustomerRelationship'>;
 
 export const customerRelationshipOption = (
   customerRelationship: CustomerRelationshipRow,

@@ -46,7 +46,7 @@ export const tenantRowsAbove = (record: Row): { model: BindableOwnerModel; row: 
 };
 
 /** The relations of a model that reach a tenant of this kind on its axes other than the owner, one per axis that can be one (`sourceOrganization`, `targetOrganization`). */
-export const relationsToTenantOnSides = (
+export const relationsToTenantOnParties = (
   model: ModelName,
   tenantModel: BindableOwnerModel,
 ): string[] =>
@@ -55,13 +55,12 @@ export const relationsToTenantOnSides = (
   );
 
 /**
- * The tenants on each side of a record (its axes other than the owner), with the relation that
- * reaches each: the party
- * when it is itself a user, organization or space, and a space's organization above it. A side
- * that is a member, or something a tenant holds, names none: what is addressed to a member is the
- * member's.
+ * The tenants on each party of a record (its axes other than the owner), with the relation that
+ * reaches each: the party when it is itself a user, organization or space, and a space's
+ * organization above it. A party that is a member, or something a tenant holds, names none: what
+ * is addressed to a member is the member's.
  */
-export const tenantRowsOnSides = (
+export const tenantRowsOnParties = (
   model: ModelName,
   record: Row,
 ): { model: BindableOwnerModel; row: Row; relation: string }[] =>
@@ -84,7 +83,7 @@ export const tenantRowsOnSides = (
  */
 export const modelsHeldUnderTenant = (tenantModel: BindableOwnerModel): ModelName[] =>
   modelNames.filter((model) => {
-    if (relationsToTenantOnSides(model, tenantModel).length) return true;
+    if (relationsToTenantOnParties(model, tenantModel).length) return true;
     const column = (name: (typeof TENANT_COLUMNS)[number]) => fieldAtPath(prismaMap, model, name);
     if (tenantModel === 'Space') return Boolean(column('spaceId'));
     if (tenantModel === 'Organization')

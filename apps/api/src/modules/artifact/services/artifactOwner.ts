@@ -7,7 +7,7 @@
 import {
   cacheKey,
   db,
-  emptySideKeyColumns,
+  emptyPartyKeyColumns,
   fetchThroughCache,
   polymorphicArmKeys,
   polymorphicAxis,
@@ -136,7 +136,7 @@ export const withLockedArtifacts = <T>(
     }),
   );
 
-const emptyOwnerKeys = emptySideKeyColumns(polymorphicAxis('Artifact', 'ownerModel')) as Pick<
+const emptyOwnerKeys = emptyPartyKeyColumns(polymorphicAxis('Artifact', 'ownerModel')) as Pick<
   OwnedArtifact,
   'userId' | 'organizationId' | 'spaceId'
 >;
