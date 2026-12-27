@@ -9,17 +9,12 @@ import { makeKindRules, ruleFieldEqualsPath } from '@inixiative/permissions';
 import { ActorModel, schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
+import { fieldIs, fieldIsOneOf } from '@template/shared/rules';
 
 export const privilegedRoles = ['owner', 'admin'];
 export const unprivilegedRoles = roleHierarchy.filter((role) => !privilegedRoles.includes(role));
 export const kindRules = makeKindRules(schemaMapWithoutPermissions);
 const kind = kindRules;
-
-export const isNull = (field: string): Condition => ({
-  field,
-  operator: Operator.equals,
-  value: null,
-});
 
 export const rowIsThereAnd = (rowKey: string, ...conditions: Condition[]): ActionRule => ({
   rule: { all: [{ field: rowKey, operator: Operator.exists }, ...conditions] },
@@ -76,7 +71,7 @@ export const actingAsTheRecordsIntegration: ActionRule = kind.ruleForEachKind(
 );
 
 export const ownerModelIsOneOf = (owners: OwnerModel[], at = ''): ActionRule => ({
-  rule: { field: `${at}ownerModel`, operator: Operator.in, value: owners },
+  rule: fieldIsOneOf(`${at}ownerModel`, owners),
 });
 
 export const actorMayPerformActionOnOwner = (
@@ -98,12 +93,9 @@ export const actorManagesRecordUser = (at = ''): ActionRule => ({
 
 export const roleHeldVia = (heldAt: (action: string) => ActionRule): ActionRule => ({
   any: [
-    { all: [rowIsThereAnd('id', isNull('role')), heldAt('read')] },
+    { all: [rowIsThereAnd('id', fieldIs('role', null)), heldAt('read')] },
     ...roleHierarchy.map((role) => ({
-      all: [
-        { rule: { field: 'role', operator: Operator.equals, value: role } },
-        heldAt(roleToStandardAction(role)),
-      ],
+      all: [{ rule: fieldIs('role', role) }, heldAt(roleToStandardAction(role))],
     })),
   ],
 });
@@ -217,24 +209,14 @@ export const ownerPrivateReadBranches = (at = ''): ActionRule[] => [
 export const ownerAccessOperateBranches = (operateField = 'operateAccess'): ActionRule[] => [
   'manage',
   actorMayPerformActionOnOwner('operate', '', ['User']),
-  {
-    all: [
-      { rule: { field: operateField, operator: Operator.equals, value: 'tenant' } },
-      ownerTenant('operate'),
-    ],
-  },
+  { all: [{ rule: fieldIs(operateField, 'tenant') }, ownerTenant('operate')] },
 ];
 
 export const ownerAccessReadBranches = (readField = 'readAccess'): ActionRule[] => [
   'operate',
   ...ownerPrivateReadBranches(),
-  { rule: { field: readField, operator: Operator.equals, value: 'public' } },
-  {
-    all: [
-      { rule: { field: readField, operator: Operator.equals, value: 'tenant' } },
-      ownerTenant('read'),
-    ],
-  },
+  { rule: fieldIs(readField, 'public') },
+  { all: [{ rule: fieldIs(readField, 'tenant') }, ownerTenant('read')] },
 ];
 
 // Read on an integration row, whose owner is never another integration.

@@ -5,7 +5,6 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { Operator } from '@inixiative/json-rules';
 import type { InquiryType } from '@template/db/generated/client/enums';
 import type { PolymorphicPartyOf } from '@template/db/registries/falsePolymorphism';
 import {
@@ -16,18 +15,17 @@ import {
   type InquiryTypeParties,
   type PartyLevel,
 } from '@template/permissions/rebac/inquiryTypes';
-import { isNull, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
+import { rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
+import { fieldIs } from '@template/shared/rules';
 
 export type InquiryParty = PolymorphicPartyOf<'Inquiry'>;
 type Verb = 'send' | 'resolve';
 
-const isType = (type: InquiryType): ActionRule => ({
-  rule: { field: 'type', operator: Operator.equals, value: type },
-});
+const isType = (type: InquiryType): ActionRule => ({ rule: fieldIs('type', type) });
 
 const isPartyModel = (party: InquiryParty, model: InquiryPartyModel): ActionRule => ({
-  rule: { field: `${party}Model`, operator: Operator.equals, value: model },
+  rule: fieldIs(`${party}Model`, model),
 });
 
 // The party's relation on the inquiry is named for its party role and model: sourceOrganization,
@@ -71,7 +69,7 @@ const rulesGrantingRead = (party: InquiryParty, model: InquiryPartyModel): Actio
   if (!level.clear.length) return [rel];
   const partyKeysAreEmpty = rowIsThereAnd(
     'id',
-    ...level.clear.map((key) => isNull(`${party}${key}`)),
+    ...level.clear.map((key) => fieldIs(`${party}${key}`, null)),
   );
   return [{ all: [{ any: [isPartyModel(party, model), partyKeysAreEmpty] }, rel] }];
 };

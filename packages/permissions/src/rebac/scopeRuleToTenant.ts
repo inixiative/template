@@ -21,7 +21,8 @@ import {
 } from '@template/db/utils/polymorphicAxesOtherThanOwner';
 import { relationsToTenantOnParties } from '@template/db/utils/tenantRowsAbove';
 import { ownPartyRelationsOf } from '@template/permissions/rebac/ownPartyCheck';
-import { isNull, kindRules, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
+import { kindRules, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
+import { fieldIs } from '@template/shared/rules';
 
 const allowedKindsByTenantModel: Record<BindableOwnerModel, readonly BindableOwnerModel[]> = {
   User: ['User'],
@@ -120,8 +121,10 @@ const aboveGuardByTenantModel: Record<
     const absentTenants: Condition[] = ownerAxis
       ? []
       : [
-          ...(hasModelColumn(prismaMap, model, 'organizationId') ? [isNull('organizationId')] : []),
-          ...(hasModelColumn(prismaMap, model, 'spaceId') ? [isNull('spaceId')] : []),
+          ...(hasModelColumn(prismaMap, model, 'organizationId')
+            ? [fieldIs('organizationId', null)]
+            : []),
+          ...(hasModelColumn(prismaMap, model, 'spaceId') ? [fieldIs('spaceId', null)] : []),
         ];
     return [
       ...(absentTenants.length ? [rowIsThereAnd('id', ...absentTenants)] : []),

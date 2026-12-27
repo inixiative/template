@@ -6,8 +6,8 @@
  */
 import type { Action } from '@inixiative/transitions';
 import { FileVersionStatus } from '@template/db/generated/client/enums';
-import { fieldIs, updating } from '@template/permissions/transitions/utils';
-import { notDeleted } from '@template/shared/rules';
+import { updating } from '@template/permissions/transitions/utils';
+import { fieldIs, notDeleted } from '@template/shared/rules';
 
 const { pending, active, failed } = FileVersionStatus;
 

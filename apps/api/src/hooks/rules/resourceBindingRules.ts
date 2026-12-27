@@ -9,21 +9,20 @@ import {
   type ResourceBindingType,
   resourceBindingTypeEntries,
 } from '@template/shared/resourceBinding';
+import {
+  fieldIs,
+  fieldIsEmpty,
+  fieldIsNot,
+  fieldIsNotEmpty,
+  fieldIsOneOf,
+} from '@template/shared/rules';
 
-const isEmpty = (field: string): Condition => ({ field, operator: Operator.isEmpty, value: true });
-
-const equals = (field: string, value: string | boolean): Condition => ({
-  field,
-  operator: Operator.equals,
-  value,
-});
-
-const isNotUnique: Condition = { field: 'isUnique', operator: Operator.notEquals, value: true };
+const isNotUnique = fieldIsNot('isUnique', true);
 
 const targetMatchesOwner = (target: string, owner: string): Condition => ({
   any: [
-    isEmpty('targetModel'),
-    { all: [isEmpty(target), isEmpty(owner)] },
+    fieldIsEmpty('targetModel'),
+    { all: [fieldIsEmpty(target), fieldIsEmpty(owner)] },
     { field: target, operator: Operator.equals, path: owner },
   ],
   error: `${target} must match ${owner}`,
@@ -33,14 +32,14 @@ export const resourceBindingRules: Condition = {
   all: [
     {
       any: [
-        { all: [isEmpty('targetModel'), isEmpty('bindingType'), isNotUnique] },
+        { all: [fieldIsEmpty('targetModel'), fieldIsEmpty('bindingType'), isNotUnique] },
         ...resourceBindingTypeEntries.map(
           ({ targetModel, bindingType, type }): Condition => ({
             all: [
-              equals('targetModel', targetModel),
-              equals('bindingType', bindingType),
-              type.isUnique ? equals('isUnique', true) : isNotUnique,
-              ...(type.allowUrl ? [] : [equals('sourceModel', 'Artifact')]),
+              fieldIs('targetModel', targetModel),
+              fieldIs('bindingType', bindingType),
+              type.isUnique ? fieldIs('isUnique', true) : isNotUnique,
+              ...(type.allowUrl ? [] : [fieldIs('sourceModel', 'Artifact')]),
             ],
           }),
         ),
@@ -49,13 +48,8 @@ export const resourceBindingRules: Condition = {
     },
     {
       any: [
-        {
-          all: [
-            equals('sourceModel', 'url'),
-            { field: 'url', operator: Operator.notEmpty, value: true },
-          ],
-        },
-        { all: [equals('sourceModel', 'Artifact'), isEmpty('url')] },
+        { all: [fieldIs('sourceModel', 'url'), fieldIsNotEmpty('url')] },
+        { all: [fieldIs('sourceModel', 'Artifact'), fieldIsEmpty('url')] },
       ],
       error: 'url is set exactly when sourceModel is url',
     },
@@ -69,8 +63,8 @@ export const resourceBindingRules: Condition = {
 /** Checked against the artifact with its latest `contentType`: a row rule sees only the binding. */
 export const boundArtifactRules = ({ artifact }: ResourceBindingType): Condition => ({
   all: [
-    { field: 'kind', operator: Operator.in, value: [...artifact.kinds] },
-    ...(artifact.readAccess ? [equals('effectiveReadAccess', artifact.readAccess)] : []),
+    fieldIsOneOf('kind', artifact.kinds),
+    ...(artifact.readAccess ? [fieldIs('effectiveReadAccess', artifact.readAccess)] : []),
     ...(artifact.contentTypePrefix
       ? [
           {

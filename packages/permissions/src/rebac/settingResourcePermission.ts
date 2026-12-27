@@ -5,8 +5,8 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { Operator } from '@inixiative/json-rules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
+import { fieldIs } from '@template/shared/rules';
 import {
   SETTING_RESOURCE_MODELS,
   SETTING_TREES,
@@ -19,12 +19,10 @@ import {
 import { mapGroups } from '@template/shared/utils/mapGroups';
 import { uniqBy } from 'es-toolkit';
 
-const isKey = (key: string): ActionRule => ({
-  rule: { field: 'key', operator: Operator.equals, value: key },
-});
+const isKey = (key: string): ActionRule => ({ rule: fieldIs('key', key) });
 
 const isResourceModel = (model: SettingResourceModelName): ActionRule => ({
-  rule: { field: 'resourceModel', operator: Operator.equals, value: model },
+  rule: fieldIs('resourceModel', model),
 });
 
 /** Rule granting `action` on `resource${model}`, gated on `resourceModel === model`. */

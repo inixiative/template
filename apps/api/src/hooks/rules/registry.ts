@@ -3,8 +3,9 @@
  * @kind registry
  * @uses infrastructure:prisma
  */
-import { type Condition, Operator } from '@inixiative/json-rules';
+import type { Condition } from '@inixiative/json-rules';
 import type { ModelName } from '@template/db';
+import { fieldIsNot, fieldIsNotEmpty } from '@template/shared/rules';
 import { polymorphismRules } from '#/hooks/falsePolymorphism/toRules';
 import { fullDelegateRules } from '#/hooks/rules/fullDelegateRules';
 import { resourceBindingRules } from '#/hooks/rules/resourceBindingRules';
@@ -14,22 +15,14 @@ const both = (model: ModelName, rule: Condition): Condition =>
 
 export const userTakesNoTenantAccess: Condition = {
   any: [
-    { field: 'ownerModel', operator: Operator.notEquals, value: 'User' },
-    {
-      all: [
-        { field: 'readAccess', operator: Operator.notEquals, value: 'tenant' },
-        { field: 'operateAccess', operator: Operator.notEquals, value: 'tenant' },
-      ],
-    },
+    fieldIsNot('ownerModel', 'User'),
+    { all: [fieldIsNot('readAccess', 'tenant'), fieldIsNot('operateAccess', 'tenant')] },
   ],
   error: 'User-owned records cannot use tenant access',
 };
 
 const identityResourceRequiresProjectIntegration: Condition = {
-  any: [
-    { field: 'isIdentity', operator: Operator.notEquals, value: true },
-    { field: 'projectIntegrationId', operator: Operator.notEmpty, value: true },
-  ],
+  any: [fieldIsNot('isIdentity', true), fieldIsNotEmpty('projectIntegrationId')],
   error: 'An identity ProjectIntegrationResource requires a ProjectIntegration',
 };
 

@@ -11,8 +11,8 @@ import {
   actingAsTheRecordsIntegration,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule } from '@template/permissions/rebac/types';
-import { creating, fieldIs, updating } from '@template/permissions/transitions/utils';
-import { notDeleted } from '@template/shared/rules';
+import { creating, updating } from '@template/permissions/transitions/utils';
+import { fieldIs, notDeleted } from '@template/shared/rules';
 
 const { tracked, missing, untracked } = IntegrationResourceStatus;
 
