@@ -5,16 +5,23 @@
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
 import { db } from '@template/db';
+import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/paginate';
-import { fetchSubmodelAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
+import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
+import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceReadManyResourceBindingsRoute } from '#/modules/space/routes/spaceReadManyResourceBindings';
 
 export const spaceReadManyResourceBindingsController = makeController(
   spaceReadManyResourceBindingsRoute,
   async (c, respond) => {
+    const space = contextResource<'space'>(c);
     const { data, pagination } = await paginate(c, db.resourceBinding, {
-      where: await fetchSubmodelAdmittedRecordsWhere(c),
+      where: await fetchAdmittedRecordsWhere(c, 'resourceBinding', 'read', {
+        rootWhere: {
+          OR: [submodelOwnerWhere(c), { targetModel: 'Space', targetSpaceId: space.id }],
+        },
+      }),
     });
     return respond.ok(data, { pagination });
   },

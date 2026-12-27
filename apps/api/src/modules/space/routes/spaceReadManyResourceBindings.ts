@@ -18,5 +18,5 @@ export const spaceReadManyResourceBindingsRoute = readRoute({
   filterLens: resourceBindingListFilterLens,
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Lists ResourceBindings owned by this space. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the space see all bindings.',
+    'Lists ResourceBindings owned by this space, and those its organization bound to it. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the space see all bindings.',
 });

@@ -48,7 +48,7 @@ export const filteredListRoutes = {
   spaceReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
   spaceReadManyResourceBindings:
-    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+    'Answers with the resource bindings the caller may read (`fetchAdmittedRecordsWhere`), not a 403.',
 
   // spaceUser
   spaceUserReadManyArtifactPlacements:

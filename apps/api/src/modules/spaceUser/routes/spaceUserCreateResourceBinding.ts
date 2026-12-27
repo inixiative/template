@@ -15,6 +15,5 @@ export const spaceUserCreateResourceBindingRoute = createRoute({
   submodelPermission: 'create',
   bodySchema: resourceBindingCreateBodySchema,
   responseSchema: ResourceBindingScalarSchema,
-  description:
-    'Creates (or replaces for unique types) a ResourceBinding owned by this space member seat.',
+  description: 'Creates a ResourceBinding owned by this space member seat.',
 });

@@ -8,7 +8,7 @@ import { db, toPrismaJsonValue } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import { resourceBindingType } from '@template/shared/resourceBinding';
-import { isNil, isUndefined, omitBy, pick } from 'es-toolkit';
+import { isUndefined, omitBy, pick } from 'es-toolkit';
 import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { ownerColumns } from '#/modules/artifact/services/artifactOwner';
@@ -52,38 +52,28 @@ export const createResourceBinding = async (
   };
   const type = resourceBindingType(target.targetModel, bindingType);
 
-  return db.txn(async () => {
-    const replaced = type?.isUnique
-      ? await db.findForUpdate<ResourceBinding>(
-          'ResourceBinding',
-          { ...omitBy(ownerAsTarget, isNil), bindingType },
-          { upserting: true },
-        )
-      : [];
+  if (target.targetModel) {
+    await validateRecordPermission(
+      permix,
+      'resourceBinding',
+      { ...columns, ...target },
+      'bindToTarget',
+    );
+  }
+  if (body.sourceArtifactId) {
+    await validateResourceBindingArtifact(permix, owner, body.sourceArtifactId, type);
+  }
 
-    if (body.sourceArtifactId) {
-      await validateResourceBindingArtifact(permix, owner, body.sourceArtifactId, type);
-    }
-
-    for (const row of replaced) {
-      await validateRecordPermission(permix, 'resourceBinding', row, 'delete');
-      await db.resourceBinding.update({
-        where: { id: row.id },
-        data: { deletedAt: new Date() },
-      });
-    }
-
-    return db.resourceBinding.create({
-      data: {
-        ...columns,
-        ...target,
-        bindingType,
-        isUnique: type?.isUnique ?? false,
-        sourceModel: body.sourceModel,
-        sourceArtifactId: body.sourceArtifactId ?? null,
-        url: body.url ?? null,
-        ...resourceBindingAttributeData(body),
-      },
-    });
+  return db.resourceBinding.create({
+    data: {
+      ...columns,
+      ...target,
+      bindingType,
+      isUnique: type?.isUnique ?? false,
+      sourceModel: body.sourceModel,
+      sourceArtifactId: body.sourceArtifactId ?? null,
+      url: body.url ?? null,
+      ...resourceBindingAttributeData(body),
+    },
   });
 };

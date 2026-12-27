@@ -7,6 +7,7 @@
  */
 import type { InquiryType } from '@template/db/generated/client/enums';
 import type { PolymorphicPartyOf } from '@template/db/registries/falsePolymorphism';
+import { partyIs } from '@template/db/registries/partyConditions';
 import {
   INQUIRY_READ_LEVELS,
   INQUIRY_TYPES,
@@ -24,10 +25,6 @@ type Verb = 'send' | 'resolve';
 
 const isType = (type: InquiryType): ActionRule => ({ rule: fieldIs('type', type) });
 
-const isPartyModel = (party: InquiryParty, model: InquiryPartyModel): ActionRule => ({
-  rule: fieldIs(`${party}Model`, model),
-});
-
 // The party's relation on the inquiry is named for its party role and model: sourceOrganization,
 // targetUser, sourceSpaceUser. An action is asked on it; a rule is used as written.
 const levelRule = (rel: string, level: PartyLevel): ActionRule =>
@@ -43,7 +40,7 @@ export const inquiryPartyRule = (
   if (spec.model === 'admin') return null;
   const level = (spec as Partial<Record<Verb, PartyLevel>>)[verb];
   if (!level) return null;
-  return { all: [isPartyModel(party, spec.model), levelRule(`${party}${spec.model}`, level)] };
+  return { all: [{ rule: partyIs(party, spec.model) }, levelRule(`${party}${spec.model}`, level)] };
 };
 
 const partyRules = (
@@ -71,7 +68,7 @@ const rulesGrantingRead = (party: InquiryParty, model: InquiryPartyModel): Actio
     'id',
     ...level.clear.map((key) => fieldIs(`${party}${key}`, null)),
   );
-  return [{ all: [{ any: [isPartyModel(party, model), partyKeysAreEmpty] }, rel] }];
+  return [{ all: [{ any: [{ rule: partyIs(party, model) }, partyKeysAreEmpty] }, rel] }];
 };
 
 // db:Inquiry, built from the party declarations: send is a source party's level for that type,

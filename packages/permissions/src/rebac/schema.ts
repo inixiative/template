@@ -5,6 +5,7 @@
  * @uses none
  */
 import { ContactSource, IntegrationResourceStatus } from '@template/db/generated/client/enums';
+import { partyIs } from '@template/db/registries/partyConditions';
 import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import {
   artifactPermissionResourcePermission,
@@ -49,7 +50,7 @@ const emailResourceActions: ResourcePermission['actions'] = {
       'operate',
       memberOwnedRead,
       {
-        all: [actorIsAuthenticated, { rule: fieldIs('ownerModel', 'default') }],
+        all: [actorIsAuthenticated, { rule: partyIs('owner', 'default') }],
       },
     ],
   },

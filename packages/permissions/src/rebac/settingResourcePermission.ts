@@ -5,6 +5,7 @@
  * @partOf primitive:authz
  * @uses none
  */
+import { partyIs } from '@template/db/registries/partyConditions';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { fieldIs } from '@template/shared/rules';
 import {
@@ -21,16 +22,12 @@ import { uniqBy } from 'es-toolkit';
 
 const isKey = (key: string): ActionRule => ({ rule: fieldIs('key', key) });
 
-const isResourceModel = (model: SettingResourceModelName): ActionRule => ({
-  rule: fieldIs('resourceModel', model),
-});
-
 /** Rule granting `action` on `resource${model}`, gated on `resourceModel === model`. */
 export const settingResourceModelRule = (
   model: SettingResourceModelName,
   action: SettingPermissionAction,
 ): ActionRule => ({
-  all: [isResourceModel(model), { rel: `resource${model}`, action }],
+  all: [{ rule: partyIs('resource', model) }, { rel: `resource${model}`, action }],
 });
 
 type SettingOfModel = { model: SettingResourceModelName; definition: SettingDefinition };

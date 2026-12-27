@@ -6,10 +6,11 @@
  */
 import { type Condition, Operator } from '@inixiative/json-rules';
 import { makeKindRules, ruleFieldEqualsPath } from '@inixiative/permissions';
+import { partyIsOneOf } from '@template/db/registries/partyConditions';
 import { ActorModel, schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
-import { fieldIs, fieldIsOneOf } from '@template/shared/rules';
+import { fieldIs } from '@template/shared/rules';
 
 export const privilegedRoles = ['owner', 'admin'];
 export const unprivilegedRoles = roleHierarchy.filter((role) => !privilegedRoles.includes(role));
@@ -71,7 +72,7 @@ export const actingAsTheRecordsIntegration: ActionRule = kind.ruleForEachKind(
 );
 
 export const ownerModelIsOneOf = (owners: OwnerModel[], at = ''): ActionRule => ({
-  rule: fieldIsOneOf(`${at}ownerModel`, owners),
+  rule: partyIsOneOf('owner', owners, at),
 });
 
 export const actorMayPerformActionOnOwner = (

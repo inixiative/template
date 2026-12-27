@@ -20,6 +20,7 @@ import {
   createResourceBinding,
   createSpace,
   createSpaceUser,
+  createToken,
   createUser,
 } from '@template/db/test';
 import { clearRulesCache, setRulesCache } from '#/hooks/rules/registry';
@@ -494,7 +495,7 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
-      // Owner-target isolation: Organization cannot squat on Space or OrganizationUser slots (or foreign spaces)
+      // The caller needs permission on the target: another tenant and a member's own slot are refused
       const otherOrganization = (await createOrganization()).entity;
       const otherSpace = (await createSpace({}, { organization: otherOrganization })).entity;
       expect(
@@ -510,25 +511,13 @@ describe('ResourceBinding routes and invariants', () => {
             }),
           )
         ).status,
-      ).toBe(422);
-      expect(
-        (
-          await adminFetch(
-            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              targetModel: 'Space',
-              targetSpaceId: space.id,
-              bindingType: 'logo',
-              sourceModel: 'url',
-              url: 'https://cdn.example.com/child-space-logo.png',
-            }),
-          )
-        ).status,
-      ).toBe(422);
+      ).toBe(403);
       expect(
         (
           await adminFetch(
             post(`/api/v1/organization/${organization.id}/resourceBindings`, {
               targetModel: 'OrganizationUser',
+              targetOrganizationId: organization.id,
               targetUserId: member.id,
               bindingType: 'avatar',
               sourceModel: 'url',
@@ -536,8 +525,8 @@ describe('ResourceBinding routes and invariants', () => {
             }),
           )
         ).status,
-      ).toBe(422);
-      // Mismatched member target on Organization route returns 422
+      ).toBe(403);
+      // A target that does not exist is refused the same way
       expect(
         (
           await adminFetch(
@@ -550,7 +539,7 @@ describe('ResourceBinding routes and invariants', () => {
             }),
           )
         ).status,
-      ).toBe(422);
+      ).toBe(403);
 
       const strangerAvatar = await parseSuccessBody<ResourceBinding>(
         await strangerFetch(
@@ -572,7 +561,7 @@ describe('ResourceBinding routes and invariants', () => {
             }),
           )
         ).status,
-      ).toBe(422);
+      ).toBe(403);
       expect(
         await db.resourceBinding.findFirst({ where: { id: strangerAvatar.data.id } }),
       ).not.toBeNull();
@@ -601,7 +590,7 @@ describe('ResourceBinding routes and invariants', () => {
             }),
           )
         ).status,
-      ).toBe(422);
+      ).toBe(403);
       expect(
         await db.resourceBinding.findFirst({ where: { id: otherOrganizationLogo.id } }),
       ).not.toBeNull();
@@ -905,7 +894,7 @@ describe('ResourceBinding routes and invariants', () => {
   });
 
   describe('unique soft-delete+create, concurrency, orderedList, audit, and cascade', () => {
-    it('replaces unique bindings via soft-delete + fresh create (no stale mediaSettings) and serializes concurrent binds', async () => {
+    it('refuses a second unique binding until the first is deleted, and lets one of two concurrent binds through', async () => {
       const first = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
@@ -917,15 +906,17 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       );
-      const second = await parseSuccessBody<ResourceBinding>(
-        await adminFetch(
+      const secondLogo = () =>
+        adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
             bindingType: 'logo',
             sourceModel: 'url',
             url: 'https://cdn.example.com/logo-2.png',
           }),
-        ),
-      );
+        );
+      expect((await secondLogo()).status).toBe(409);
+      expect((await adminFetch(del(`/api/v1/resourceBinding/${first.data.id}`))).status).toBe(204);
+      const second = await parseSuccessBody<ResourceBinding>(await secondLogo());
 
       // Fresh edge: new id, no stale mediaSettings/conditions, old row tombstoned
       expect(second.data.id).not.toBe(first.data.id);
@@ -951,7 +942,7 @@ describe('ResourceBinding routes and invariants', () => {
       expect(revivedLogo?.id).toBe(second.data.id);
       expect(revivedLogo?.deletedAt).toBeNull();
 
-      // Soft-deleting and reviving the Organization after a prior logo replacement revives cleanly with one active logo
+      // Soft-deleting and reviving the Organization after an earlier logo was deleted revives cleanly with one active logo
       await db.organization.update({
         where: { id: organization.id },
         data: { deletedAt: new Date() },
@@ -985,8 +976,7 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       ]);
-      expect(resA.status).toBe(201);
-      expect(resB.status).toBe(201);
+      expect([resA.status, resB.status].sort()).toEqual([201, 409]);
 
       const notDeletedSpaceLogos = await db.resourceBinding.findMany({
         where: { targetModel: 'Space', targetSpaceId: space.id, bindingType: 'logo' },
@@ -1133,33 +1123,119 @@ describe('ResourceBinding routes and invariants', () => {
       }
     });
 
-    it('keeps the current logo when a bind naming another organization is refused', async () => {
-      const path = `/api/v1/organization/${organization.id}/resourceBindings`;
+    it('an organization locks a logo on its space, and only the organization unsets it', async () => {
+      const spaceOwner = (await createUser()).entity;
+      const organizationUser = (
+        await createOrganizationUser({ role: 'member' }, { organization, user: spaceOwner })
+      ).entity;
+      const spaceUser = (
+        await createSpaceUser(
+          { role: 'owner' },
+          { organization, space, user: spaceOwner, organizationUser },
+        )
+      ).entity;
+      const spaceOwnerFetch = createTestApp({
+        mount,
+        mockUser: spaceOwner,
+        mockOrganizationUsers: [organizationUser],
+        mockSpaceUsers: [spaceUser],
+      }).fetch;
+      const organizationAdminOnly = (await createUser()).entity;
+      const adminOnlySeat = (
+        await createOrganizationUser(
+          { role: 'admin' },
+          { organization, user: organizationAdminOnly },
+        )
+      ).entity;
+      const organizationAdminOnlyFetch = createTestApp({
+        mount,
+        mockUser: organizationAdminOnly,
+        mockOrganizationUsers: [adminOnlySeat],
+      }).fetch;
+
       const logo = {
         bindingType: 'logo',
         sourceModel: 'url',
         url: 'https://cdn.example.com/logo.png',
       };
-      const current = await parseSuccessBody<ResourceBinding>(await adminFetch(post(path, logo)));
-      const otherOrganization = (await createOrganization()).entity;
-      const refused = await adminFetch(
-        post(path, {
-          ...logo,
-          targetModel: 'Organization',
-          targetOrganizationId: otherOrganization.id,
-        }),
-      );
-      expect(refused.status).toBe(422);
+      const onSpace = {
+        ...logo,
+        targetModel: 'Space',
+        targetOrganizationId: organization.id,
+        targetSpaceId: space.id,
+      };
+      const organizationPath = `/api/v1/organization/${organization.id}/resourceBindings`;
+      const spacePath = `/api/v1/space/${space.id}/resourceBindings`;
 
-      const read = await adminFetch(get(`/api/v1/resourceBinding/${current.data.id}`));
-      expect(read.status).toBe(200);
-      const audits = await db.auditLog.findMany({
-        where: auditHistoryWhere({
-          model: AuditSubjectModel.ResourceBinding,
-          id: current.data.id,
-        }),
+      const spaceLogo = await parseSuccessBody<ResourceBinding>(
+        await spaceOwnerFetch(post(spacePath, logo)),
+      );
+      expect((await ownerFetch(post(organizationPath, onSpace))).status).toBe(409);
+      expect((await ownerFetch(del(`/api/v1/resourceBinding/${spaceLogo.data.id}`))).status).toBe(
+        204,
+      );
+
+      // An organization admin with no role on the space cannot act for it
+      expect((await organizationAdminOnlyFetch(post(organizationPath, onSpace))).status).toBe(403);
+      const locked = await parseSuccessBody<ResourceBinding>(
+        await ownerFetch(post(organizationPath, onSpace)),
+      );
+      expect(locked.data).toMatchObject({
+        ownerModel: 'Organization',
+        spaceId: null,
+        targetModel: 'Space',
+        targetSpaceId: space.id,
       });
-      expect(audits).toHaveLength(1);
+
+      expect((await spaceOwnerFetch(post(spacePath, logo))).status).toBe(409);
+      const lockedPath = `/api/v1/resourceBinding/${locked.data.id}`;
+      expect((await spaceOwnerFetch(del(lockedPath))).status).toBe(403);
+      expect((await spaceOwnerFetch(patch(lockedPath, { order: 1 }))).status).toBe(403);
+      const listed = await parseSuccessBody<ResourceBinding[]>(await anonFetch(get(spacePath)));
+      expect(listed.data.map((row) => row.id)).toEqual([locked.data.id]);
+
+      expect((await ownerFetch(del(lockedPath))).status).toBe(204);
+      expect((await spaceOwnerFetch(post(spacePath, logo))).status).toBe(201);
+    });
+
+    it("an organization token acts on the organization's space, up to its own role", async () => {
+      const onSpace = {
+        bindingType: 'banner',
+        sourceModel: 'url',
+        url: 'https://cdn.example.com/banner.png',
+        targetModel: 'Space',
+        targetOrganizationId: organization.id,
+        targetSpaceId: space.id,
+      };
+      for (const [role, status] of [
+        ['admin', 403],
+        ['owner', 201],
+      ] as const) {
+        const token = (
+          await createToken({ ownerModel: 'Organization', role, userId: null }, { organization })
+        ).entity;
+        const { fetch: tokenFetch } = createTestApp({ mount, mockToken: token as never });
+        const response = await tokenFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, onSpace),
+        );
+        expect(response.status).toBe(status);
+      }
+    });
+
+    it("refuses a binding on someone else's slot at the row rules, whoever writes it", async () => {
+      await expect(
+        createResourceBinding({
+          ownerModel: 'Organization',
+          organizationId: organization.id,
+          targetModel: 'OrganizationUser',
+          targetOrganizationId: organization.id,
+          targetUserId: member.id,
+          bindingType: 'avatar',
+          isUnique: true,
+          sourceModel: 'url',
+          url: 'https://cdn.example.com/squat.png',
+        }),
+      ).rejects.toThrow(/target must be the owner, or a space of the owner organization/);
     });
 
     it('refuses to bind an owner root container', async () => {

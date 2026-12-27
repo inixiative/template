@@ -15,6 +15,5 @@ export const organizationCreateResourceBindingRoute = createRoute({
   submodelPermission: 'create',
   bodySchema: resourceBindingCreateBodySchema,
   responseSchema: ResourceBindingScalarSchema,
-  description:
-    'Creates (or replaces for unique types) a ResourceBinding owned by this organization.',
+  description: 'Creates a ResourceBinding owned by this organization.',
 });

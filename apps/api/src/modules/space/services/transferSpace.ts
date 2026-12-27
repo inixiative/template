@@ -41,6 +41,10 @@ export const transferSpace = async ({
         data: { deletedAt: transferredAt },
       }),
     );
+    await db.resourceBinding.updateManyAndReturn({
+      where: { ownerModel: 'Organization', targetSpaceId: spaceId },
+      data: { deletedAt: transferredAt },
+    });
     await db.spaceUser.updateManyAndReturn({
       where: {
         spaceId,

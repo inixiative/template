@@ -5,6 +5,7 @@
  * @uses none
  */
 import { type Condition, Operator } from '@inixiative/json-rules';
+import { partyIs, partyIsEmpty } from '@template/db/registries/partyConditions';
 import {
   type ResourceBindingType,
   resourceBindingTypeEntries,
@@ -19,27 +20,42 @@ import {
 
 const isNotUnique = fieldIsNot('isUnique', true);
 
-const targetMatchesOwner = (target: string, owner: string): Condition => ({
+const fieldsMatch = (field: string, path: string): Condition => ({
   any: [
-    fieldIsEmpty('targetModel'),
-    { all: [fieldIsEmpty(target), fieldIsEmpty(owner)] },
-    { field: target, operator: Operator.equals, path: owner },
+    { all: [fieldIsEmpty(field), fieldIsEmpty(path)] },
+    { field, operator: Operator.equals, path },
   ],
-  error: `${target} must match ${owner}`,
 });
+
+const targetIsOwner: Condition = {
+  all: [
+    fieldsMatch('targetModel', 'ownerModel'),
+    fieldsMatch('targetUserId', 'userId'),
+    fieldsMatch('targetOrganizationId', 'organizationId'),
+    fieldsMatch('targetSpaceId', 'spaceId'),
+  ],
+};
+
+const targetIsSpaceOfOwnerOrganization: Condition = {
+  all: [
+    partyIs('owner', 'Organization'),
+    partyIs('target', 'Space'),
+    fieldsMatch('targetOrganizationId', 'organizationId'),
+  ],
+};
 
 export const resourceBindingRules: Condition = {
   all: [
     {
       any: [
-        { all: [fieldIsEmpty('targetModel'), fieldIsEmpty('bindingType'), isNotUnique] },
+        { all: [partyIsEmpty('target'), fieldIsEmpty('bindingType'), isNotUnique] },
         ...resourceBindingTypeEntries.map(
           ({ targetModel, bindingType, type }): Condition => ({
             all: [
-              fieldIs('targetModel', targetModel),
+              partyIs('target', targetModel),
               fieldIs('bindingType', bindingType),
               type.isUnique ? fieldIs('isUnique', true) : isNotUnique,
-              ...(type.allowUrl ? [] : [fieldIs('sourceModel', 'Artifact')]),
+              ...(type.allowUrl ? [] : [partyIs('source', 'Artifact')]),
             ],
           }),
         ),
@@ -48,15 +64,15 @@ export const resourceBindingRules: Condition = {
     },
     {
       any: [
-        { all: [fieldIs('sourceModel', 'url'), fieldIsNotEmpty('url')] },
-        { all: [fieldIs('sourceModel', 'Artifact'), fieldIsEmpty('url')] },
+        { all: [partyIs('source', 'url'), fieldIsNotEmpty('url')] },
+        { all: [partyIs('source', 'Artifact'), fieldIsEmpty('url')] },
       ],
       error: 'url is set exactly when sourceModel is url',
     },
-    targetMatchesOwner('targetModel', 'ownerModel'),
-    targetMatchesOwner('targetUserId', 'userId'),
-    targetMatchesOwner('targetOrganizationId', 'organizationId'),
-    targetMatchesOwner('targetSpaceId', 'spaceId'),
+    {
+      any: [partyIsEmpty('target'), targetIsOwner, targetIsSpaceOfOwnerOrganization],
+      error: 'target must be the owner, or a space of the owner organization',
+    },
   ],
 };
 
