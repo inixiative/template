@@ -65,6 +65,7 @@ export type InquiryService<
   ): Promise<InquiryAutoResolution<TResolution, TResolutionInput> | void>;
   unique?: 'targeted' | 'untargeted';
   defaultExpirationDays?: number;
+  disabled?: boolean;
   // Optional: when redactUser scrubs a user's source/target on an inquiry,
   // call this to scrub PII inside `content` for this inquiry type. Probably
   // keyed off source/target model (different sources contain different

@@ -20,6 +20,7 @@ import { resolveInquiryTarget } from '#/modules/inquiry/services/resolveInquiryT
 import { sendInquiry } from '#/modules/inquiry/services/sendInquiry';
 import { validateInquiryPreCreate } from '#/modules/inquiry/services/validateInquiryPreCreate';
 import { validateInquiryTypeAcceptsSourceAndTargetModels } from '#/modules/inquiry/validations/validateInquiryTypeAcceptsSourceAndTargetModels';
+import { validateInquiryTypeEnabled } from '#/modules/inquiry/validations/validateInquiryTypeEnabled';
 
 type InquiryCreateBody = Omit<
   z.output<typeof inquiryCreateBodySchema>,
@@ -33,6 +34,7 @@ export const createInquiry = async (
   const { targetEmail: _targetEmail, status, ...body } = c.req.valid('json');
 
   const service = inquiryServices[body.type];
+  validateInquiryTypeEnabled(service, body.type);
   const content = service.contentSchema.parse(body.content);
   validateInquiryTypeAcceptsSourceAndTargetModels(body.type, source.sourceModel, body.targetModel);
   const target = await resolveInquiryTarget(c);

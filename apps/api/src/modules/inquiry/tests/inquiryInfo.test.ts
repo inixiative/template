@@ -11,6 +11,7 @@ type InquiryTypeInfo = {
   targets: string[];
   unique: string | null;
   defaultExpirationDays: number | null;
+  disabled: boolean;
   content: { properties?: Record<string, { enum?: string[] }>; required?: string[] };
   resolutionInput: { properties?: Record<string, unknown> };
   resolution: { properties?: Record<string, unknown> };
@@ -40,7 +41,9 @@ describe('GET /api/v1/inquiry/info', () => {
       expect(types[type]!.targets).toEqual(targets.map(({ model }) => model));
       expect(types[type]!.unique).toBe(handler.unique ?? null);
       expect(types[type]!.defaultExpirationDays).toBe(handler.defaultExpirationDays ?? null);
+      expect(types[type]?.disabled).toBe(Boolean(handler.disabled));
     }
+    expect(types.transferSpace?.disabled).toBe(true);
   });
 
   it('describes content, resolution input and stored resolution as JSON Schema', async () => {

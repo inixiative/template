@@ -15,6 +15,6 @@ export const spacesItem: NavItem = {
     permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
   items: [
     { label: 'Applications', path: '/applications' },
-    { label: 'Incoming Transfers', path: '/incomingTransfers' },
+    // Incoming Transfers hidden while transferSpace is disabled (tickets/FEAT-040-transfer-space-merge-org-merge-user.md)
   ],
 };

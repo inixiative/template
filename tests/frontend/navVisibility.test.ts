@@ -71,7 +71,7 @@ for (const [app, config] of Object.entries({ web, admin })) {
       });
     }
 
-    it('checks the parent organization for organization settings inside a space', async () => {
+    it('hides disabled transfer nav items even for an organization owner inside a space', async () => {
       useAppStore.setState({
         tenant: { ...initial.tenant, context: { type: 'space', organization, space } },
       });
@@ -83,7 +83,8 @@ for (const [app, config] of Object.entries({ web, admin })) {
       const view = await renderNavigation(config);
       act(() => view.getByLabelText('Expand Settings').click());
       expect(view.queryByText('Auth Providers')).toBeNull();
-      expect(view.getByText('Transfer')).toBeDefined();
+      expect(view.queryByText('Transfer')).toBeNull();
+      expect(view.queryByText('Incoming Transfers')).toBeNull();
       expect(view.queryByText('Update')).toBeNull();
     });
   });
