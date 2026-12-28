@@ -18,6 +18,7 @@ import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVe
 import { resolveInquiry } from '#/modules/inquiry/services/resolveInquiry';
 import type { Inquiry } from '#/modules/inquiry/services/types';
 import { validateInquiryIsSendable } from '#/modules/inquiry/validations/validateInquiryStatus';
+import { validateInquiryTypeEnabled } from '#/modules/inquiry/validations/validateInquiryTypeEnabled';
 import type { AppEnv } from '#/types/appEnv';
 
 export const sendInquiry = async (
@@ -43,6 +44,7 @@ export const sendInquiry = async (
           throw makeError({ status: 400, message: 'Target must be set before sending' });
 
         const service = inquiryServices[fresh.type];
+        validateInquiryTypeEnabled(service, fresh.type);
         if (service.handleSend) {
           await service.handleSend(c, fresh, service.contentSchema.parse(fresh.content));
         }

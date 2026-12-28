@@ -174,7 +174,7 @@ describe('POST /api/v1/space/:id/inquiries', () => {
     expect(data.targetModel).toBe(InquiryResourceModel.admin);
   });
 
-  it('creates a transferSpace inquiry targeting another organization', async () => {
+  it('rejects creating a transferSpace inquiry while transferSpace is disabled', async () => {
     const response = await fetch(
       post(`/api/v1/space/${space.id}/inquiries`, {
         type: InquiryType.transferSpace,
@@ -183,14 +183,8 @@ describe('POST /api/v1/space/:id/inquiries', () => {
         content: {},
       }),
     );
-    const { data } = await parseSuccessBody<Inquiry>(response);
 
-    expect(response.status).toBe(201);
-    expect(data.type).toBe(InquiryType.transferSpace);
-    expect(data.sourceModel).toBe(InquiryResourceModel.Space);
-    expect(data.sourceSpaceId).toBe(space.id);
-    expect(data.targetModel).toBe(InquiryResourceModel.Organization);
-    expect(data.targetOrganizationId).toBe(targetOrg.id);
+    expect(response.status).toBe(422);
   });
 });
 

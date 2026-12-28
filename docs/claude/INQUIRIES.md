@@ -310,7 +310,7 @@ Why: an approval is the approver's own answer, kept beside the request, never a 
 | `inviteOrganizationUser` | Organization | User | `targeted` | 30 days | Creates `OrganizationUser`, or revives the user's removed one (`revive`) with the invited role |
 | `createSpace` | Organization | admin | — | 90 days | Creates `Space` under source org |
 | `updateSpace` | Space | admin | `untargeted` | 90 days | Updates `Space` with content fields |
-| `transferSpace` | Space | Organization | `untargeted` | 30 days | Moves the space and everything keyed to it into the target org; see *Transferring a space* |
+| `transferSpace` *(currently disabled — see `tickets/FEAT-040-transfer-space-merge-org-merge-user.md`)* | Space | Organization | `untargeted` | 30 days | Moves the space and everything keyed to it into the target org; see *Transferring a space* |
 | `transferArtifact` | User, Organization, Space | User, Organization, Space | — | 30 days | Moves an artifact between owners, optionally retaining read tracking for the source |
 | `changeEntitlements` | User | Token, Integration | `targeted` | 30 days | Adds and removes the target's entitlements through `changeEntitlements`; see *Asking to change a record's entitlements* |
 

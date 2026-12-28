@@ -24,6 +24,7 @@ import {
 import { memberSelfGrant, toEntitlementEntry } from '@template/permissions';
 import { inquiryRouter } from '#/modules/inquiry';
 import { spaceRouter } from '#/modules/space';
+import { transferSpace } from '#/modules/space/services/transferSpace';
 import { createTestApp } from '#tests/createTestApp';
 import { post } from '#tests/utils/request';
 
@@ -153,19 +154,39 @@ describe('handler: transferSpace', () => {
 
   const withDeleted = <T>(read: () => Promise<T>) => db.withDeleted(read);
 
-  it('rejects a second open transfer for the same space, even to a different target org', async () => {
-    await transferInquiry(space, targetOrg1);
-
-    const response = await ownerFetch(
+  it('rejects creating, sending, and approving transferSpace inquiries while disabled', async () => {
+    const createRes = await ownerFetch(
       post(`/api/v1/space/${space.id}/inquiries`, {
         type: InquiryType.transferSpace,
         targetModel: InquiryResourceModel.Organization,
-        targetOrganizationId: targetOrg2.id,
+        targetOrganizationId: targetOrg1.id,
         content: {},
       }),
     );
+    expect(createRes.status).toBe(422);
 
-    expect(response.status).toBe(409);
+    const { entity: draft } = await createInquiry({
+      type: InquiryType.transferSpace,
+      status: InquiryStatus.draft,
+      sourceModel: InquiryResourceModel.Space,
+      sourceOrganizationId: space.organizationId,
+      sourceSpaceId: space.id,
+      targetModel: InquiryResourceModel.Organization,
+      targetOrganizationId: targetOrg1.id,
+      content: {},
+    });
+    const sendRes = await adminFetch(
+      post(`/api/v1/inquiry/${draft.id}/send`, {
+        expectedUpdatedAt: new Date(draft.updatedAt).toISOString(),
+      }),
+    );
+    expect(sendRes.status).toBe(422);
+
+    const approveRes = await resolve(await transferInquiry(space, targetOrg1), 'approved');
+    expect(approveRes.status).toBe(422);
+    expect((await db.space.findUniqueOrThrow({ where: { id: space.id } })).organizationId).toBe(
+      org.id,
+    );
   });
 
   describe('approve', () => {
@@ -264,8 +285,7 @@ describe('handler: transferSpace', () => {
         async () => kept.integration,
       );
 
-      const response = await resolve(await transferInquiry(freshSpace, targetOrg1), 'approved');
-      expect(response.status).toBe(200);
+      await transferSpace({ spaceId: freshSpace.id, organizationId: targetOrg1.id });
     });
 
     it('clears the cached rows the transfer re-keyed', async () => {
@@ -489,9 +509,10 @@ describe('handler: transferSpace', () => {
     await createSpace({ slug: freshSpace.slug }, { organization: targetOrg2 });
     const member = await memberWithRows(freshSpace);
 
-    const response = await resolve(await transferInquiry(freshSpace, targetOrg2), 'approved');
+    await expect(
+      transferSpace({ spaceId: freshSpace.id, organizationId: targetOrg2.id }),
+    ).rejects.toMatchObject({ status: 409 });
 
-    expect(response.status).toBe(409);
     expect(
       (await db.space.findUniqueOrThrow({ where: { id: freshSpace.id } })).organizationId,
     ).toBe(org.id);
@@ -500,33 +521,36 @@ describe('handler: transferSpace', () => {
     ).toMatchObject({ organizationId: org.id, deletedAt: null });
   });
 
-  it('an approver renames a space whose slug the target org already holds', async () => {
+  it('renames a space whose slug the target org already holds', async () => {
     const { entity: freshSpace } = await createSpace({}, { organization: org });
     await createSpace({ slug: freshSpace.slug }, { organization: targetOrg2 });
     const slug = `${freshSpace.slug}-moved`;
 
-    const response = await resolve(await transferInquiry(freshSpace, targetOrg2), 'approved', {
+    const moved = await transferSpace({
+      spaceId: freshSpace.id,
+      organizationId: targetOrg2.id,
       slug,
     });
 
-    expect(response.status).toBe(200);
+    expect(moved).toMatchObject({ organizationId: targetOrg2.id, slug });
     expect(await db.space.findUniqueOrThrow({ where: { id: freshSpace.id } })).toMatchObject({
       organizationId: targetOrg2.id,
       slug,
     });
-    const body = (await response.json()) as { data: { resolution: Record<string, unknown> } };
-    expect(body.data.resolution).toMatchObject({ slug });
   });
 
   it('refuses a rename onto a slug the target org already holds', async () => {
     const { entity: freshSpace } = await createSpace({}, { organization: org });
     const { entity: taken } = await createSpace({}, { organization: targetOrg2 });
 
-    const response = await resolve(await transferInquiry(freshSpace, targetOrg2), 'approved', {
-      slug: taken.slug,
-    });
+    await expect(
+      transferSpace({
+        spaceId: freshSpace.id,
+        organizationId: targetOrg2.id,
+        slug: taken.slug,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
 
-    expect(response.status).toBe(409);
     expect(await db.space.findUniqueOrThrow({ where: { id: freshSpace.id } })).toMatchObject({
       organizationId: org.id,
       slug: freshSpace.slug,

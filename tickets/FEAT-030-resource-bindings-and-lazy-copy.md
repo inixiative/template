@@ -21,5 +21,5 @@
 
 ## Deferred to separate PRs
 
-- `transferSpace` cross-organization grant/placement policy & cross-scope submit/adopt workflow (separate transfer PR).
+- `transferSpace` cross-organization grant/placement policy & cross-scope submit/adopt workflow (tracked in `tickets/FEAT-040-transfer-space-merge-org-merge-user.md`; `transferSpace` is disabled until then).
 - `CustomerRelationship` bindings & per-relationship retention setting overrides.

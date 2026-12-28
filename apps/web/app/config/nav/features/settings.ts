@@ -82,12 +82,6 @@ export const settingsItem: NavItem = {
         !!context.space &&
         permissions.check(...permissionCheckTargetForTenantContext(context), 'manage'),
     },
-    {
-      label: 'Transfer',
-      path: '/transfer',
-      icon: 'lucide:arrow-right-left',
-      access: (permissions, context) =>
-        !!context.space && ownsContextOrganization(permissions, context),
-    },
+    // Transfer hidden while transferSpace is disabled (tickets/FEAT-040-transfer-space-merge-org-merge-user.md)
   ],
 };

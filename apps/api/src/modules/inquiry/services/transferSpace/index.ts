@@ -17,6 +17,8 @@ export const transferSpaceService: InquiryService<
   resolutionSchema: transferSpaceResolutionInputSchema,
   unique: 'untargeted',
   defaultExpirationDays: 30,
+  // why: space transfer is disabled until cross-tenant reparenting and entity merges are built together (tickets/FEAT-040-transfer-space-merge-org-merge-user.md).
+  disabled: true,
 
   handleApprove: async (_c, inquiry, content, response) => {
     const moved = await transferSpace({

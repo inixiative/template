@@ -27,6 +27,9 @@ export const inquiryTypeInfoSchema = z.object({
     .int()
     .nullable()
     .describe('Days from sending until it expires. `null`: it never expires.'),
+  disabled: z
+    .boolean()
+    .describe('When `true`, this inquiry type cannot be created, sent, or approved.'),
   content: jsonSchemaResponseSchema.describe(
     'JSON Schema of `content` in a create or update body.',
   ),

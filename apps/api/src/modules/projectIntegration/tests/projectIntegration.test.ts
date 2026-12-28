@@ -11,16 +11,9 @@ import type {
   SpaceUser,
   User,
 } from '@template/db/generated/client/client';
-import {
-  AuditAction,
-  AuditSubjectModel,
-  InquiryStatus,
-  InquiryType,
-  Role,
-} from '@template/db/generated/client/enums';
+import { AuditAction, AuditSubjectModel, Role } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
-  createInquiry,
   createIntegration,
   createIntegrationFamily,
   createOrganization,
@@ -32,7 +25,6 @@ import {
   createUser,
 } from '@template/db/test';
 import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
-import { inquiryRouter } from '#/modules/inquiry';
 import { integrationRouter } from '#/modules/integration';
 import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
@@ -41,6 +33,7 @@ import {
   adminProjectIntegrationRouter,
   projectIntegrationRouter,
 } from '#/modules/projectIntegration';
+import { transferSpace } from '#/modules/space/services/transferSpace';
 import { createTestApp } from '#tests/createTestApp';
 import { del, get, parseSuccessBody, post } from '#tests/utils/request';
 
@@ -60,7 +53,6 @@ const appFor = (
       (app) => app.route('/api/v1/organizationUser', organizationUserRouter),
       (app) => app.route('/api/v1/integration', integrationRouter),
       (app) => app.route('/api/v1/projectIntegration', projectIntegrationRouter),
-      (app) => app.route('/api/v1/inquiry', inquiryRouter),
       (app) => app.route('/api/admin/projectIntegration', adminProjectIntegrationRouter),
     ],
   });
@@ -468,11 +460,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
   });
 
   it('space transfer from Org A to Org B tombstones Org A ProjectIntegration links while preserving space-scoped integration links', async () => {
-    const { entity: orgBOwnerMember, context: orgBCtx } = await createOrganizationUser({
-      role: Role.owner,
-    });
-    const orgB = orgBCtx.organization;
-    const orgBApp = appFor(orgBCtx.user, [orgBOwnerMember]);
+    const { entity: orgB } = await createOrganization();
 
     const { entity: spaceProject } = await createProject({
       ownerModel: 'Space',
@@ -494,26 +482,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       { project: spaceProject, integration: spaceIntegration },
     );
 
-    const { entity: transferInquiry } = await createInquiry({
-      type: InquiryType.transferSpace,
-      status: InquiryStatus.sent,
-      sourceModel: 'Space',
-      sourceId: space.id,
-      sourceOrganizationId: organization.id,
-      sourceSpaceId: space.id,
-      targetModel: 'Organization',
-      targetId: orgB.id,
-      targetOrganizationId: orgB.id,
-      content: { slug: space.slug },
-    });
-
-    const resolveRes = await orgBApp.fetch(
-      post(`/api/v1/inquiry/${transferInquiry.id}/resolve`, {
-        expectedUpdatedAt: new Date(transferInquiry.updatedAt).toISOString(),
-        status: InquiryStatus.approved,
-      }),
-    );
-    expect(resolveRes.status).toBe(200);
+    await transferSpace({ spaceId: space.id, organizationId: orgB.id });
 
     // Org A integration link is tombstoned; Space integration link survives in Org B!
     const notDeletedOrgLink = await db.projectIntegration.findFirst({
@@ -789,11 +758,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
   it('reconnecting a deleted OrganizationUser integration never revives a link to a space project transferred to another organization', async () => {
     INTEGRATION_ONE_PER.linear = ['owner', 'projectPerUser'];
     try {
-      const { entity: orgBOwnerMember, context: orgBCtx } = await createOrganizationUser({
-        role: Role.owner,
-      });
-      const orgB = orgBCtx.organization;
-      const orgBApp = appFor(orgBCtx.user, [orgBOwnerMember]);
+      const { entity: orgB } = await createOrganization();
 
       const { entity: spaceProject } = await createProject({
         ownerModel: 'Space',
@@ -816,25 +781,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
         data: { deletedAt: new Date() },
       });
 
-      const { entity: transferInquiry } = await createInquiry({
-        type: InquiryType.transferSpace,
-        status: InquiryStatus.sent,
-        sourceModel: 'Space',
-        sourceId: space.id,
-        sourceOrganizationId: organization.id,
-        sourceSpaceId: space.id,
-        targetModel: 'Organization',
-        targetId: orgB.id,
-        targetOrganizationId: orgB.id,
-        content: { slug: space.slug },
-      });
-      const resolveRes = await orgBApp.fetch(
-        post(`/api/v1/inquiry/${transferInquiry.id}/resolve`, {
-          expectedUpdatedAt: new Date(transferInquiry.updatedAt).toISOString(),
-          status: InquiryStatus.approved,
-        }),
-      );
-      expect(resolveRes.status).toBe(200);
+      await transferSpace({ spaceId: space.id, organizationId: orgB.id });
 
       const reviveRes = await ownerApp.fetch(
         post(`/api/v1/organizationUser/${ownerMember.id}/integrations`, {

@@ -15,6 +15,7 @@ import { computeExpiresAt } from '#/modules/inquiry/services/computeExpiresAt';
 import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVersion';
 import type { Inquiry } from '#/modules/inquiry/services/types';
 import { validateInquiryIsResolvable } from '#/modules/inquiry/validations/validateInquiryStatus';
+import { validateInquiryTypeEnabled } from '#/modules/inquiry/validations/validateInquiryTypeEnabled';
 import type { AppEnv } from '#/types/appEnv';
 
 export const resolveInquiry = async (
@@ -34,6 +35,7 @@ export const resolveInquiry = async (
         validateInquiryIsResolvable(fresh);
 
         const service = inquiryServices[fresh.type];
+        if (status === InquiryStatus.approved) validateInquiryTypeEnabled(service, fresh.type);
         const response = service.resolutionInputSchema.parse(resolutionData);
 
         const resolutionHook = {
