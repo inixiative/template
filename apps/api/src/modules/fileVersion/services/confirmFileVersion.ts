@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, infrastructure:storage, mutex, primitive:authz
  */
-import { db, makeLock } from '@template/db';
+import { db } from '@template/db';
 import type { FileVersion } from '@template/db/generated/client/client';
 import { FileVersionStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
@@ -23,12 +23,10 @@ import {
   fetchReadableFileVersionById,
   omitFileVersionKey,
   type PublicFileVersion,
+  withFileVersionConfirmLock,
   withLockedFileArtifact,
 } from '#/modules/fileVersion/services/fileVersionUtils';
 import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileExpiredArtifactBindings';
-
-const CONFIRM_LOCK = { ttlMs: 30_000, heartbeatMs: 10_000 };
-const CONFIRM_LOCK_WAIT_MS = 15_000;
 
 const validateActiveSha256Matches = (fileVersion: FileVersion, sha256?: string): void => {
   if (sha256 && fileVersion.sha256 !== sha256) {
@@ -84,21 +82,7 @@ export const confirmFileVersion = async (
   const artifact = await fetchArtifact(fileVersion.artifactId);
   validateFileArtifact(artifact);
 
-  const lockOptions = {
-    ...CONFIRM_LOCK,
-    service: 'fileVersion:confirm',
-    identifier: fileVersion.id,
-  };
-  const acquireOptions = {
-    waitMs: CONFIRM_LOCK_WAIT_MS,
-    onTimeout: () =>
-      makeError({
-        status: 409,
-        message: 'Another confirmation for this file version is still in progress; please retry',
-      }),
-  };
-
-  const runConfirm = async (): Promise<PublicFileVersion> => {
+  return withFileVersionConfirmLock(fileVersion.id, async (): Promise<PublicFileVersion> => {
     const latest = await fetchReadableFileVersionById(permix, artifact, fileVersion.id);
     if (latest.status === FileVersionStatus.active) {
       validateActiveSha256Matches(latest, input.sha256);
@@ -168,15 +152,5 @@ export const confirmFileVersion = async (
     } finally {
       if (!promoted) await deleteObjectBestEffort(targetKey);
     }
-  };
-
-  if (db.isInTxn()) return db.withLockUntilSettled(lockOptions, runConfirm, acquireOptions);
-
-  const lock = makeLock(lockOptions);
-  await lock.acquire(acquireOptions);
-  try {
-    return await runConfirm();
-  } finally {
-    await lock.release();
-  }
+  });
 };

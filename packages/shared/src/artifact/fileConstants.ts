@@ -10,6 +10,8 @@ export const FILE_MAX_BYTES = 100 * 1024 * 1024;
 export const FILE_MAX_PENDING_VERSIONS = 10;
 export const FILE_PRESIGN_EXPIRES_SECONDS = 900;
 export const FILE_PENDING_GRACE_SECONDS = 60;
+export const FILE_PURGE_RETENTION_DAYS = 30;
+export const FILE_SWEEP_BATCH_LIMIT = 200;
 
 export const fileStorageKeyNamespace = {
   upload: 'uploads',

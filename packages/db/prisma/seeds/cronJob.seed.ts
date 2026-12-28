@@ -96,5 +96,18 @@ export const cronJobSeeds: SeedFile<CronJob> = {
       maxAttempts: 3,
       backoffMs: 5000,
     },
+    {
+      id: '01900000-0000-7000-8000-000000000007',
+      name: 'sweepFileVersions',
+      jobId: 'sweepFileVersions',
+      description:
+        'Expires stale pending FileVersion uploads and purges storage objects for tombstoned FileVersions past retention.',
+      pattern: '*/15 * * * *',
+      enabled: true,
+      handler: 'sweepFileVersions',
+      payload: { retentionDays: 30 },
+      maxAttempts: 3,
+      backoffMs: 5000,
+    },
   ],
 };
