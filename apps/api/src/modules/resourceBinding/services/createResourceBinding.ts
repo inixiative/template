@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import { db, hydrate, polymorphicArmKeys, toPrismaJsonValue } from '@template/db';
+import { db, hydrate, polymorphicArmColumnValues, toPrismaJsonValue } from '@template/db';
 import type { Artifact, ResourceBinding } from '@template/db/generated/client/client';
 import { ArtifactKind, FileVersionStatus, Role } from '@template/db/generated/client/enums';
 import { check } from '@template/permissions/rebac';
@@ -42,11 +42,11 @@ export const resourceBindingAttributeData = (body: ResourceBindingUpdateBody) =>
   readAccess: body.readAccess,
 });
 
-const ownerGranteeKeys = (columns: OwnedArtifact): Record<string, string> => {
+const ownerGranteeColumnValues = (columns: OwnedArtifact): Record<string, string> => {
   let rowId = columns.userId;
   if (columns.ownerModel === 'Space') rowId = columns.spaceId;
   else if (columns.ownerModel === 'Organization') rowId = columns.organizationId;
-  return polymorphicArmKeys('ArtifactPermission', 'granteeModel', columns.ownerModel, {
+  return polymorphicArmColumnValues('ArtifactPermission', 'granteeModel', columns.ownerModel, {
     ...columns,
     id: rowId,
   });
@@ -133,11 +133,11 @@ export const createResourceBinding = async (
 
   return db.txn(async () => {
     if (ownerGrant.needed && body.sourceArtifactId) {
-      const granteeKeys = ownerGranteeKeys(columns);
+      const granteeColumns = ownerGranteeColumnValues(columns);
       const granteeWhere = {
         artifactId: body.sourceArtifactId,
         granteeModel: columns.ownerModel,
-        ...granteeKeys,
+        ...granteeColumns,
       };
       const existing = await db.artifactPermission.findFirst({ where: granteeWhere });
       if (existing) {

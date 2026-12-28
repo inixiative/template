@@ -14,8 +14,10 @@ import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { organizationReadManyUsersRoute } from '#/modules/organization/routes/organizationReadManyUsers';
+import { userPublicOmit } from '#/modules/user/schemas/userPublicSchema';
 
 type UserWithOrgUsers = Prisma.UserGetPayload<{
+  omit: typeof userPublicOmit;
   include: { organizationUsers: { include: IncludeTargetEntitlements } };
 }>;
 
@@ -29,6 +31,7 @@ export const organizationReadManyUsersController = makeController(
       db.user,
       {
         where: { organizationUsers: { some: { organizationId: org.id } } },
+        omit: userPublicOmit,
         include: {
           organizationUsers: {
             where: { organizationId: org.id },

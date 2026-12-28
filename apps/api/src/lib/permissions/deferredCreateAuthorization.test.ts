@@ -7,7 +7,7 @@ import * as dbModule from '@template/db';
 import {
   db,
   isAccessorName,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphicAxis,
   relationsOfModel,
   relationToOwner,
@@ -954,7 +954,7 @@ describe('deferred create authorization', () => {
           const axis = polymorphicAxis(submodelName, axisField);
           forbiddenColumns.add(axis.field);
           if (axis.dualPolymorphismId) forbiddenColumns.add(axis.dualPolymorphismId);
-          for (const column of partyKeyColumns(axis)) forbiddenColumns.add(column);
+          for (const column of partyFkColumns(axis)) forbiddenColumns.add(column);
         } else {
           const relationMeta = relationsOfModel(submodelName).find(
             (candidate) => candidate.field === relation,

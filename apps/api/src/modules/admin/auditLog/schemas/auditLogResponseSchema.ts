@@ -4,29 +4,28 @@
  * @partOf feature:auditLogs, superadmin
  * @uses none
  */
+import { AuditLogScalarSchema, type Prisma, TokenScalarSchema } from '@template/db';
 import {
-  AuditLogScalarSchema,
-  OrganizationScalarSchema,
-  type Prisma,
-  SpaceScalarSchema,
-  TokenScalarSchema,
-} from '@template/db';
-import { userResponseSchema } from '#/modules/user/schemas/userResponseSchema';
+  organizationPublicOmit,
+  organizationPublicSchema,
+} from '#/modules/organization/schemas/organizationPublicSchema';
+import { spacePublicOmit, spacePublicSchema } from '#/modules/space/schemas/spacePublicSchema';
+import { userPublicOmit, userPublicSchema } from '#/modules/user/schemas/userPublicSchema';
 
 const auditActorTokenSchema = TokenScalarSchema.omit({ keyHash: true }).strip();
 
 export const includeAuditLogResponse = {
-  actorUser: true,
-  actorSpoofUser: true,
-  actorToken: true,
-  contextOrganization: true,
-  contextSpace: true,
+  actorUser: { omit: userPublicOmit },
+  actorSpoofUser: { omit: userPublicOmit },
+  actorToken: { omit: { keyHash: true } },
+  contextOrganization: { omit: organizationPublicOmit },
+  contextSpace: { omit: spacePublicOmit },
 } as const satisfies Prisma.AuditLogInclude;
 
 export const auditLogResponseSchema = AuditLogScalarSchema.extend({
-  actorUser: userResponseSchema.nullable(),
-  actorSpoofUser: userResponseSchema.nullable(),
+  actorUser: userPublicSchema.nullable(),
+  actorSpoofUser: userPublicSchema.nullable(),
   actorToken: auditActorTokenSchema.nullable(),
-  contextOrganization: OrganizationScalarSchema.nullable(),
-  contextSpace: SpaceScalarSchema.nullable(),
+  contextOrganization: organizationPublicSchema.nullable(),
+  contextSpace: spacePublicSchema.nullable(),
 });

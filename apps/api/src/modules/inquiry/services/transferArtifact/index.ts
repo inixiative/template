@@ -4,7 +4,7 @@
  * @partOf feature:inquiry, feature:files
  * @uses infrastructure:prisma
  */
-import { db, requiredPolymorphicKeyColumn, rowPolymorphicAxisPointsAt } from '@template/db';
+import { db, requiredPolymorphicFkColumn, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import { isContainerKind } from '@template/shared/artifact';
@@ -58,7 +58,7 @@ const fetchOwnerOf = async ({ model, id }: Party): Promise<OwnedArtifact> => {
   }
   return ownerColumns({
     ownerModel: model,
-    [requiredPolymorphicKeyColumn('Artifact', 'ownerModel', model)]: id,
+    [requiredPolymorphicFkColumn('Artifact', 'ownerModel', model)]: id,
   });
 };
 
@@ -171,7 +171,7 @@ export const transferArtifactService: InquiryService<
               artifactId: artifact.id,
               granteeModel: source.model,
               role: 'viewer',
-              [requiredPolymorphicKeyColumn('ArtifactPermission', 'granteeModel', source.model)]:
+              [requiredPolymorphicFkColumn('ArtifactPermission', 'granteeModel', source.model)]:
                 source.id,
             },
           });

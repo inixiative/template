@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { polymorphicKeyColumn } from '@template/db/registries/polymorphicAxisPointsAt';
+import { polymorphicFkColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { type RuleReference, referenceKey } from '@template/shared/rules';
 
@@ -21,11 +21,7 @@ export type RuleReferenceTarget = RuleReference & {
 };
 
 const purged = (edge: RuleReferenceRow): boolean => {
-  const column = polymorphicKeyColumn(
-    'RuleReference',
-    'targetModel',
-    edge.targetModel as ModelName,
-  );
+  const column = polymorphicFkColumn('RuleReference', 'targetModel', edge.targetModel as ModelName);
   return !column || edge[column] == null;
 };
 

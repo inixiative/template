@@ -35,7 +35,7 @@ export const polymorphicArmColumns = (
 ): Record<string, string> => polymorphicArmRelation(model, axisField, value).foreignKey ?? {};
 
 /** The columns an arm sets to point at `row`: its id, or for a composite arm the row's owner chain. */
-export const polymorphicArmKeys = (
+export const polymorphicArmColumnValues = (
   model: ModelName,
   axisField: string,
   value: string,

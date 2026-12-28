@@ -6,6 +6,9 @@
  */
 import { OrganizationScalarSchema } from '@template/db';
 
-export const organizationPublicSchema = OrganizationScalarSchema.omit({
+export const organizationPublicOmit = {
   tenantPermissionRules: true,
-}).strip();
+} as const;
+
+export const organizationPublicSchema =
+  OrganizationScalarSchema.omit(organizationPublicOmit).strip();

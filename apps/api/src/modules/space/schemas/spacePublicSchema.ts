@@ -6,4 +6,8 @@
  */
 import { SpaceScalarSchema } from '@template/db';
 
-export const spacePublicSchema = SpaceScalarSchema.omit({ tenantPermissionRules: true }).strip();
+export const spacePublicOmit = {
+  tenantPermissionRules: true,
+} as const;
+
+export const spacePublicSchema = SpaceScalarSchema.omit(spacePublicOmit).strip();

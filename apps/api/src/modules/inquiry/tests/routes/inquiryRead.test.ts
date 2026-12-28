@@ -11,6 +11,7 @@ import {
   InquiryStatus,
   InquiryType,
 } from '@template/db/generated/client/enums';
+import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import {
   cleanupTouchedTables,
   createInquiry,
@@ -74,6 +75,46 @@ describe('GET /api/v1/inquiry/:id', () => {
 
     expect(response.status).toBe(200);
     expect(data.auditLogsAsSubject.map(({ id }) => id)).toEqual([written[0]?.id]);
+  });
+
+  it('omits tenantPermissionRules and jwtVersion from inquiry parties and nested audit logs', async () => {
+    const { entity: invitee } = await createUser();
+    const rules = { 'db:Contact': { read: true } };
+    await db.organization.update({
+      where: { id: org.id },
+      data: { tenantPermissionRules: rules },
+    });
+    await db.user.update({
+      where: { id: invitee.id },
+      data: { tenantPermissionRules: rules },
+    });
+    await db.user.update({
+      where: { id: admin.id },
+      data: { tenantPermissionRules: rules },
+    });
+
+    const { entity: inquiry } = await auditActorContext.scope(
+      { ...nullAuditActor, actorUserId: admin.id },
+      () =>
+        createInquiry({
+          type: InquiryType.inviteOrganizationUser,
+          status: InquiryStatus.sent,
+          sourceModel: InquiryResourceModel.Organization,
+          sourceOrganizationId: org.id,
+          targetModel: InquiryResourceModel.User,
+          targetUserId: invitee.id,
+          content: { organizationId: org.id, role: 'member' },
+        }),
+    );
+
+    const response = await fetch(get(`/api/v1/inquiry/${inquiry.id}`));
+    expect(response.status).toBe(200);
+    const { data } = await parseSuccessBody<{
+      auditLogsAsSubject: { actorUser: { id: string } | null }[];
+    }>(response);
+
+    expect(data.auditLogsAsSubject.some((log) => log.actorUser?.id === admin.id)).toBe(true);
+    expect(JSON.stringify(data)).not.toMatch(/tenantPermissionRules|jwtVersion/);
   });
 
   it('target can read inquiry sent to them', async () => {

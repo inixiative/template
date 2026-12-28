@@ -73,4 +73,17 @@ describe('GET /api/v1/organization/:id', () => {
     const response = await otherHarness.fetch(get(`/api/v1/organization/${org.id}`));
     expect(response.status).toBe(200);
   });
+
+  it('GET /api/v1/organization/:id/users omits tenantPermissionRules and jwtVersion', async () => {
+    await db.user.update({
+      where: { id: user.id },
+      data: { tenantPermissionRules: { 'db:Contact': { read: true } } },
+    });
+
+    const response = await fetch(get(`/api/v1/organization/${org.id}/users`));
+    expect(response.status).toBe(200);
+    const { data } = await parseSuccessBody<Record<string, unknown>[]>(response);
+    expect(data).toHaveLength(1);
+    expect(JSON.stringify(data)).not.toMatch(/tenantPermissionRules|jwtVersion/);
+  });
 });

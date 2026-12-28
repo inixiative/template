@@ -10,10 +10,10 @@ import { lensFor } from '@template/db/lens';
 import { OpenApiTags } from '#/modules/openApiTags';
 import { organizationPublicSchema } from '#/modules/organization/schemas/organizationPublicSchema';
 import { spacePublicSchema } from '#/modules/space/schemas/spacePublicSchema';
-import { userResponseSchema } from '#/modules/user/schemas/userResponseSchema';
+import { userPublicSchema } from '#/modules/user/schemas/userPublicSchema';
 
 // why: reading a relationship does not admit you to the other party, so its permission rules stay out
-const partyUserSchema = userResponseSchema.omit({ tenantPermissionRules: true }).nullable();
+const partyUserSchema = userPublicSchema.nullable();
 const partyOrganizationSchema = organizationPublicSchema.nullable();
 const partySpaceSchema = spacePublicSchema
   .extend({ organization: organizationPublicSchema })

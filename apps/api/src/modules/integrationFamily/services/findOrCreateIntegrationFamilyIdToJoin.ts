@@ -6,7 +6,7 @@
  */
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
-import { db, polymorphicKeyColumns } from '@template/db';
+import { db, polymorphicFkColumns } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
 import { pick } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
@@ -28,7 +28,7 @@ export const findOrCreateIntegrationFamilyIdToJoin = async (
     key,
     ...pick(integration as Record<string, unknown>, [
       'ownerModel',
-      ...polymorphicKeyColumns('IntegrationFamily', 'ownerModel', integration.ownerModel),
+      ...polymorphicFkColumns('IntegrationFamily', 'ownerModel', integration.ownerModel),
     ]),
   } as Pick<IntegrationFamily, 'key' | 'ownerModel'>;
   const families = await db.findForUpdate<Pick<IntegrationFamily, 'id'>>(

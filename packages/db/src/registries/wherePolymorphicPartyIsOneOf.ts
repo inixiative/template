@@ -5,21 +5,23 @@
  * @uses none
  */
 import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
-import { requiredPolymorphicKeyColumn } from '@template/db/registries/polymorphicAxisPointsAt';
+import { requiredPolymorphicFkColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { castArray } from '@template/shared/utils/castArray';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 import { mapKeys, mapValues } from 'es-toolkit';
 
 /** An owner by the models it is keyed on: `{ Organization: id, Space: null, User: null }` is the organization alone. */
-export type OwnerKeys = Partial<Record<ModelName, string | null>>;
+export type OwnerIdsByModel = Partial<Record<ModelName, string | null>>;
 
-/** A row the party points at, or an owner whose keys the party carries (itself or a delegate that carries them). */
-export type PolymorphicPartyMatch = ModelRow | { ownerKeys: OwnerKeys };
+/** A row the party points at, or an owner whose columns the party carries (itself or a delegate that carries them). */
+export type PolymorphicPartyMatch = ModelRow | { ownerIdsByModel: OwnerIdsByModel };
 
-const ownerKeysArm = (model: ModelName, partyField: string, ownerKeys: OwnerKeys) =>
+const ownerIdsArm = (model: ModelName, partyField: string, ownerIdsByModel: OwnerIdsByModel) =>
   mapValues(
-    mapKeys(ownerKeys, (_, keyModel) => requiredPolymorphicKeyColumn(model, partyField, keyModel)),
+    mapKeys(ownerIdsByModel, (_, ownerModel) =>
+      requiredPolymorphicFkColumn(model, partyField, ownerModel),
+    ),
     (id) => id ?? null,
   );
 
@@ -28,12 +30,13 @@ const partyArms = (model: ModelName, partyField: string, matches: PolymorphicPar
   const idsByModel = new Map<string, Set<string>>();
   const arms: Record<string, unknown>[] = [];
   for (const match of matches) {
-    if ('ownerKeys' in match) arms.push(ownerKeysArm(model, partyField, match.ownerKeys));
+    if ('ownerIdsByModel' in match)
+      arms.push(ownerIdsArm(model, partyField, match.ownerIdsByModel));
     else idsByModel.set(match.model, (idsByModel.get(match.model) ?? new Set()).add(match.id));
   }
   const rowArms = [...idsByModel].map(([rowModel, ids]) => ({
     [partyField]: rowModel,
-    [dualPolymorphismId ?? requiredPolymorphicKeyColumn(model, partyField, rowModel)]: {
+    [dualPolymorphismId ?? requiredPolymorphicFkColumn(model, partyField, rowModel)]: {
       in: [...ids],
     },
   }));

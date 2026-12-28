@@ -56,17 +56,17 @@ const perType = (
   })),
 });
 
-// why: the kind arm is what a grant's stand-in can pass; the empty keys also admit what the party's own integrations, tokens and projects hold
+// why: the kind arm is what a grant's stand-in can pass; the empty columns also admit what the party's own integrations, tokens and projects hold
 const rulesGrantingRead = (party: InquiryParty, model: InquiryPartyModel): ActionRule[] => {
   const level = INQUIRY_READ_LEVELS[model];
   if (!level) return [];
   const rel: ActionRule = { rel: `${party}${model}`, action: level.action };
   if (!level.clear.length) return [rel];
-  const partyKeysAreEmpty = rowIsThereAnd(
+  const partyColumnsAreEmpty = rowIsThereAnd(
     'id',
-    ...level.clear.map((key) => fieldIs(`${party}${key}`, null)),
+    ...level.clear.map((column) => fieldIs(`${party}${column}`, null)),
   );
-  return [{ all: [{ any: [{ rule: partyIs(party, model) }, partyKeysAreEmpty] }, rel] }];
+  return [{ all: [{ any: [{ rule: partyIs(party, model) }, partyColumnsAreEmpty] }, rel] }];
 };
 
 // db:Inquiry, built from the party declarations: send is a source party's level for that type,

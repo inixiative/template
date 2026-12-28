@@ -9,7 +9,7 @@ import {
   type PolymorphicAxisValue,
   type PolymorphicFkColumn,
   type PolymorphicModel,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphicAxis,
   polymorphicSchema,
 } from '@template/db';
@@ -33,7 +33,7 @@ export const polymorphicBodyRefinement = <
   options: PolymorphicBodyRefinementOptions<Model, Field> = {},
 ) => {
   const schema: z.ZodType = polymorphicSchema(model, axisField, options);
-  const axisColumns = [axisField, ...partyKeyColumns(polymorphicAxis(model, axisField))];
+  const axisColumns = [axisField, ...partyFkColumns(polymorphicAxis(model, axisField))];
 
   return (body: Record<string, unknown>, ctx: z.RefinementCtx) => {
     const result = schema.safeParse(omitBy(pick(body, axisColumns), isNil));

@@ -122,10 +122,10 @@ export {
   isArmColumns,
   isBindableOwnerModel,
   polymorphicBindings,
-  polymorphicKeyColumn,
-  polymorphicKeyColumns,
+  polymorphicFkColumn,
+  polymorphicFkColumns,
   polymorphicOwnerIdentity,
-  requiredPolymorphicKeyColumn,
+  requiredPolymorphicFkColumn,
   rowPolymorphicAxisPointsAt,
 } from './registries/polymorphicAxisPointsAt';
 export { polymorphicSchema } from './registries/polymorphicSchema';
@@ -177,8 +177,8 @@ export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
 export { hasTrigramIndex } from './utils/hasTrigramIndex';
 export {
   type AncestorOwnerLookup,
-  injectAncestorOwnerKeys,
-} from './utils/injectAncestorOwnerKeys';
+  injectAncestorOwnerColumns,
+} from './utils/injectAncestorOwnerColumns';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';
@@ -203,9 +203,9 @@ export {
 // Relation introspection, derived from the generated prismaMap (single source of truth)
 export {
   polymorphicArmColumns,
-  polymorphicArmKeys,
+  polymorphicArmColumnValues,
   polymorphicArmRelation,
-} from './utils/polymorphicArmKeys';
+} from './utils/polymorphicArmColumns';
 export { relationsOfModel } from './utils/prismaMapRelations';
 export { isCleared, isPrismaNull, toPrismaJsonValue } from './utils/prismaNull';
 export { relationToOwner } from './utils/relationToOwner';

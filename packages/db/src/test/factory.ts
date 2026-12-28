@@ -10,7 +10,7 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import { withDiscriminatorDefaults } from '@template/db/registries/discriminatorDefaults';
 import { withDualPolymorphismIds } from '@template/db/registries/dualPolymorphismIds';
 import { polymorphismConfigForModel } from '@template/db/registries/falsePolymorphism';
-import { polymorphicKeyColumns } from '@template/db/registries/polymorphicAxisPointsAt';
+import { polymorphicFkColumns } from '@template/db/registries/polymorphicAxisPointsAt';
 import { mergeDependencies } from '@template/db/test/dependencyInference';
 import {
   assertDiscriminatorsChosen,
@@ -22,7 +22,6 @@ import type {
   BuildContext,
   BuildOverrides,
   BuildResult,
-  CreateInputOf,
   DependencyConfig,
   Factory,
   FactoryConfig,
@@ -31,7 +30,7 @@ import type {
   Serialized,
   WhereUniqueOf,
 } from '@template/db/test/factoryTypes';
-import { injectAncestorOwnerKeys } from '@template/db/utils/injectAncestorOwnerKeys';
+import { injectAncestorOwnerColumns } from '@template/db/utils/injectAncestorOwnerColumns';
 import { toAccessor } from '@template/db/utils/modelNames';
 import { mapValues } from 'es-toolkit';
 
@@ -87,6 +86,7 @@ export const resetSequence = () => {
 type RegisteredFactory = {
   defaults: () => Partial<unknown>;
   dependencies: Record<string, DependencyConfig>;
+  factory: Factory<ModelName>;
 };
 
 const factoryRegistry = new Map<ModelName, RegisteredFactory>();
@@ -108,11 +108,6 @@ export const registerFactory = <K extends ModelName>(
 ): Factory<K> => {
   const dependencies = mergeDependencies(modelName, config.dependencies);
   assertNoDiscriminatorDefaults(modelName, config.defaults() as Record<string, unknown>);
-
-  factoryRegistry.set(modelName, {
-    defaults: config.defaults as () => Partial<unknown>,
-    dependencies,
-  });
 
   const generate = async <O extends BuildOverrides<K> | undefined>(
     persist: boolean,
@@ -166,19 +161,15 @@ export const registerFactory = <K extends ModelName>(
         if (typeof relationValue === 'object' && relationValue !== null && 'id' in relationValue) {
           (ctx as Record<string, unknown>)[depAccessor] = relationValue;
         } else {
-          const depFactory = registerFactory(dep.modelName, {
-            defaults: registered.defaults as () => Partial<CreateInputOf<typeof dep.modelName>>,
-          });
           await (persist
-            ? depFactory.create(relationValue as never, ctx)
-            : depFactory.build(relationValue as never, ctx));
+            ? registered.factory.create(relationValue as never, ctx)
+            : registered.factory.build(relationValue as never, ctx));
         }
       } else if (!ctx[depAccessor] && dep.required && !foreignKeyGiven(dep, scalarFields)) {
         assertParentFollowsAxes(modelName, merged, dep.modelName);
-        const depFactory = registerFactory(dep.modelName, {
-          defaults: registered.defaults as () => Partial<CreateInputOf<typeof dep.modelName>>,
-        });
-        await (persist ? depFactory.create(undefined, ctx) : depFactory.build(undefined, ctx));
+        await (persist
+          ? registered.factory.create(undefined, ctx)
+          : registered.factory.build(undefined, ctx));
       }
 
       if (dep.foreignKey && ctx[depAccessor]) {
@@ -206,7 +197,7 @@ export const registerFactory = <K extends ModelName>(
           if (!axis) return true;
           const discriminator = merged[axis.field] as string | undefined;
           if (!discriminator) return true;
-          return polymorphicKeyColumns(modelName, axis.field, discriminator).includes(fkField);
+          return polymorphicFkColumns(modelName, axis.field, discriminator).includes(fkField);
         };
 
         if (typeof dep.foreignKey === 'string') {
@@ -223,9 +214,9 @@ export const registerFactory = <K extends ModelName>(
       }
     }
 
-    if (!parentsByColumn) await injectAncestorOwnerKeys(modelName, merged);
+    if (!parentsByColumn) await injectAncestorOwnerColumns(modelName, merged);
     else
-      await injectAncestorOwnerKeys(modelName, merged, (parent, id, column) => {
+      await injectAncestorOwnerColumns(modelName, merged, (parent, id, column) => {
         const key = toAccessor(parent);
         const row = parentsByColumn.get(column) ?? ctx[key];
         if (!id || !row || row.id !== id || !('ownerModel' in row))
@@ -268,10 +259,18 @@ export const registerFactory = <K extends ModelName>(
     return { entity: entityWithSerialize, context: ctx } as BuildResult<K, O>;
   };
 
-  return {
+  const factory: Factory<K> = {
     build: (overrides, context) => generate(false, overrides, context),
     create: (overrides, context) => generate(true, overrides, context) as Promise<BuildResult<K>>,
     upsert: (where, overrides, context) =>
       generate(true, overrides, context, where) as Promise<BuildResult<K>>,
   };
+
+  factoryRegistry.set(modelName, {
+    defaults: config.defaults as () => Partial<unknown>,
+    dependencies,
+    factory: factory as unknown as Factory<ModelName>,
+  });
+
+  return factory;
 };

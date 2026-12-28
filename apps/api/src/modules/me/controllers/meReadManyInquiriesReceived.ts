@@ -17,7 +17,7 @@ export const meReadManyInquiriesReceivedController = makeController(
     const { data, pagination } = await paginate(c, db.inquiry, {
       where: {
         ...wherePolymorphicPartyIsOneOf('Inquiry', 'targetModel', [
-          { ownerKeys: { User: actingUser(c)!.id } },
+          { ownerIdsByModel: { User: actingUser(c)!.id } },
         ]),
         status: { notIn: [InquiryStatus.draft, InquiryStatus.canceled] },
       },

@@ -4,15 +4,15 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates
  */
-import { UserScalarSchema } from '@template/db';
 import { labelledId, lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import { spaceUserReadResponseSchema } from '#/modules/spaceUser/schemas/spaceUserSchemas';
+import { userPublicSchema } from '#/modules/user/schemas/userPublicSchema';
 
 const responseSchema = spaceUserReadResponseSchema.extend({
-  user: UserScalarSchema,
+  user: userPublicSchema,
 });
 
 export const spaceReadManySpaceUsersRoute = readRoute({

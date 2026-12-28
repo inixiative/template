@@ -4,7 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:authz, infrastructure:prisma, infrastructure:redis
  */
-import { db, type EntitlementInput, type Prisma, polymorphicKeyColumns } from '@template/db';
+import { db, type EntitlementInput, type Prisma, polymorphicFkColumns } from '@template/db';
 import type { Integration } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions';
 import { isIntegrationOnePer } from '@template/shared/integrations/integrationOnePer';
@@ -53,7 +53,7 @@ export const createIntegration = (
     const ownerColumns = [
       'provider',
       'ownerModel',
-      ...polymorphicKeyColumns('Integration', 'ownerModel', input.ownerModel),
+      ...polymorphicFkColumns('Integration', 'ownerModel', input.ownerModel),
     ];
     const ownersRows = await db.withDeleted(() =>
       db.findForUpdate<

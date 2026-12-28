@@ -17,11 +17,13 @@ const dualPolymorphicAxes = (model: ModelName) =>
 
 type DualAxis = ReturnType<typeof dualPolymorphicAxes>[number];
 
-const armKeys = (axis: DualAxis, row: Row): readonly string[] =>
+const armFkColumns = (axis: DualAxis, row: Row): readonly string[] =>
   (axis.fkMap as Partial<Record<string, readonly string[]>>)[String(row[axis.field])] ?? [];
 
 const idColumnOfArm = (model: ModelName, axis: DualAxis, row: Row): string | null | undefined =>
-  armKeys(axis, row).length === 0 ? null : armIdColumn(model, axis.field, String(row[axis.field]));
+  armFkColumns(axis, row).length === 0
+    ? null
+    : armIdColumn(model, axis.field, String(row[axis.field]));
 
 // why: a member arm holds no single id, so its dual polymorphism id is the writer's to give.
 const setTypedId = (model: ModelName, axis: DualAxis, row: Row): unknown => {
@@ -33,11 +35,11 @@ const setTypedId = (model: ModelName, axis: DualAxis, row: Row): unknown => {
 export const dualPolymorphismIdConflicts = (model: ModelName, row: Row): string[] =>
   dualPolymorphicAxes(model).flatMap((axis) => {
     const written = row[axis.dualPolymorphismId];
-    const keys = armKeys(axis, row);
-    if (!idColumnOfArm(model, axis, row) && keys.length > 1)
-      return written != null && keys.some((key) => row[key] == null)
+    const fkColumns = armFkColumns(axis, row);
+    if (!idColumnOfArm(model, axis, row) && fkColumns.length > 1)
+      return written != null && fkColumns.some((column) => row[column] == null)
         ? [
-            `${model}.${axis.dualPolymorphismId} names a ${String(row[axis.field])}; pass ${keys.join(', ')}`,
+            `${model}.${axis.dualPolymorphismId} names a ${String(row[axis.field])}; pass ${fkColumns.join(', ')}`,
           ]
         : [];
     const id = setTypedId(model, axis, row);

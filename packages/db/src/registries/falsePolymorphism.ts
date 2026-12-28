@@ -27,7 +27,7 @@ export type PolymorphicAxis = {
   fkMap: Partial<Record<PolymorphicValue, readonly string[]>>; // typeValue → required FK fields
   nullable?: boolean; // when true, null discriminator requires all axis FKs to be null
   dualPolymorphismId?: string; // the plain column holding the one id the set typed FK points at
-  injectAncestorOwnerKeys?: true;
+  injectAncestorOwnerColumns?: true;
 };
 
 export type PolymorphicConfig = {
@@ -306,7 +306,7 @@ export const PolymorphismRegistry = {
           Token: ['sourceTokenId'],
           Project: ['sourceProjectId'],
         },
-        injectAncestorOwnerKeys: true,
+        injectAncestorOwnerColumns: true,
       },
       {
         field: 'targetModel',
@@ -322,7 +322,7 @@ export const PolymorphismRegistry = {
           Token: ['targetTokenId'],
           Project: ['targetProjectId'],
         },
-        injectAncestorOwnerKeys: true,
+        injectAncestorOwnerColumns: true,
       },
     ],
   },
@@ -551,10 +551,10 @@ export const polymorphicAxis = (model: ModelName, axisField: string): Polymorphi
   return axis;
 };
 
-/** Every key column a party uses, across all its values, once each. */
-export const partyKeyColumns = (axis: PolymorphicAxis): string[] =>
-  uniq(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])]));
+/** Every FK column a party uses, across all its values, once each. */
+export const partyFkColumns = (axis: PolymorphicAxis): string[] =>
+  uniq(Object.values(axis.fkMap).flatMap((columns) => [...(columns ?? [])]));
 
-/** Every key column of a party, null: the base a writer sets one value's keys over. */
-export const emptyPartyKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  recordFromKeys(partyKeyColumns(axis), () => null);
+/** Every FK column of a party, null: the base a writer sets one value's columns over. */
+export const emptyPartyFkColumns = (axis: PolymorphicAxis): Record<string, null> =>
+  recordFromKeys(partyFkColumns(axis), () => null);

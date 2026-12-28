@@ -11,7 +11,7 @@ import type {
   EntitlementResourceModel,
   EntitlementTargetModel,
 } from '@template/db/generated/client/enums';
-import { polymorphicArmKeys } from '@template/db/utils/polymorphicArmKeys';
+import { polymorphicArmColumnValues } from '@template/db/utils/polymorphicArmColumns';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 
 export type EntitlementTarget = ModelRow<EntitlementTargetModel>;
@@ -47,7 +47,12 @@ export const toEntitlementCreateData = (
   holder: EntitlementHolder,
   anchors: EntitlementAnchors,
 ): Prisma.EntitlementUncheckedCreateInput[] => {
-  const targetKeys = polymorphicArmKeys('Entitlement', 'targetModel', holder.model, holder.row);
+  const targetColumnValues = polymorphicArmColumnValues(
+    'Entitlement',
+    'targetModel',
+    holder.model,
+    holder.row,
+  );
   return inputs.map(({ where, sourcePath, lens, ...input }) => {
     const anchor = anchors[anchorKey(input)];
     if (!anchor) throw new Error(`${input.sourceModel} ${input.sourceId} not found`);
@@ -56,11 +61,11 @@ export const toEntitlementCreateData = (
       ...(where != null ? { where } : {}),
       ...(lens != null ? { lens } : {}),
       sourcePath: sourcePath ?? null,
-      ...polymorphicArmKeys('Entitlement', 'sourceModel', input.sourceModel, anchor),
+      ...polymorphicArmColumnValues('Entitlement', 'sourceModel', input.sourceModel, anchor),
       sourceDeletedAt: (anchor.deletedAt as Date | null | undefined) ?? null,
       targetModel: holder.model,
       targetId: holder.row.id,
-      ...targetKeys,
+      ...targetColumnValues,
     };
   });
 };

@@ -9,9 +9,9 @@ import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import { organizationUserReadResponseSchema } from '#/modules/organizationUser/schemas/organizationUserSchemas';
-import { userResponseSchema } from '#/modules/user/schemas/userResponseSchema';
+import { userPublicSchema } from '#/modules/user/schemas/userPublicSchema';
 
-const responseSchema = userResponseSchema.extend({
+const responseSchema = userPublicSchema.extend({
   organizationUser: organizationUserReadResponseSchema,
 });
 

@@ -475,7 +475,7 @@ const results = await runAllWithConcurrencyLimit(allRotations, minimumConcurrenc
 7. ✅ Optional cleanup (after verification period):
    - Can remove `_KEY_PREVIOUS` once confident
 
-**Rollback**: Revert env vars and redeploy - old key still works for decryption.
+**Rollback**: Revert the env vars only while no row is on the new version. Once the rotation job or any write has used the new key, the old env can't read those rows: keep the new version with its previous key, and rotate forward instead.
 
 ---
 

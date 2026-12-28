@@ -9,7 +9,7 @@ import {
   type FalsePolymorphismRef,
   isBindableOwnerModel,
   isFalsePolymorphismRef,
-  polymorphicKeyColumn,
+  polymorphicFkColumn,
   polymorphismConfigForModel,
   rowPolymorphicAxisPointsAt,
   webhookEnabledModels,
@@ -56,7 +56,7 @@ export const fetchWebhookPartiesThroughRelation = async (
   ref: FalsePolymorphismRef,
   rows: WebhookRow[],
 ): Promise<Record<string, Party[]>> => {
-  const column = polymorphicKeyColumn(ref.model, ref.axis, ref.value);
+  const column = polymorphicFkColumn(ref.model, ref.axis, ref.value);
   if (!column) return {};
   const tombstones = rows.flatMap(({ deletedAt }) =>
     deletedAt instanceof Date ? [deletedAt] : [],
