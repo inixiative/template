@@ -91,7 +91,7 @@ const buildAuditEntry = (
     changes: (processedChanges as Prisma.InputJsonValue) ?? Prisma.JsonNull,
     ...auditActorColumns(actor),
     ...contextFkFields,
-    ...buildSubjectColumns(model, record, { withKeys: withSubjectFkFields }),
+    ...buildSubjectColumns(model, record, { withFkColumns: withSubjectFkFields }),
   };
 };
 

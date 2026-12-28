@@ -10,7 +10,7 @@ import {
   db,
   type HookOptions,
   HookTiming,
-  polymorphicArmKeys,
+  polymorphicArmColumnValues,
   registerDbHook,
 } from '@template/db';
 import { IntegrationOwnerModel } from '@template/db/generated/client/enums';
@@ -37,7 +37,7 @@ export const registerDefaultIntegrationFamiliesHook = () => {
               key,
               name: integrationFamilyName(key),
               ownerModel,
-              ...polymorphicArmKeys('IntegrationFamily', 'ownerModel', ownerModel, owner),
+              ...polymorphicArmColumnValues('IntegrationFamily', 'ownerModel', ownerModel, owner),
             })),
           ),
         });

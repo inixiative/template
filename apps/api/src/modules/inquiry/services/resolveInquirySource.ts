@@ -4,14 +4,14 @@
  * @partOf feature:inquiry
  * @uses feature:tenancy, feature:users
  */
-import { emptyPartyKeyColumns, polymorphicAxis } from '@template/db';
+import { emptyPartyFkColumns, polymorphicAxis } from '@template/db';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import type { Context } from 'hono';
 import { actingUser } from '#/lib/context/actingUser';
 import { contextResource, contextResourceType } from '#/lib/context/contextResource';
 import type { AppEnv } from '#/types/appEnv';
 
-const nullSourceFields = emptyPartyKeyColumns(polymorphicAxis('Inquiry', 'sourceModel'));
+const nullSourceFields = emptyPartyFkColumns(polymorphicAxis('Inquiry', 'sourceModel'));
 
 export type InquirySourceFields =
   | { sourceModel: (typeof InquiryResourceModel)['User']; sourceUserId: string }

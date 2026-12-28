@@ -7,11 +7,11 @@
 import { type Condition, Operator } from '@inixiative/json-rules';
 import {
   type PolymorphicAxis,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphicAxis,
 } from '@template/db/registries/falsePolymorphism';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { polymorphicArmColumns } from '@template/db/utils/polymorphicArmKeys';
+import { polymorphicArmColumns } from '@template/db/utils/polymorphicArmColumns';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 
 export const BIND_NAME_BY_OWNER_MODEL = {
@@ -26,8 +26,8 @@ export const BINDABLE_OWNER_MODELS = Object.keys(
   BIND_NAME_BY_OWNER_MODEL,
 ) as readonly BindableOwnerModel[];
 
-/** Every key column a false-polymorphic axis uses for a value; empty when the value carries no key (platform, admin). */
-export const polymorphicKeyColumns = (
+/** Every FK column a false-polymorphic axis uses for a value; empty when the value carries no FK (platform, admin). */
+export const polymorphicFkColumns = (
   model: ModelName,
   axisField: string,
   value: string,
@@ -47,7 +47,7 @@ export const polymorphicOwnerIdentity = (
   model: ModelName,
   row: { ownerModel: string } & Record<string, unknown>,
 ): { ownerModel: string; ownerId: string } => {
-  const columns = polymorphicKeyColumns(model, 'ownerModel', row.ownerModel);
+  const columns = polymorphicFkColumns(model, 'ownerModel', row.ownerModel);
   if (columns.length === 0) {
     return { ownerModel: row.ownerModel, ownerId: row.ownerModel };
   }
@@ -63,34 +63,36 @@ export const polymorphicOwnerIdentity = (
   return { ownerModel: row.ownerModel, ownerId: values.join(':') };
 };
 
-/** Whether `columns` are exactly the key columns an axis uses for a value, in any order. */
+/** Whether `columns` are exactly the FK columns an axis uses for a value, in any order. */
 export const isArmColumns = (
   model: ModelName,
   axisField: string,
   value: string,
   columns: readonly string[],
 ): boolean => {
-  const keys = polymorphicKeyColumns(model, axisField, value);
-  return keys.length === columns.length && keys.every((key) => columns.includes(key));
+  const armColumns = polymorphicFkColumns(model, axisField, value);
+  return (
+    armColumns.length === columns.length && armColumns.every((column) => columns.includes(column))
+  );
 };
 
-/** The column holding the id of the row an arm points at: null when the arm carries no key, undefined for a member arm, which has none. */
+/** The column holding the id of the row an arm points at: null when the arm carries no FK, undefined for a member arm, which has none. */
 export const armIdColumn = (
   model: ModelName,
   axisField: string,
   value: string,
 ): string | null | undefined => {
-  const columns = polymorphicKeyColumns(model, axisField, value);
+  const columns = polymorphicFkColumns(model, axisField, value);
   if (columns.length <= 1) return columns[0] ?? null;
   return polymorphicArmColumns(model, axisField, value).id;
 };
 
 /**
  * The column holding the id of the `value` row an axis points at, or null when the value carries no
- * key (platform, admin). A composite arm answers through its relation (`Inquiry.targetSpace` on
+ * FK (platform, admin). A composite arm answers through its relation (`Inquiry.targetSpace` on
  * `targetOrganizationId` + `targetSpaceId` → `targetSpaceId`); a member arm has no single id column.
  */
-export const polymorphicKeyColumn = (
+export const polymorphicFkColumn = (
   model: ModelName,
   axisField: string,
   value: string,
@@ -98,19 +100,19 @@ export const polymorphicKeyColumn = (
   const idColumn = armIdColumn(model, axisField, value);
   if (idColumn !== undefined) return idColumn;
   throw new Error(
-    `${model}.${axisField} value ${value} keys on ${polymorphicKeyColumns(model, axisField, value).join('+')} and no single id; ask for polymorphicKeyColumns, or give the axis a dualPolymorphismId`,
+    `${model}.${axisField} value ${value} keys on ${polymorphicFkColumns(model, axisField, value).join('+')} and no single id; ask for polymorphicFkColumns, or give the axis a dualPolymorphismId`,
   );
 };
 
-export const requiredPolymorphicKeyColumn = (
+export const requiredPolymorphicFkColumn = (
   model: ModelName,
   axisField: string,
   value: string,
 ): string => {
-  const column = polymorphicKeyColumn(model, axisField, value);
+  const column = polymorphicFkColumn(model, axisField, value);
   if (!column)
     throw new Error(
-      `${model}.${axisField} has no ${value} arm — add its key column to the schema and to PolymorphismRegistry`,
+      `${model}.${axisField} has no ${value} arm — add its FK column to the schema and to PolymorphismRegistry`,
     );
   return column;
 };
@@ -120,7 +122,7 @@ export const axisTargetIdColumn = (
   model: ModelName,
   axis: PolymorphicAxis,
   value: string,
-): string | null => axis.dualPolymorphismId ?? polymorphicKeyColumn(model, axis.field, value);
+): string | null => axis.dualPolymorphismId ?? polymorphicFkColumn(model, axis.field, value);
 
 /**
  * The row a false-polymorphic axis points at, its kind and id, or null when it points at nobody.
@@ -135,8 +137,8 @@ export const rowPolymorphicAxisPointsAt = (
   if (typeof kind !== 'string') return null;
   const { dualPolymorphismId } = polymorphicAxis(model, axisField);
   const dualId = dualPolymorphismId ? row[dualPolymorphismId] : null;
-  const keyColumn = dualId == null ? polymorphicKeyColumn(model, axisField, kind) : null;
-  const id = dualId ?? (keyColumn ? row[keyColumn] : null);
+  const fkColumn = dualId == null ? polymorphicFkColumn(model, axisField, kind) : null;
+  const id = dualId ?? (fkColumn ? row[fkColumn] : null);
   return typeof id === 'string' ? { model: kind, id } : null;
 };
 
@@ -172,28 +174,28 @@ export const ownerKindsTheArmIdentifies = (
   axisField: string,
   value: string,
 ): { kind: BindableOwnerModel; column: string }[] => {
-  const keyed = polymorphicKeyColumns(model, axisField, value).map((column) => ({
+  const columnKinds = polymorphicFkColumns(model, axisField, value).map((column) => ({
     column,
     kind: kindWhoseRowTheColumnNames(model, axisField, column),
   }));
-  return keyed.flatMap(({ column, kind }) => {
+  return columnKinds.flatMap(({ column, kind }) => {
     if (!kind) return [];
-    const isOwnerChain = keyed.some(
+    const isOwnerChain = columnKinds.some(
       (other) =>
         other.column !== column &&
         other.kind !== undefined &&
-        polymorphicKeyColumns(model, axisField, other.kind).includes(column),
+        polymorphicFkColumns(model, axisField, other.kind).includes(column),
     );
     return isOwnerChain ? [] : [{ kind, column }];
   });
 };
 
 /**
- * "This row's false-polymorphic axis points at the bound row": one arm per key column, each pairing
+ * "This row's false-polymorphic axis points at the bound row": one arm per FK column, each pairing
  * the discriminator with an optional bind named for the kind, over the values whose arm identifies that
  * kind (`ownerKindsTheArmIdentifies`), so an organization does not read what is on its spaces. The axis
  * may be an owner, a provider, a resource, a sender — the shape is the same. An unbound kind compiles to
- * `key equals null`, which no row of that kind has (the polymorphism rule makes the key required), so
+ * `column equals null`, which no row of that kind has (the polymorphism rule makes the column required), so
  * the arm matches nothing.
  */
 export const conditionPolymorphicAxisPointsAtBoundRow = (
@@ -201,15 +203,15 @@ export const conditionPolymorphicAxisPointsAtBoundRow = (
   axisField: string,
 ): Condition => {
   const entries = axisEntries(model, axisField);
-  for (const [value, keys] of entries) {
-    if (keys.some((column) => !kindWhoseRowTheColumnNames(model, axisField, column))) {
+  for (const [value, armColumns] of entries) {
+    if (armColumns.some((column) => !kindWhoseRowTheColumnNames(model, axisField, column))) {
       throw new Error(
-        `${model}.${axisField} value ${value} keys on ${keys.join('+')}, which no single kind binds`,
+        `${model}.${axisField} value ${value} keys on ${armColumns.join('+')}, which no single kind binds`,
       );
     }
   }
   return {
-    any: partyKeyColumns(polymorphicAxis(model, axisField)).flatMap((column) => {
+    any: partyFkColumns(polymorphicAxis(model, axisField)).flatMap((column) => {
       const kind = kindWhoseRowTheColumnNames(model, axisField, column);
       if (!kind) return [];
       const values = entries

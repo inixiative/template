@@ -7,11 +7,11 @@
 import {
   cacheKey,
   db,
-  emptyPartyKeyColumns,
+  emptyPartyFkColumns,
   fetchThroughCache,
-  polymorphicArmKeys,
+  polymorphicArmColumnValues,
   polymorphicAxis,
-  polymorphicKeyColumns,
+  polymorphicFkColumns,
   polymorphicOwnerIdentity,
   toModelName,
 } from '@template/db';
@@ -49,10 +49,10 @@ export const ownerRefForRow = (
   row: Record<string, unknown>,
 ): OwnerRef | null => {
   if (!(model in ArtifactOwnerModel)) return null;
-  const keys = polymorphicArmKeys('Artifact', 'ownerModel', model, row);
-  const values = Object.values(keys);
+  const columnValues = polymorphicArmColumnValues('Artifact', 'ownerModel', model, row);
+  const values = Object.values(columnValues);
   if (values.length === 0 || values.some((value) => typeof value !== 'string')) return null;
-  return { ownerModel: model, ...(keys as Partial<OwnedArtifact>) };
+  return { ownerModel: model, ...(columnValues as Partial<OwnedArtifact>) };
 };
 
 export const contextArtifactOwner = (c: Context<AppEnv>): OwnerRef => {
@@ -134,18 +134,18 @@ export const withLockedArtifacts = <T>(
     }),
   );
 
-const emptyOwnerKeys = emptyPartyKeyColumns(polymorphicAxis('Artifact', 'ownerModel')) as Pick<
+const emptyOwnerFkColumns = emptyPartyFkColumns(polymorphicAxis('Artifact', 'ownerModel')) as Pick<
   OwnedArtifact,
   'userId' | 'organizationId' | 'spaceId'
 >;
 
 export const ownerColumns = (artifact: OwnerRef): OwnedArtifact => {
   const picked: Partial<OwnedArtifact> = {};
-  for (const column of polymorphicKeyColumns('Artifact', 'ownerModel', artifact.ownerModel)) {
+  for (const column of polymorphicFkColumns('Artifact', 'ownerModel', artifact.ownerModel)) {
     const key = column as keyof Pick<OwnedArtifact, 'userId' | 'organizationId' | 'spaceId'>;
     if (artifact[key] != null) picked[key] = artifact[key];
   }
-  return { ...emptyOwnerKeys, ownerModel: artifact.ownerModel, ...picked };
+  return { ...emptyOwnerFkColumns, ownerModel: artifact.ownerModel, ...picked };
 };
 
 export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) => ({

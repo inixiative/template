@@ -17,7 +17,7 @@ export const organizationReadManyInquiriesSentController = makeController(
       where: {
         ...wherePolymorphicPartyIsOneOf('Inquiry', 'sourceModel', [
           {
-            ownerKeys: {
+            ownerIdsByModel: {
               Organization: contextResource<'organization'>(c).id,
               Space: null,
               User: null,

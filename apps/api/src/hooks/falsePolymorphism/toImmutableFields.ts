@@ -2,7 +2,7 @@ import {
   dualPolymorphismIdColumns,
   type ModelName,
   PolymorphismRegistry,
-  partyKeyColumns,
+  partyFkColumns,
   toModelName,
 } from '@template/db';
 import { uniq } from 'es-toolkit';
@@ -21,7 +21,7 @@ for (const [model, config] of Object.entries(PolymorphismRegistry)) {
   const typeFields = config.axes.map((axis) => axis.field);
   const dualPolymorphismIds = dualPolymorphismIdColumns(modelName);
   const refuse = dualPolymorphismIds.length
-    ? uniq([...config.axes.flatMap(partyKeyColumns), ...dualPolymorphismIds])
+    ? uniq([...config.axes.flatMap(partyFkColumns), ...dualPolymorphismIds])
     : [];
   if (typeFields.length)
     polymorphismImmutableFields[modelName] = {

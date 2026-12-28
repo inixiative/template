@@ -12,7 +12,7 @@ import {
   type RuleReferenceTargetDeletedState,
 } from '@template/db/utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { polymorphicArmKeys } from '@template/db/utils/polymorphicArmKeys';
+import { polymorphicArmColumnValues } from '@template/db/utils/polymorphicArmColumns';
 import { type RuleReference, referenceKey } from '@template/shared/rules';
 import { indexBy } from '@template/shared/utils/indexBy';
 import type { ModelRow } from '@template/shared/utils/modelRow';
@@ -35,9 +35,9 @@ const edgeData = (
   state: RuleReferenceTargetDeletedState,
 ) => ({
   sourceModel: source.model,
-  ...polymorphicArmKeys('RuleReference', 'sourceModel', source.model, { id: source.id }),
+  ...polymorphicArmColumnValues('RuleReference', 'sourceModel', source.model, { id: source.id }),
   targetModel: ref.model,
-  ...polymorphicArmKeys('RuleReference', 'targetModel', ref.model, { id: ref.id }),
+  ...polymorphicArmColumnValues('RuleReference', 'targetModel', ref.model, { id: ref.id }),
   targetDeletedAt: state.deletedAt,
 });
 

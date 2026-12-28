@@ -1,8 +1,8 @@
 import {
-  ancestorOwnerKeyArms,
+  ancestorOwnerColumnArms,
   DbAction,
   HookTiming,
-  injectAncestorOwnerKeys,
+  injectAncestorOwnerColumns,
   type ModelName,
   PolymorphismRegistry,
   registerDbHook,
@@ -12,30 +12,30 @@ import { castArray } from '@template/shared/utils/castArray';
 
 type Row = Record<string, unknown>;
 
-const modelsWithAncestorOwnerKeys: ModelName[] = Object.entries(PolymorphismRegistry)
-  .filter(([, config]) => config.axes.some((axis) => ancestorOwnerKeyArms(axis).length > 0))
+const modelsWithAncestorOwnerColumns: ModelName[] = Object.entries(PolymorphismRegistry)
+  .filter(([, config]) => config.axes.some((axis) => ancestorOwnerColumnArms(axis).length > 0))
   .map(([model]) => toModelName(model));
 
-export const registerAncestorOwnerKeysHook = () => {
+export const registerAncestorOwnerColumnsHook = () => {
   registerDbHook(
-    'falsePolymorphism:ancestorOwnerKeys',
-    modelsWithAncestorOwnerKeys,
+    'falsePolymorphism:ancestorOwnerColumns',
+    modelsWithAncestorOwnerColumns,
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ model, args }) => {
       for (const row of castArray((args as { data: Row | Row[] }).data) as Row[])
-        await injectAncestorOwnerKeys(model, row);
+        await injectAncestorOwnerColumns(model, row);
     },
   );
 
   registerDbHook(
-    'falsePolymorphism:ancestorOwnerKeys:upsert',
-    modelsWithAncestorOwnerKeys,
+    'falsePolymorphism:ancestorOwnerColumns:upsert',
+    modelsWithAncestorOwnerColumns,
     HookTiming.before,
     [DbAction.upsert],
     async ({ model, args }) => {
       const { create } = args as { create?: Row };
-      if (create) await injectAncestorOwnerKeys(model, create);
+      if (create) await injectAncestorOwnerColumns(model, create);
     },
   );
 };

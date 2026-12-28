@@ -293,26 +293,26 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
     operator.setActor({ model: ActorModel.User, record: { id: 'operator' } });
     people.push(operator);
 
-    const organizationKeys = { organizationId: organization.id };
-    const spaceKeys = { ...organizationKeys, spaceId: space.id };
-    const userKeys = { userId: user.id };
-    for (const [ownerModel, keys, links] of [
-      ['User', userKeys, { user }],
-      ['Organization', organizationKeys, { organization }],
-      ['Space', spaceKeys, { organization, space }],
+    const organizationColumns = { organizationId: organization.id };
+    const spaceColumns = { ...organizationColumns, spaceId: space.id };
+    const userColumns = { userId: user.id };
+    for (const [ownerModel, columns, links] of [
+      ['User', userColumns, { user }],
+      ['Organization', organizationColumns, { organization }],
+      ['Space', spaceColumns, { organization, space }],
       [
         'OrganizationUser',
-        { ...organizationKeys, ...userKeys },
+        { ...organizationColumns, ...userColumns },
         { user, organization, organizationUser: { user, organization } },
       ],
       [
         'SpaceUser',
-        { ...spaceKeys, ...userKeys },
+        { ...spaceColumns, ...userColumns },
         { user, organization, space, spaceUser: { user, space } },
       ],
     ] as const) {
-      const integration = { id: 'g', ownerModel, ...keys };
-      const token = { id: 't', ownerModel, ...keys };
+      const integration = { id: 'g', ownerModel, ...columns };
+      const token = { id: 't', ownerModel, ...columns };
       const integrationOwned = {
         ...token,
         ownerModel: 'Integration',
@@ -331,15 +331,16 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
           type: 'changeEntitlements',
           targetModel,
           [`target${targetModel}Id`]: target.id,
-          targetUserId: 'userId' in keys ? user.id : null,
-          targetOrganizationId: 'organizationId' in keys ? organization.id : null,
-          targetSpaceId: 'spaceId' in keys ? flatSpace.id : null,
-          targetOrganizationUser: ownerModel === 'OrganizationUser' ? { id: 'ou', ...keys } : null,
-          targetSpaceUser: ownerModel === 'SpaceUser' ? { id: 'su', ...keys } : null,
+          targetUserId: 'userId' in columns ? user.id : null,
+          targetOrganizationId: 'organizationId' in columns ? organization.id : null,
+          targetSpaceId: 'spaceId' in columns ? flatSpace.id : null,
+          targetOrganizationUser:
+            ownerModel === 'OrganizationUser' ? { id: 'ou', ...columns } : null,
+          targetSpaceUser: ownerModel === 'SpaceUser' ? { id: 'su', ...columns } : null,
           ...('integrationId' in target ? { targetIntegrationId: integration.id } : {}),
-          targetUser: 'userId' in keys ? user : null,
-          targetOrganization: 'organizationId' in keys ? organization : null,
-          targetSpace: 'spaceId' in keys ? flatSpace : null,
+          targetUser: 'userId' in columns ? user : null,
+          targetOrganization: 'organizationId' in columns ? organization : null,
+          targetSpace: 'spaceId' in columns ? flatSpace : null,
           targetIntegration: 'integrationId' in target ? integration : null,
           [`target${targetModel}`]: target,
         });

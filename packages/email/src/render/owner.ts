@@ -10,10 +10,10 @@ import {
   BIND_NAME_BY_OWNER_MODEL,
   BINDABLE_OWNER_MODELS,
   ownerKindsTheArmIdentifies,
-  polymorphicKeyColumns,
+  polymorphicFkColumns,
 } from '@template/db/registries/polymorphicAxisPointsAt';
 import {
-  type OwnerKeys,
+  type OwnerIdsByModel,
   wherePolymorphicPartyIsOneOf,
 } from '@template/db/registries/wherePolymorphicPartyIsOneOf';
 import type { OwnerScope } from '@template/email/render/types';
@@ -54,13 +54,13 @@ export const tierRequiresInheritToSpaces = (
 export const ownerTierHasOptionalChildInheritance = (ownerModel: EmailOwnerModel): boolean =>
   Object.values(EmailOwnerModel).some((tier) => tierRequiresInheritToSpaces(ownerModel, tier));
 
-const tierOwnerKeys = (
+const tierOwnerIdsByModel = (
   model: EmailOwnedModel,
   ctx: EmailOwnerRef,
   tier: EmailOwnerModel,
-): OwnerKeys => {
+): OwnerIdsByModel => {
   const identified = ownerKindsTheArmIdentifies(model, 'ownerModel', tier).map(({ kind }) => kind);
-  const carried = polymorphicKeyColumns(model, 'ownerModel', tier);
+  const carried = polymorphicFkColumns(model, 'ownerModel', tier);
   const kinds = BINDABLE_OWNER_MODELS.filter(
     (kind) => identified.includes(kind) || !carried.includes(BIND_NAME_BY_OWNER_MODEL[kind]),
   );
@@ -82,7 +82,7 @@ export const ownerTierWhere = (
 ) => ({
   ownerModel: tier,
   ...wherePolymorphicPartyIsOneOf(model, 'ownerModel', [
-    { ownerKeys: tierOwnerKeys(model, ctx, tier) },
+    { ownerIdsByModel: tierOwnerIdsByModel(model, ctx, tier) },
   ]),
   ...(tierRequiresInheritToSpaces(tier, ctx.ownerModel) && { inheritToSpaces: true }),
 });

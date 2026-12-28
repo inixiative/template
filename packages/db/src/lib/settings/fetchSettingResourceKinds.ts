@@ -8,7 +8,7 @@ import { db } from '@template/db/client';
 import type { Setting } from '@template/db/generated/client/client';
 import { type SettingResourceKinds, settingResourceKindsOf } from '@template/shared/settings';
 
-export type SettingResourceKeys = Partial<
+export type SettingResourceColumns = Partial<
   Pick<
     Setting,
     | 'resourceModel'
@@ -19,7 +19,7 @@ export type SettingResourceKeys = Partial<
 >;
 
 export const fetchSettingResourceKinds = async (
-  resource: SettingResourceKeys,
+  resource: SettingResourceColumns,
 ): Promise<SettingResourceKinds> => {
   if (resource.resourceModel === 'Integration' && resource.resourceIntegrationId) {
     const integration = await db.integration.findUniqueOrThrow({

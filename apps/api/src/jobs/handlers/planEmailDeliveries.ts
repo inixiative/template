@@ -8,11 +8,11 @@ import { projectRows } from '@inixiative/json-rules';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   db,
-  emptyPartyKeyColumns,
+  emptyPartyFkColumns,
   isBindableOwnerModel,
-  polymorphicArmKeys,
+  polymorphicArmColumnValues,
   polymorphicAxis,
-  polymorphicKeyColumns,
+  polymorphicFkColumns,
 } from '@template/db';
 import { fetchLens } from '@template/db/hydrate';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
@@ -55,7 +55,7 @@ export type PlanEmailDeliveriesPayload = {
 
 const senderRow = (sender: Sender): Record<string, unknown> | null => {
   const { type, ...keys } = sender;
-  if (!polymorphicKeyColumns('CommunicationLog', 'senderModel', type).length) return null;
+  if (!polymorphicFkColumns('CommunicationLog', 'senderModel', type).length) return null;
   const row: Record<string, unknown> = keys;
   return isBindableOwnerModel(type) ? { ...row, id: row[BIND_NAME_BY_OWNER_MODEL[type]] } : row;
 };
@@ -64,8 +64,8 @@ const senderColumns = (sender: Sender) => {
   const row = senderRow(sender);
   return {
     senderModel: sender.type,
-    ...emptyPartyKeyColumns(polymorphicAxis('CommunicationLog', 'senderModel')),
-    ...(row ? polymorphicArmKeys('CommunicationLog', 'senderModel', sender.type, row) : {}),
+    ...emptyPartyFkColumns(polymorphicAxis('CommunicationLog', 'senderModel')),
+    ...(row ? polymorphicArmColumnValues('CommunicationLog', 'senderModel', sender.type, row) : {}),
   };
 };
 

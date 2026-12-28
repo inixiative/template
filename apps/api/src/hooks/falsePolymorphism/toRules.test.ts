@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { check } from '@inixiative/json-rules';
 import {
-  ancestorOwnerKeyColumns,
+  ancestorOwnerColumns,
   type ModelName,
   PolymorphismRegistry,
   polymorphicSchema,
@@ -42,13 +42,13 @@ describe('polymorphicSchema matches the write rule', () => {
             rule: false,
           });
         }
-        const ancestorKeys = ancestorOwnerKeyColumns(modelName, axis, value);
+        const ancestorColumns = ancestorOwnerColumns(modelName, axis, value);
         for (const fk of columns.filter((column) => !required.includes(column))) {
           expect({ value, fk, ...verdicts({ ...row, [fk]: id }) }).toEqual({
             value,
             fk,
             schema: false,
-            rule: ancestorKeys.includes(fk),
+            rule: ancestorColumns.includes(fk),
           });
         }
       }

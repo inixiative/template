@@ -66,7 +66,7 @@ describe('wherePolymorphicPartyIsOneOf', () => {
   it('an owner match is one flat filter on the side’s columns: the owner and what carries its keys', () => {
     expect(
       wherePolymorphicPartyIsOneOf('Inquiry', 'targetModel', [
-        { ownerKeys: { Organization: 'o1', Space: 's1', User: null } },
+        { ownerIdsByModel: { Organization: 'o1', Space: 's1', User: null } },
       ]),
     ).toEqual({ targetOrganizationId: 'o1', targetSpaceId: 's1', targetUserId: null });
   });
@@ -76,7 +76,7 @@ describe('wherePolymorphicPartyIsOneOf', () => {
       wherePolymorphicPartyIsOneOf(
         'Inquiry',
         ['sourceModel', 'targetModel'],
-        [{ ownerKeys: { Organization: 'o1', Space: null, User: null } }],
+        [{ ownerIdsByModel: { Organization: 'o1', Space: null, User: null } }],
       ),
     ).toEqual({
       OR: [
@@ -90,7 +90,7 @@ describe('wherePolymorphicPartyIsOneOf', () => {
     expect(
       wherePolymorphicPartyIsOneOf('Inquiry', 'targetModel', [
         { model: 'Token', id: 't1' },
-        { ownerKeys: { User: 'u1' } },
+        { ownerIdsByModel: { User: 'u1' } },
       ]),
     ).toEqual({
       OR: [{ targetModel: 'Token', targetId: { in: ['t1'] } }, { targetUserId: 'u1' }],

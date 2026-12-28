@@ -72,8 +72,8 @@ describe('auditLog/utils', () => {
       });
     });
 
-    it('a gone subject keeps its dual id and drops its typed keys', () => {
-      expect(buildSubjectColumns('Session', { id: 'sess-1' }, { withKeys: false })).toEqual({
+    it('a gone subject keeps its dual id and drops its typed FK columns', () => {
+      expect(buildSubjectColumns('Session', { id: 'sess-1' }, { withFkColumns: false })).toEqual({
         subjectId: 'sess-1',
       });
     });

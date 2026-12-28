@@ -11,7 +11,7 @@ import {
   ArtifactPlacementScalarSchema,
   ArtifactScalarInputSchema,
   ArtifactScalarSchema,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphicAxis,
 } from '@template/db';
 import { lensFor } from '@template/db/lens';
@@ -25,7 +25,7 @@ export const ownerTargetFields = ArtifactScalarInputSchema.pick({
 }).partial().shape;
 
 const ownerPlacementRefinement = polymorphicBodyRefinement('Artifact', 'ownerModel');
-const OWNER_FK_KEYS = partyKeyColumns(polymorphicAxis('Artifact', 'ownerModel'));
+const OWNER_FK_COLUMNS = partyFkColumns(polymorphicAxis('Artifact', 'ownerModel'));
 
 export const makeContainerOrOwnerRefinement =
   (containerField: 'containerArtifactId' | 'targetContainerArtifactId', allowEmpty = false) =>
@@ -53,7 +53,7 @@ export const makeContainerOrOwnerRefinement =
     const reason = hasContainer
       ? `cannot be combined with ${containerField}`
       : 'requires ownerModel';
-    for (const column of OWNER_FK_KEYS) {
+    for (const column of OWNER_FK_COLUMNS) {
       if (body[column] !== undefined && body[column] !== null) {
         ctx.addIssue({ code: 'custom', path: [column], message: `${column} ${reason}` });
       }

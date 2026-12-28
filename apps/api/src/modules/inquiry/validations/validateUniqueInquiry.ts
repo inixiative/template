@@ -8,7 +8,7 @@ import {
   db,
   type PolymorphicValue,
   type Prisma,
-  polymorphicKeyColumns,
+  polymorphicFkColumns,
   polymorphismConfigForModel,
 } from '@template/db';
 import type { InquiryType } from '@template/db/generated/client/enums';
@@ -38,7 +38,7 @@ export const validateUniqueInquiry = async (
     const axis = config.axes.find((a) => a.field === axisField);
     if (!axis) return [];
     const value = (inquiry as Record<string, unknown>)[axisField] as PolymorphicValue | undefined;
-    return value ? polymorphicKeyColumns('Inquiry', axisField, value) : [];
+    return value ? polymorphicFkColumns('Inquiry', axisField, value) : [];
   };
 
   const pickValues = (fields: readonly string[]): Record<string, unknown> =>

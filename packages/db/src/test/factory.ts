@@ -10,7 +10,7 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import { withDiscriminatorDefaults } from '@template/db/registries/discriminatorDefaults';
 import { withDualPolymorphismIds } from '@template/db/registries/dualPolymorphismIds';
 import { polymorphismConfigForModel } from '@template/db/registries/falsePolymorphism';
-import { polymorphicKeyColumns } from '@template/db/registries/polymorphicAxisPointsAt';
+import { polymorphicFkColumns } from '@template/db/registries/polymorphicAxisPointsAt';
 import { mergeDependencies } from '@template/db/test/dependencyInference';
 import {
   assertDiscriminatorsChosen,
@@ -31,7 +31,7 @@ import type {
   Serialized,
   WhereUniqueOf,
 } from '@template/db/test/factoryTypes';
-import { injectAncestorOwnerKeys } from '@template/db/utils/injectAncestorOwnerKeys';
+import { injectAncestorOwnerColumns } from '@template/db/utils/injectAncestorOwnerColumns';
 import { toAccessor } from '@template/db/utils/modelNames';
 import { mapValues } from 'es-toolkit';
 
@@ -206,7 +206,7 @@ export const registerFactory = <K extends ModelName>(
           if (!axis) return true;
           const discriminator = merged[axis.field] as string | undefined;
           if (!discriminator) return true;
-          return polymorphicKeyColumns(modelName, axis.field, discriminator).includes(fkField);
+          return polymorphicFkColumns(modelName, axis.field, discriminator).includes(fkField);
         };
 
         if (typeof dep.foreignKey === 'string') {
@@ -223,9 +223,9 @@ export const registerFactory = <K extends ModelName>(
       }
     }
 
-    if (!parentsByColumn) await injectAncestorOwnerKeys(modelName, merged);
+    if (!parentsByColumn) await injectAncestorOwnerColumns(modelName, merged);
     else
-      await injectAncestorOwnerKeys(modelName, merged, (parent, id, column) => {
+      await injectAncestorOwnerColumns(modelName, merged, (parent, id, column) => {
         const key = toAccessor(parent);
         const row = parentsByColumn.get(column) ?? ctx[key];
         if (!id || !row || row.id !== id || !('ownerModel' in row))
