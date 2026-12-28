@@ -22,7 +22,6 @@ import type {
   BuildContext,
   BuildOverrides,
   BuildResult,
-  CreateInputOf,
   DependencyConfig,
   Factory,
   FactoryConfig,
@@ -87,6 +86,7 @@ export const resetSequence = () => {
 type RegisteredFactory = {
   defaults: () => Partial<unknown>;
   dependencies: Record<string, DependencyConfig>;
+  factory: Factory<ModelName>;
 };
 
 const factoryRegistry = new Map<ModelName, RegisteredFactory>();
@@ -108,11 +108,6 @@ export const registerFactory = <K extends ModelName>(
 ): Factory<K> => {
   const dependencies = mergeDependencies(modelName, config.dependencies);
   assertNoDiscriminatorDefaults(modelName, config.defaults() as Record<string, unknown>);
-
-  factoryRegistry.set(modelName, {
-    defaults: config.defaults as () => Partial<unknown>,
-    dependencies,
-  });
 
   const generate = async <O extends BuildOverrides<K> | undefined>(
     persist: boolean,
@@ -166,19 +161,15 @@ export const registerFactory = <K extends ModelName>(
         if (typeof relationValue === 'object' && relationValue !== null && 'id' in relationValue) {
           (ctx as Record<string, unknown>)[depAccessor] = relationValue;
         } else {
-          const depFactory = registerFactory(dep.modelName, {
-            defaults: registered.defaults as () => Partial<CreateInputOf<typeof dep.modelName>>,
-          });
           await (persist
-            ? depFactory.create(relationValue as never, ctx)
-            : depFactory.build(relationValue as never, ctx));
+            ? registered.factory.create(relationValue as never, ctx)
+            : registered.factory.build(relationValue as never, ctx));
         }
       } else if (!ctx[depAccessor] && dep.required && !foreignKeyGiven(dep, scalarFields)) {
         assertParentFollowsAxes(modelName, merged, dep.modelName);
-        const depFactory = registerFactory(dep.modelName, {
-          defaults: registered.defaults as () => Partial<CreateInputOf<typeof dep.modelName>>,
-        });
-        await (persist ? depFactory.create(undefined, ctx) : depFactory.build(undefined, ctx));
+        await (persist
+          ? registered.factory.create(undefined, ctx)
+          : registered.factory.build(undefined, ctx));
       }
 
       if (dep.foreignKey && ctx[depAccessor]) {
@@ -268,10 +259,18 @@ export const registerFactory = <K extends ModelName>(
     return { entity: entityWithSerialize, context: ctx } as BuildResult<K, O>;
   };
 
-  return {
+  const factory: Factory<K> = {
     build: (overrides, context) => generate(false, overrides, context),
     create: (overrides, context) => generate(true, overrides, context) as Promise<BuildResult<K>>,
     upsert: (where, overrides, context) =>
       generate(true, overrides, context, where) as Promise<BuildResult<K>>,
   };
+
+  factoryRegistry.set(modelName, {
+    defaults: config.defaults as () => Partial<unknown>,
+    dependencies,
+    factory: factory as unknown as Factory<ModelName>,
+  });
+
+  return factory;
 };
