@@ -1,5 +1,4 @@
 import type { Condition } from '@inixiative/json-rules';
-import { Operator } from '@inixiative/json-rules';
 import {
   keysHeldOnAxis,
   type ModelName,
@@ -9,6 +8,7 @@ import {
   partyKeyColumns,
   toModelName,
 } from '@template/db';
+import { fieldIs, fieldIsEmpty, fieldIsNotEmpty } from '@template/shared/rules';
 
 // why: a hard-deleted source (Flow, WebhookSubscription) nulls its SetNull FK; the plain id still names it.
 const requiredForeignKey = (
@@ -18,13 +18,10 @@ const requiredForeignKey = (
   fk: string,
 ): Condition => {
   const error = `${model} with ${axis.field}=${typeValue} requires ${fk}`;
-  const present: Condition = { field: fk, operator: Operator.notEmpty, value: true };
+  const present = fieldIsNotEmpty(fk);
   return axis.dualPolymorphismId
     ? {
-        any: [
-          present,
-          { field: axis.dualPolymorphismId, operator: Operator.notEmpty, value: true },
-        ],
+        any: [present, fieldIsNotEmpty(axis.dualPolymorphismId)],
         error,
       }
     : { ...present, error };
@@ -40,18 +37,28 @@ const buildAxisRule = (model: ModelName, axis: PolymorphicAxis): Condition => {
     const forbiddenFks = allFks.filter((fk: string) => !heldFks.includes(fk));
 
     const conditions: Condition[] = [
-      { field: axis.field, operator: Operator.equals, value: typeValue },
+      fieldIs(axis.field, typeValue),
       ...requiredFks.map((fk) => requiredForeignKey(model, axis, typeValue, fk)),
       ...forbiddenFks.map((fk) => ({
-        field: fk,
-        operator: Operator.isEmpty,
-        value: true,
+        ...fieldIsEmpty(fk),
         error: `${model} with ${axis.field}=${typeValue} cannot have ${fk}`,
       })),
     ];
 
     return { all: conditions };
   });
+
+  if (axis.nullable) {
+    branches.push({
+      all: [
+        fieldIsEmpty(axis.field),
+        ...allFks.map((fk) => ({
+          ...fieldIsEmpty(fk),
+          error: `${model} with ${axis.field}=null cannot have ${fk}`,
+        })),
+      ],
+    });
+  }
 
   return {
     any: branches,

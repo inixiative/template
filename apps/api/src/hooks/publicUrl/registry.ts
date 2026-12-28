@@ -18,5 +18,6 @@ export const PUBLIC_URL_MODELS: Partial<Record<ModelName, PublicUrlEntry[]>> = {
   Integration: [
     { path: 'configuration.url', label: 'Integration URL', urlSchema: integrationBaseUrlSchema },
   ],
+  ResourceBinding: [{ path: 'url', label: 'Resource binding URL' }],
   WebhookSubscription: [{ path: 'url', label: 'Webhook URL' }],
 };

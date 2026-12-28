@@ -10,7 +10,7 @@ describe('polymorphicPartiesOf', () => {
     expect(polymorphicPartiesOf('Inquiry')).toEqual(['source', 'target']);
     expect(polymorphicPartiesOf('CustomerRelationship')).toEqual(['customer', 'provider']);
     expect(polymorphicPartiesOf('ArtifactPermission')).toEqual(['grantee']);
-    expect(polymorphicPartiesOf('ResourceBinding')).toEqual(['source', 'resource']);
+    expect(polymorphicPartiesOf('ResourceBinding')).toEqual(['owner', 'source', 'target']);
     expect(polymorphicPartiesOf('EmailTemplate')).toEqual(['owner']);
 
     expectTypeOf<PolymorphicPartyOf<'Inquiry'>>().toEqualTypeOf<'source' | 'target'>();
@@ -18,7 +18,9 @@ describe('polymorphicPartiesOf', () => {
       'customer' | 'provider'
     >();
     expectTypeOf<PolymorphicPartyOf<'ArtifactPermission'>>().toEqualTypeOf<'grantee'>();
-    expectTypeOf<PolymorphicPartyOf<'ResourceBinding'>>().toEqualTypeOf<'source' | 'resource'>();
+    expectTypeOf<PolymorphicPartyOf<'ResourceBinding'>>().toEqualTypeOf<
+      'owner' | 'source' | 'target'
+    >();
   });
 });
 

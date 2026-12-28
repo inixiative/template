@@ -7,33 +7,46 @@
 import { registerFactory } from '@template/db/test/factory';
 
 const resourceBindingFactory = registerFactory('ResourceBinding', {
-  defaults: () => ({
-    bindingType: 'logo',
-  }),
+  defaults: () => ({}),
   dependencies: {
+    user: {
+      modelName: 'User',
+      foreignKey: { id: 'userId' },
+      required: false,
+    },
+    organization: {
+      modelName: 'Organization',
+      foreignKey: { id: 'organizationId' },
+      required: false,
+    },
+    space: {
+      modelName: 'Space',
+      foreignKey: { id: 'spaceId', organizationId: 'organizationId' },
+      required: false,
+    },
     sourceArtifact: {
       modelName: 'Artifact',
       foreignKey: { id: 'sourceArtifactId' },
       required: false,
     },
-    resourceOrganization: {
+    targetOrganization: {
       modelName: 'Organization',
-      foreignKey: { id: 'resourceOrganizationId' },
+      foreignKey: { id: 'targetOrganizationId' },
       required: false,
     },
-    resourceSpace: {
+    targetSpace: {
       modelName: 'Space',
-      foreignKey: { id: 'resourceSpaceId' },
+      foreignKey: { id: 'targetSpaceId', organizationId: 'targetOrganizationId' },
       required: false,
     },
-    resourceUser: {
+    targetUser: {
       modelName: 'User',
-      foreignKey: { id: 'resourceUserId' },
+      foreignKey: { id: 'targetUserId' },
       required: false,
     },
-    resourceCustomerRelationship: {
+    targetCustomerRelationship: {
       modelName: 'CustomerRelationship',
-      foreignKey: { id: 'resourceCustomerRelationshipId' },
+      foreignKey: { id: 'targetCustomerRelationshipId' },
       required: false,
     },
   },

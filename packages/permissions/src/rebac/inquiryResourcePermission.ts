@@ -5,9 +5,9 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { Operator } from '@inixiative/json-rules';
 import type { InquiryType } from '@template/db/generated/client/enums';
 import type { PolymorphicPartyOf } from '@template/db/registries/falsePolymorphism';
+import { partyIs } from '@template/db/registries/partyConditions';
 import {
   INQUIRY_READ_LEVELS,
   INQUIRY_TYPES,
@@ -16,19 +16,12 @@ import {
   type InquiryTypeParties,
   type PartyLevel,
 } from '@template/permissions/rebac/inquiryTypes';
-import { isNull, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
+import { rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
+import { fieldIs, typeIs } from '@template/shared/rules';
 
 export type InquiryParty = PolymorphicPartyOf<'Inquiry'>;
 type Verb = 'send' | 'resolve';
-
-const isType = (type: InquiryType): ActionRule => ({
-  rule: { field: 'type', operator: Operator.equals, value: type },
-});
-
-const isPartyModel = (party: InquiryParty, model: InquiryPartyModel): ActionRule => ({
-  rule: { field: `${party}Model`, operator: Operator.equals, value: model },
-});
 
 // The party's relation on the inquiry is named for its party role and model: sourceOrganization,
 // targetUser, sourceSpaceUser. An action is asked on it; a rule is used as written.
@@ -45,7 +38,7 @@ export const inquiryPartyRule = (
   if (spec.model === 'admin') return null;
   const level = (spec as Partial<Record<Verb, PartyLevel>>)[verb];
   if (!level) return null;
-  return { all: [isPartyModel(party, spec.model), levelRule(`${party}${spec.model}`, level)] };
+  return { all: [{ rule: partyIs(party, spec.model) }, levelRule(`${party}${spec.model}`, level)] };
 };
 
 const partyRules = (
@@ -59,7 +52,7 @@ const perType = (
   rulesFor: (parties: InquiryTypeParties) => ActionRule[],
 ): ActionRule => ({
   any: (Object.entries(types) as [InquiryType, InquiryTypeParties][]).map(([type, parties]) => ({
-    all: [isType(type), { any: rulesFor(parties) }],
+    all: [{ rule: typeIs(type) }, { any: rulesFor(parties) }],
   })),
 });
 
@@ -71,9 +64,9 @@ const rulesGrantingRead = (party: InquiryParty, model: InquiryPartyModel): Actio
   if (!level.clear.length) return [rel];
   const partyKeysAreEmpty = rowIsThereAnd(
     'id',
-    ...level.clear.map((key) => isNull(`${party}${key}`)),
+    ...level.clear.map((key) => fieldIs(`${party}${key}`, null)),
   );
-  return [{ all: [{ any: [isPartyModel(party, model), partyKeysAreEmpty] }, rel] }];
+  return [{ all: [{ any: [{ rule: partyIs(party, model) }, partyKeysAreEmpty] }, rel] }];
 };
 
 // db:Inquiry, built from the party declarations: send is a source party's level for that type,

@@ -15,6 +15,7 @@ import {
   createOrganization,
   createOrganizationUser,
   createProject,
+  createResourceBinding,
   createSpace,
   createSpaceUser,
   createToken,
@@ -181,6 +182,8 @@ describe('handler: transferSpace', () => {
     let integrationTokenId: string;
     let spaceEmailTemplateId: string;
     let spaceProjectId: string;
+    let organizationLogoId: string;
+    let spaceBannerId: string;
     let notDeletedTargetMembersBefore: string[];
 
     beforeEach(async () => {
@@ -229,6 +232,26 @@ describe('handler: transferSpace', () => {
           ownerModel: 'Space',
           organizationId: org.id,
           spaceId: freshSpace.id,
+        })
+      ).entity.id;
+      const onSpace = {
+        organizationId: org.id,
+        targetModel: 'Space',
+        targetOrganizationId: org.id,
+        targetSpaceId: freshSpace.id,
+        isUnique: true,
+        sourceModel: 'url',
+        url: 'https://cdn.example.com/image.png',
+      } as const;
+      organizationLogoId = (
+        await createResourceBinding({ ...onSpace, ownerModel: 'Organization', bindingType: 'logo' })
+      ).entity.id;
+      spaceBannerId = (
+        await createResourceBinding({
+          ...onSpace,
+          ownerModel: 'Space',
+          spaceId: freshSpace.id,
+          bindingType: 'banner',
         })
       ).entity.id;
       notDeletedTargetMembersBefore = (
@@ -401,6 +424,19 @@ describe('handler: transferSpace', () => {
       expect(await db.project.findUniqueOrThrow({ where: { id: spaceProjectId } })).toMatchObject(
         inTarget,
       );
+    });
+
+    it('removes what the old org bound to the space, and keeps what the space bound itself', async () => {
+      expect(
+        await db.resourceBinding.findMany({ where: { targetSpaceId: freshSpace.id } }),
+      ).toMatchObject([
+        { id: spaceBannerId, organizationId: targetOrg1.id, targetOrganizationId: targetOrg1.id },
+      ]);
+      expect(
+        await db.withDeleted(() =>
+          db.resourceBinding.findUniqueOrThrow({ where: { id: organizationLogoId } }),
+        ),
+      ).toMatchObject({ organizationId: org.id, deletedAt: expect.any(Date) });
     });
 
     it('an old-org re-invite revives nothing in the moved space', async () => {

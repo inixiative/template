@@ -24,9 +24,9 @@ import {
   validateFileVersionReadable,
 } from '#/modules/fileVersion/services/fileVersionUtils';
 
-type FileDownloadResult = z.infer<typeof fileDownloadResponseSchema>;
+export type FileDownloadResult = z.infer<typeof fileDownloadResponseSchema>;
 
-const presignFileVersionDownload = async (
+export const presignFileVersionDownload = async (
   artifact: Artifact,
   target: FileVersion,
   disposition: 'inline' | 'attachment',

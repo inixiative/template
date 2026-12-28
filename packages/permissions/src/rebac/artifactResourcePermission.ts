@@ -16,7 +16,6 @@ import type { StandardAction } from '@template/permissions/client';
 import {
   actorMayPerformActionOnOwner,
   integrationAdministering,
-  isNull,
   kindRules,
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
@@ -28,6 +27,15 @@ import {
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy } from '@template/permissions/roles/shared';
+import {
+  fieldIs,
+  kindIn,
+  kindIs,
+  operateAccessIs,
+  readAccessIn,
+  readAccessIs,
+  roleIn,
+} from '@template/shared/rules';
 
 const rolesCovering: Record<StandardAction, readonly Role[]> = {
   own: roleHierarchy.slice(roleHierarchy.indexOf('owner')),
@@ -80,7 +88,7 @@ const granteeWalk = (
 
 const grantNotExpired: ActionRule = {
   any: [
-    rowIsThereAnd('artifactPermission.id', isNull('artifactPermission.expiresAt')),
+    rowIsThereAnd('artifactPermission.id', fieldIs('artifactPermission.expiresAt', null)),
     {
       rule: {
         all: [
@@ -101,13 +109,7 @@ const effectiveGrant = (action: StandardAction): ActionRule => ({
   arrayOperator: 'any',
   condition: {
     all: [
-      {
-        rule: {
-          field: 'artifactPermission.role',
-          operator: Operator.in,
-          value: [...rolesCovering[action]],
-        },
-      },
+      { rule: roleIn(rolesCovering[action], 'artifactPermission.') },
       grantNotExpired,
       granteeWalk(
         { user: action, tenant: action, member: action === 'own' ? 'own' : 'operate' },
@@ -178,39 +180,30 @@ export const artifactPermissionResourcePermission: ResourcePermission = {
   },
 };
 
-const readAccessIs = (...values: PlacementReadAccess[]): ActionRule =>
-  values.length === 1
-    ? { rule: { field: 'readAccess', operator: Operator.equals, value: values[0] } }
-    : { rule: { field: 'readAccess', operator: Operator.in, value: values } };
-
-const operateAccessIs = (value: PlacementOperateAccess): ActionRule => ({
-  rule: { field: 'operateAccess', operator: Operator.equals, value },
+const placementReadAccess = (...values: PlacementReadAccess[]): ActionRule => ({
+  rule: values.length === 1 ? readAccessIs(values[0]!) : readAccessIn(values),
 });
 
-const containerIsRoot: ActionRule = {
-  rule: { field: 'containerArtifact.kind', operator: Operator.equals, value: ArtifactKind.root },
-};
+const placementOperateAccess = (value: PlacementOperateAccess): ActionRule => ({
+  rule: operateAccessIs(value),
+});
+
+const containerIsRoot: ActionRule = { rule: kindIs(ArtifactKind.root, 'containerArtifact.') };
 
 const containerIsNotRoot: ActionRule = {
-  rule: { field: 'containerArtifact.kind', operator: Operator.in, value: nonRootArtifactKinds },
+  rule: kindIn(nonRootArtifactKinds, 'containerArtifact.'),
 };
 
 const placementSharedAccess = (allowInherit: boolean): ActionRule[] => [
-  allowInherit ? readAccessIs('inherit', 'public') : readAccessIs('public'),
-  { all: [readAccessIs('tenant'), ownerTenant('read', 'containerArtifact.')] },
-  { all: [operateAccessIs('tenant'), ownerTenant('operate', 'containerArtifact.')] },
+  allowInherit ? placementReadAccess('inherit', 'public') : placementReadAccess('public'),
+  { all: [placementReadAccess('tenant'), ownerTenant('read', 'containerArtifact.')] },
+  { all: [placementOperateAccess('tenant'), ownerTenant('operate', 'containerArtifact.')] },
   ...(allowInherit
     ? [
         {
           all: [
-            operateAccessIs('inherit'),
-            {
-              rule: {
-                field: 'containerArtifact.effectiveOperateAccess',
-                operator: Operator.equals,
-                value: OperateAccess.tenant,
-              },
-            },
+            placementOperateAccess('inherit'),
+            { rule: fieldIs('containerArtifact.effectiveOperateAccess', OperateAccess.tenant) },
             ownerTenant('operate', 'containerArtifact.'),
           ],
         },

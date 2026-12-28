@@ -11,3 +11,10 @@ export const isPrismaNull = (value: unknown): boolean =>
 
 export const isCleared = (value: unknown): boolean =>
   value === undefined || value === null || isPrismaNull(value);
+
+export const toPrismaJsonValue = (
+  value: Record<string, unknown> | null | undefined,
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined => {
+  if (value === undefined) return undefined;
+  return value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue);
+};

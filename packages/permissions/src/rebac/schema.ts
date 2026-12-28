@@ -4,8 +4,8 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { Operator } from '@inixiative/json-rules';
 import { ContactSource, IntegrationResourceStatus } from '@template/db/generated/client/enums';
+import { partyIs } from '@template/db/registries/partyConditions';
 import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import {
   artifactPermissionResourcePermission,
@@ -22,7 +22,6 @@ import {
   chainedStandardActions,
   integrationAccess,
   integrationAdministering,
-  isNull,
   memberOwnedActions,
   memberOwnedRead,
   memberRowActions,
@@ -36,8 +35,10 @@ import {
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
+import { resourceBindingResourcePermission } from '@template/permissions/rebac/resourceBindingResourcePermission';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
 import type { ActionRule, ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
+import { fieldIs, fieldIsOneOf, readAccessIn, statusIn } from '@template/shared/rules';
 import { omit } from 'es-toolkit';
 
 // Default rows are readable by every authenticated actor (tenants see and override them);
@@ -49,10 +50,7 @@ const emailResourceActions: ResourcePermission['actions'] = {
       'operate',
       memberOwnedRead,
       {
-        all: [
-          actorIsAuthenticated,
-          { rule: { field: 'ownerModel', operator: Operator.equals, value: 'default' } },
-        ],
+        all: [actorIsAuthenticated, { rule: partyIs('owner', 'default') }],
       },
     ],
   },
@@ -124,13 +122,12 @@ export const schemaMap: SchemaMap = {
           all: [
             {
               any: [
-                rowIsThereAnd('id', isNull('source')),
+                rowIsThereAnd('id', fieldIs('source', null)),
                 {
-                  rule: {
-                    field: 'source',
-                    operator: Operator.in,
-                    value: Object.values(omit(ContactSource, [ContactSource.userCreation])),
-                  },
+                  rule: fieldIsOneOf(
+                    'source',
+                    Object.values(omit(ContactSource, [ContactSource.userCreation])),
+                  ),
                 },
               ],
             },
@@ -184,13 +181,7 @@ export const schemaMap: SchemaMap = {
             'read',
             {
               any: [
-                {
-                  rule: {
-                    field: 'readAccess',
-                    operator: Operator.in,
-                    value: ['private', 'tenant'],
-                  },
-                },
+                { rule: readAccessIn(['private', 'tenant']) },
                 'operate',
                 ...ownerPrivateReadBranches(),
                 ownerTenant('read'),
@@ -236,11 +227,10 @@ export const schemaMap: SchemaMap = {
             },
             { rel: 'integrationResource', action: 'operate' },
             {
-              rule: {
-                field: 'integrationResource.status',
-                operator: Operator.in,
-                value: [IntegrationResourceStatus.tracked, IntegrationResourceStatus.missing],
-              },
+              rule: statusIn(
+                [IntegrationResourceStatus.tracked, IntegrationResourceStatus.missing],
+                'integrationResource.',
+              ),
             },
           ],
         },
@@ -266,6 +256,7 @@ export const schemaMap: SchemaMap = {
         read: { any: ['operate', { rel: 'artifact', action: 'read' }] },
       },
     },
+    'db:ResourceBinding': resourceBindingResourcePermission,
     'db:Flow': { actions: { ...ownerActions(['user']), create: 'operate' } },
 
     'db:OrganizationUser': { actions: memberRowActions('organization') },

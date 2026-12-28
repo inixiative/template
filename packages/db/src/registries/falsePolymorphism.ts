@@ -25,6 +25,7 @@ export type PolymorphicValue = ModelName | SpecialOwner;
 export type PolymorphicAxis = {
   field: string; // e.g., 'customerModel', 'ownerModel'
   fkMap: Partial<Record<PolymorphicValue, readonly string[]>>; // typeValue → required FK fields
+  nullable?: boolean; // when true, null discriminator requires all axis FKs to be null
   dualPolymorphismId?: string; // the plain column holding the one id the set typed FK points at
   injectAncestorOwnerKeys?: true;
 };
@@ -394,6 +395,7 @@ export const PolymorphismRegistry = {
           ArtifactPlacement: ['subjectArtifactPlacementId'],
           ArtifactPermission: ['subjectArtifactPermissionId'],
           FileVersion: ['subjectFileVersionId'],
+          ResourceBinding: ['subjectResourceBindingId'],
           TwoFactor: ['subjectTwoFactorId'],
           Passkey: ['subjectPasskeyId'],
         },
@@ -467,14 +469,27 @@ export const PolymorphismRegistry = {
 
   ResourceBinding: {
     axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
       { field: 'sourceModel', fkMap: { Artifact: ['sourceArtifactId'], url: [] } },
       {
-        field: 'resourceModel',
+        field: 'targetModel',
+        nullable: true,
         fkMap: {
-          Organization: ['resourceOrganizationId'],
-          Space: ['resourceSpaceId'],
-          User: ['resourceUserId'],
-          CustomerRelationship: ['resourceCustomerRelationshipId'],
+          User: ['targetUserId'],
+          OrganizationUser: ['targetOrganizationId', 'targetUserId'],
+          Organization: ['targetOrganizationId'],
+          Space: ['targetOrganizationId', 'targetSpaceId'],
+          SpaceUser: ['targetOrganizationId', 'targetSpaceId', 'targetUserId'],
+          CustomerRelationship: ['targetCustomerRelationshipId'],
         },
       },
     ],

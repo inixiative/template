@@ -1,15 +1,25 @@
 # FEAT-030: ResourceBindings, Lazy Copy (Copy-on-Revoke) & Orphan Sweeper
 
-> **Status:** Open (split from `tickets/archived/FEAT-009-file-management.md`)
+> **Status:** In Progress (split from `tickets/archived/FEAT-009-file-management.md` into 3 passes; transfer/submit-adopt moved to a separate transfer PR)
 > **Depends on:** `tickets/archived/FEAT-009-file-management.md`, `tickets/archived/FEAT-029-file-storage-and-versioning.md`
 
-## Scope
+## Scope (3 passes)
 
-Build the usage layer (`ResourceBinding`), copy-on-revoke protection, and background sweeper on top of the schema columns landed in `FEAT-009` and `FEAT-029` (`ResourceBinding`, `ArtifactPermission.preserveOnRevoke`, `ArtifactPermission.fromVersion`):
+- **Pass 1 — `ResourceBinding` layer & URL cleanup (in progress):**
+  - 3-axis `ResourceBinding` model: required 5-way `owner` (`User` | `OrganizationUser` | `Organization` | `Space` | `SpaceUser`), immutable `source` (`Artifact` | `https://` `url`), and nullable immutable `target` (`targetModel?`, `target*Id?`, `bindingType?`, with `null` representing a targetless tracking/retention binding).
+  - Mutable consumption & retention attributes on `PATCH` only: `order`, `mediaSettings`, `conditions`, `preserveOnRevoke` (`PreserveOnRevoke`: `inherit` | `preserve` | `none`, defaulting to `inherit`; `ArtifactPermission.preserveOnRevoke` dropped), and `readAccess` (`ResourceBindingReadAccess`: `public` | `private`, defaulting to the binding type's `defaultReadAccess` or `private` when targetless).
+  - One registry of target models and the binding types each supports (`packages/shared/src/resourceBinding/`, extensible below the template marker), piped into the normal row rules; `isUnique` on the row plus partial unique indexes keep one binding per target; a taken slot answers `409`; an organization may bind to its own space; `createResourceBinding` checks the artifact's kind and `contentType` (not `effectiveReadAccess`).
+  - Routes (`API-005` compliant): `POST /v1/{me,organization/:id,organizationUser/:id,space/:id,spaceUser/:id}/resourceBindings`, `GET /v1/{me,user/:id,organization/:id,organizationUser/:id,space/:id,spaceUser/:id}/resourceBindings` (via `fetchSubmodelAdmittedRecordsWhere`), `GET/PATCH/DELETE /v1/resourceBinding/:id`, and `GET /v1/resourceBinding/:id/download` (gated on `db:ResourceBinding.read`, presigning the latest active `FileVersion` without granting `db:Artifact.read`).
+  - `db:ResourceBinding.create` on the hydrated pseudo-record (permission on the owner, `read` on the source, permission on the target), `db:ResourceBinding.read` (`manage` | `readAccess: public` | target `read`, falling back to owner read / member-seat `own` when targetless), `falsePolymorphism` nullable-axis support, `AUDIT_ENABLED_MODELS`, `orderedListRegistry`, dual-edge `softDeleteCascade`, `transferArtifact` targetless tracking, and drop `Space.logoUrl` (keeping Better Auth's `User.image`).
+- **Pass 2 — Copy-on-Revoke reconciler & drift handling:**
+  - Owner `Setting` `artifacts.preserveOnRevoke` (`preserve` | `none`, defaulting to `preserve`) resolved when `ResourceBinding.preserveOnRevoke === 'inherit'`.
+  - `FileVersion.confirmedAt DateTime?` and one reconciler over lost binding-owner access (grant revoke/expiry, `fromVersion` advance, folder removal, public → private narrowing, source soft-delete, transfer), cloning accessible file/folder snapshots into the binding owner's root and atomically soft-deleting + recreating the binding pointing at the preserved copy (or soft-deleting when `none`), plus capturing descendant/version evidence before `syncPermissionDescendants` clears it.
+  - Replicate-at-cutoff: when any access revocation occurs on a bound artifact, freeze/copy or soft-delete bindings that no longer have live backing so future versions (`v2+`) never leak through stale bindings.
+  - Post-bind drift handling for active bindings (visibility narrowing, incompatible new `FileVersion` MIME types, public slot vs. private frozen copy policy).
+- **Pass 3 — Single `FileVersion.status` sweeper:**
+  - Legality-only job transitions (`expire`, `purge`, `finishPurge` with `permission: null`) in `fileVersionTransitions.ts`, stale `pending → failed` + `uploads/{id}` cleanup, and per-key S3 purge (`purging → deleteObject → purged`) respecting unreconciled bindings.
 
-- **ResourceBinding routes & invariants:** add the `ResourceBinding` type registry (`packages/shared/src/resourceBinding/`) and bind/unbind an artifact to a `User`, `Organization`, `Space`, or `CustomerRelationship` (`logo`, `avatar`, `banner`, `tracking`, etc.); enforce `cardinality`, `accepts`, and `requiresPublic`; wire `removeAllBindings` on resource delete.
-- **Workflow integration:** replace URL columns for avatars/logos/banners with `ResourceBinding`s.
-- **Copy-on-revoke (active refcounted snapshots):** when a grant is revoked (or source artifact deleted, or `ArtifactPermission.fromVersion` is moved forward to revoke access to older versions) and either an active `ResourceBinding` depends on it or `preserveOnRevoke = true`, fork a snapshot `Artifact` with immediately `active` `FileVersion`s `>= fromVersion` (or the versions being revoked) sharing the immutable refcounted object keys, owned by the grantee, and repoint dependent `ResourceBinding`s.
-- **Single `FileVersion.status` sweeper:** background job handling stale `pending` uploads (adding a system transition path for `fail` in `fileVersionTransitions.ts`, deleting `uploads/{id}`, and deciding policy for empty zero-version file shells) and purging unreferenced deleted objects (`db.withDeleted` count of rows in `pending | active | purging` referencing `key` === 0 after retention, serialized per key).
-- **Space transfer cascade:** update `transferSpace` with artifact grant cascade and per-dependent binding disposition (`FEAT-009` §15).
-- **Cross-scope submit/adopt workflow:** personal draft → org/space submission → promote.
+## Deferred to separate PRs
+
+- `transferSpace` cross-organization grant/placement policy & cross-scope submit/adopt workflow (separate transfer PR).
+- `CustomerRelationship` bindings & per-relationship retention setting overrides.

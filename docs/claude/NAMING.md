@@ -264,7 +264,7 @@ TODO: Tailwind conventions
 
 ### Polymorphic Parties
 
-A polymorphic or junction slot is a **party** (`R-2026-12-26-15`), named for the role the row plays, as `<party>Model` + typed FKs. Derive a model's valid party names from `PolymorphismRegistry` with `PolymorphicPartyOf<M>` / `polymorphicPartiesOf(model)` (`packages/db/src/registries/falsePolymorphism.ts`).
+A polymorphic or junction slot is a **party** (`R-2026-12-26-15`), named for the role the row plays, as `<party>Model` + typed FKs. Derive a model's valid party names from `PolymorphismRegistry` with `PolymorphicPartyOf<M>` / `polymorphicPartiesOf(model)` (`packages/db/src/registries/falsePolymorphism.ts`). In a rule, ask which model a party is with `partyIs` / `partyIsOneOf` / `partyIsEmpty` (`partyConditions.ts` beside it).
 
 | Party | Meaning | Example |
 |------|---------|---------|
@@ -272,7 +272,7 @@ A polymorphic or junction slot is a **party** (`R-2026-12-26-15`), named for the
 | `source` / `target` | The two ends of a directed edge | `Inquiry`, `Entitlement`, `RuleReference` `sourceModel` / `targetModel` |
 | `customer` / `provider` | The two parties of a customer relationship | `CustomerRelationship` `customerModel` / `providerModel` |
 | `grantee` | Who receives a grant | `ArtifactPermission.granteeModel` |
-| `resource` | A target resource slot | `TagAttachment.resourceModel`, `ResourceBinding.resourceModel` |
+| `resource` | A target resource slot | `TagAttachment.resourceModel`, `Setting.resourceModel` |
 | `subject` | The row a record is about | `AuditLog.subjectModel` |
 | `actor` | Who acted | `AuditLog.actorUserId` |
 

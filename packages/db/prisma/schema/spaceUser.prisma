@@ -39,6 +39,8 @@ model SpaceUser {
   auditLogsAsSubject AuditLog[]           @relation("AuditLogSubjectSpaceUser")
   artifacts                  Artifact[]           @relation("ArtifactOwnerSpaceUser")
   granteeArtifactPermissions ArtifactPermission[] @relation("ArtifactPermissionGranteeSpaceUser")
+  resourceBindings           ResourceBinding[]    @relation("ResourceBindingOwnerSpaceUser")
+  targetResourceBindings     ResourceBinding[]    @relation("ResourceBindingTargetSpaceUser")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

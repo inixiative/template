@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { fieldOf, relationTarget } from '@inixiative/field-map';
-import { type Condition, Operator } from '@inixiative/json-rules';
+import type { Condition } from '@inixiative/json-rules';
 import { type HydratedRecord, resourceOfModel, toAccessor } from '@template/db';
 import { InquiryType, Role } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
@@ -17,10 +17,11 @@ import {
   inquiryResourcePermissionFromParties,
 } from '@template/permissions/rebac/inquiryResourcePermission';
 import { INQUIRY_TYPES } from '@template/permissions/rebac/inquiryTypes';
-import { isNull, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
+import { rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import type { ActionRule } from '@template/permissions/rebac/types';
 import { permissionsOfUser } from '@template/permissions/roles/permissionsOfUser';
+import { fieldIs } from '@template/shared/rules';
 
 type Gated = { any: { all: [{ rule: { operator: string; value: string } }, unknown] }[] };
 const modelAt = (path: string): string | undefined =>
@@ -131,8 +132,8 @@ describe('inquiryResourcePermissionFromParties', () => {
       all: [
         {
           any: [
-            { rule: { field: `${side}Model`, operator: Operator.equals, value: model } },
-            rowIsThereAnd('id', ...clear.map((key) => isNull(`${side}${key}`))),
+            { rule: fieldIs(`${side}Model`, model) },
+            rowIsThereAnd('id', ...clear.map((key) => fieldIs(`${side}${key}`, null))),
           ],
         },
         { rel: `${side}${model}`, action: 'manage' },

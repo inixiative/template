@@ -10,7 +10,6 @@ import { isHardDeletedOnTombstone } from '@template/db/registries/hardDeleteOnTo
 const SOFT_DELETE_ONLY = [
   'Contact',
   'IntegrationRecord',
-  'ResourceBinding',
   'SegmentMember',
   'Tag',
   'TagAttachment',

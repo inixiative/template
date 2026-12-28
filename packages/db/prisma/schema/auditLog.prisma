@@ -98,6 +98,8 @@ model AuditLog {
   subjectArtifactPermission           ArtifactPermission?         @relation(fields: [subjectArtifactPermissionId], references: [id], onDelete: SetNull)
   subjectFileVersionId                String?                     @db.VarChar(36)
   subjectFileVersion                  FileVersion?                @relation(fields: [subjectFileVersionId], references: [id], onDelete: SetNull)
+  subjectResourceBindingId            String?                     @db.VarChar(36)
+  subjectResourceBinding              ResourceBinding?            @relation(fields: [subjectResourceBindingId], references: [id], onDelete: SetNull)
   subjectTwoFactorId                  String?                     @db.VarChar(36)
   subjectTwoFactor                    TwoFactor?                  @relation(fields: [subjectTwoFactorId], references: [id], onDelete: SetNull)
   subjectPasskeyId                    String?                     @db.VarChar(36)
@@ -152,6 +154,7 @@ model AuditLog {
   @@index([subjectArtifactPlacementId])
   @@index([subjectArtifactPermissionId])
   @@index([subjectFileVersionId])
+  @@index([subjectResourceBindingId])
   @@index([subjectTwoFactorId])
   @@index([subjectPasskeyId])
 }
@@ -191,6 +194,7 @@ enum AuditSubjectModel {
   ArtifactPlacement
   ArtifactPermission
   FileVersion
+  ResourceBinding
   TwoFactor
   Passkey
 }

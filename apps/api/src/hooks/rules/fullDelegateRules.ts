@@ -4,23 +4,20 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { type Condition, Operator } from '@inixiative/json-rules';
+import type { Condition } from '@inixiative/json-rules';
+import type { PolymorphicValue } from '@template/db/registries/falsePolymorphism';
+import { partyIsOneOf } from '@template/db/registries/partyConditions';
+import { fieldIsEmpty, fieldIsNot } from '@template/shared/rules';
 
 const notFullOr = (condition: Condition, error: string): Condition => ({
-  any: [{ field: 'full', operator: Operator.notEquals, value: true }, condition],
+  any: [fieldIsNot('full', true), condition],
   error,
 });
 
-const fullTakesNoRole = notFullOr(
-  { field: 'role', operator: Operator.isEmpty, value: true },
-  'full takes no role',
-);
+const fullTakesNoRole = notFullOr(fieldIsEmpty('role'), 'full takes no role');
 
-const fullOnlyOn = (owners: string[]): Condition =>
-  notFullOr(
-    { field: 'ownerModel', operator: Operator.in, value: owners },
-    `full only on a delegate of ${owners.join(', ')}`,
-  );
+const fullOnlyOn = (owners: PolymorphicValue[]): Condition =>
+  notFullOr(partyIsOneOf('owner', owners), `full only on a delegate of ${owners.join(', ')}`);
 
 export const fullDelegateRules = {
   Integration: { all: [fullTakesNoRole, fullOnlyOn(['User', 'OrganizationUser', 'SpaceUser'])] },
