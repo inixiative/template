@@ -29,6 +29,10 @@ import {
 } from '#/jobs/handlers/refreshRollingCacheTarget';
 import { rotateEncryptionKeys } from '#/jobs/handlers/rotateEncryptionKeys';
 import { type SendWebhookPayload, sendWebhook } from '#/jobs/handlers/sendWebhook';
+import {
+  type SweepFileVersionsPayload,
+  sweepFileVersions,
+} from '#/jobs/handlers/sweepFileVersions';
 import type { JobHandler } from '#/jobs/types';
 
 export const JobHandlerName = {
@@ -41,6 +45,7 @@ export const JobHandlerName = {
   reconcileCustomerRelationshipSegments: 'reconcileCustomerRelationshipSegments',
   reconcileEveryHealthyDynamicSegment: 'reconcileEveryHealthyDynamicSegment',
   reconcileExpiredArtifactBindings: 'reconcileExpiredArtifactBindings',
+  sweepFileVersions: 'sweepFileVersions',
   recomputeEmailDependents: 'recomputeEmailDependents',
   coordinateRollingCaches: 'coordinateRollingCaches',
   refreshRollingCache: 'refreshRollingCache',
@@ -59,6 +64,7 @@ export type JobPayloads = {
   reconcileCustomerRelationshipSegments: ReconcileCustomerRelationshipSegmentsPayload;
   reconcileEveryHealthyDynamicSegment: undefined;
   reconcileExpiredArtifactBindings: undefined;
+  sweepFileVersions: SweepFileVersionsPayload;
   recomputeEmailDependents: RecomputeEmailDependentsPayload;
   coordinateRollingCaches: undefined;
   refreshRollingCache: RefreshRollingCachePayload;
@@ -79,6 +85,7 @@ export const jobHandlers: JobHandlers = {
   reconcileCustomerRelationshipSegments,
   reconcileEveryHealthyDynamicSegment,
   reconcileExpiredArtifactBindings,
+  sweepFileVersions,
   recomputeEmailDependents,
   coordinateRollingCaches,
   refreshRollingCache,

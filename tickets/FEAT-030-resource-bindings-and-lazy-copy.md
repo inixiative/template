@@ -1,6 +1,6 @@
 # FEAT-030: ResourceBindings, Lazy Copy (Copy-on-Revoke) & Orphan Sweeper
 
-> **Status:** In Progress (split from `tickets/archived/FEAT-009-file-management.md` into 3 passes; transfer/submit-adopt moved to a separate transfer PR)
+> **Status:** Complete (Pass 1 merged in #378; Pass 2 in #468; Pass 3 in stacked `feat/file-version-sweeper`)
 > **Depends on:** `tickets/archived/FEAT-009-file-management.md`, `tickets/archived/FEAT-029-file-storage-and-versioning.md`
 
 ## Scope (3 passes)
@@ -15,8 +15,8 @@
   - Owner `Setting` `artifacts.preserveOnRevoke` (`preserve` | `none`, defaulting to `preserve`) on all 5 artifact owners, resolved when `ResourceBinding.preserveOnRevoke === 'inherit'`.
   - `FileVersion.confirmedAt DateTime?` + plan-then-batch reconciler (`captureBindingSnapshot.ts`, `planBindingReconciliation.ts`, `applyBindingReconciliation.ts`, `reconcileExpiredArtifactBindings.ts`, `reconcileScope.ts`) using real ReBAC (`permissionsOfDelegateOwner` + `artifactMinimumReadableVersion` with optional clock `bridgeData`), capturing `before` state ahead of `softDeleteCascade` / `syncArtifactAncestors`, deduplicating copies per `(owner, source, fromVersion, cutoffAt)`, recursively freezing readable folder subtrees, and **shifting `ResourceBinding.sourceArtifactId` in place** (loosened in `IMMUTABLE_FIELDS`, excluded from `PATCH` schemas) so `binding.id` and `/download` URLs stay continuous.
   - Owner-read backing invariant on bind (`createResourceBinding` auto-grants `viewer` at caller's `fromVersion` floor if caller holds `manage`, else `403`); same-owner delete stamps `ResourceBinding.sourceDeletedAt` (clears on restore); post-bind MIME drift filtered in `downloadResourceBinding`; expired grants reconciled in `confirmFileVersion` / `revertFileVersion` (before activating new versions) plus the `reconcileExpiredArtifactBindings` cron job.
-- **Pass 3 — Single `FileVersion.status` sweeper:**
-  - Legality-only job transitions (`expire`, `purge`, `finishPurge` with `permission: null`) in `fileVersionTransitions.ts`, stale `pending → failed` + `uploads/{id}` cleanup, and per-key S3 purge (`purging → deleteObject → purged`) respecting unreconciled bindings.
+- **Pass 3 — Single `FileVersion.status` sweeper (implemented on `feat/file-version-sweeper`, stacked on #468):**
+  - Legality-only job transitions (`expire`, `purge`, `finishPurge` with `permission: null`) in `fileVersionTransitions.ts`, `assertSystemTransition` in `assertTransition.ts`, stale `pending → failed` + `uploads/{id}` cleanup serialized via `withFileVersionConfirmLock`, interrupted `purging → purged` recovery, and per-key S3 purge (`active → purging → deleteObject → purged`) respecting shared keys, retention grace (`FILE_PURGE_RETENTION_DAYS = 30`), concurrent revives, and live/unreconciled `ResourceBinding`s (`sweepFileVersions` cron job).
 
 ## Deferred to separate PRs
 

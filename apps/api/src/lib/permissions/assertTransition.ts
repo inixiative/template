@@ -33,3 +33,22 @@ export const assertTransition = async (
     details: [{ reason: describe(result) }],
   });
 };
+
+/**
+ * Legality-only transition check for system/background jobs operating on `permission: null` edges.
+ * Evaluates `from` and `to` predicates without an actor authorizer.
+ */
+export const assertSystemTransition = (
+  model: AccessorName,
+  action: string,
+  record: Record<string, unknown>,
+  changes: Record<string, unknown>,
+): void => {
+  const result = checkTransition(transitions, resourceOfModel(model), action, record, changes);
+  if (result === true) return;
+  throw makeError({
+    status: 409,
+    message: `${action} is not allowed from this ${model}'s current state`,
+    details: [{ reason: describe(result) }],
+  });
+};
