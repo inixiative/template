@@ -9,12 +9,14 @@
 - [API Architecture & Routing](#api-architecture--routing)
 - [Authentication](#authentication)
   - [Person JWT (BetterAuth sign-in)](#person-jwt-betterauth-sign-in)
+  - [Two-Factor Authentication & Step-Up](#two-factor-authentication--step-up)
   - [Multi-Provider Auth (AuthProvider)](#multi-provider-auth-authprovider)
   - [Token Authentication](#token-authentication)
   - [User Impersonation](#user-impersonation)
   - [Roadmap](#roadmap)
 - [Authorization & Permissions](#authorization--permissions)
 - [Multi-Tenancy](#multi-tenancy)
+- [Projects, Settings, Tags & Integrations](#projects-settings-tags--integrations)
 - [Database & ORM](#database--orm)
 - [Admin Operations](#admin-operations)
 - [Background Jobs & Cron](#background-jobs--cron)
@@ -51,7 +53,6 @@
   - [Coming Soon](#coming-soon)
 - [Architectural Patterns](#architectural-patterns)
 - [Coming Soon (Ticketed Roadmap)](#coming-soon-ticketed-roadmap)
-- [Statistics](#statistics)
 - [Tech Stack](#tech-stack)
 - [🎯 Unique Selling Points](#unique-selling-points)
 
@@ -59,7 +60,7 @@
 
 Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and modern TypeScript stack.
 
-**Roadmap reviewed:** 2026-12-26
+**Roadmap reviewed:** 2026-12-28
 
 ## How to Read This
 
@@ -73,15 +74,15 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Core Platform
 
-- ✅ **Monorepo Architecture** - 4 apps (`web`, `admin`, `superadmin`, `api`) + shared packages (`db`, `ui`, `email`, `shared`). Workspace-level scripts for build, typecheck, lint, and test across all packages simultaneously
-- ✅ **Bun Runtime** - Bun 1.3+ as runtime and package manager. Native `--hot` flag for sub-100ms API reloads. Faster installs, faster test runs, faster builds than Node/npm
+- ✅ **Monorepo Architecture** - Applications (`api`, `web`, `admin`, `superadmin`) and shared packages (`db`, `permissions`, `shared`, `sdk`, `ui`, `email`) with workspace-level scripts for build, typecheck, lint, and test across all packages simultaneously
+- ✅ **Bun Runtime** - Bun (`1.4.4`, pinned in `.bun-version`) as runtime and package manager. Native `--hot` flag for sub-100ms API reloads. Faster installs, faster test runs, faster builds than Node/npm
 - ✅ **Turborepo Orchestration** - Task graph with caching: unchanged packages skip work. `turbo watch local` runs all apps; `turbo watch local#api` filters to one. Cross-package hot reload — change shared UI package, all consuming apps reload instantly
-- ✅ **Workspace Tooling** - Single `bun run lint`, `bun run typecheck`, `bun run test` at root runs across all packages. Task dependencies ensure build order (db → shared → ui → apps)
+- ✅ **Workspace Tooling** - Single `bun run lint`, `bun run typecheck`, `bun run test`, and `bun run check` at root runs across all packages. Task dependencies ensure build order (`db` → `shared` → `permissions`/`sdk`/`email` → `ui` → apps)
 - ✅ **Multi-Environment Setup** - Three environments: `pr` (ephemeral per PR), `staging`, `prod`. Each has isolated Infisical project, database, and Redis. PR environments auto-cleaned on merge
 - ✅ **Environment Composition** - `with-env.sh` injects secrets at runtime: `bun run with prod api turbo watch local#api` runs local code against production secrets. No committed `.env` files
-- ✅ **Docker Compose** - PostgreSQL 18 (alpine) and Redis 7 (alpine) for local dev. Persistent volumes, health checks, auto-restart. Bun servers run natively via Turborepo, not containerized
+- ✅ **Docker Compose** - PostgreSQL 18 (alpine), Redis 7 (alpine), and MinIO (S3-compatible object storage) for local dev. Persistent volumes, health checks, auto-restart. Bun servers run natively via Turborepo, not containerized
 - ✅ **TypeScript Strict Mode** - `strict: true` + additional checks across all packages. `any` avoided in application code (rare casts only at framework/type boundaries), enforced null checks, proper error handling. Catches entire classes of bugs at compile time
-- 🟡 **Init Script** - React Ink TUI for automated project setup (rename, secrets, cloud provisioning): Infisical, PlanetScale or Railway Postgres, Railway (API, worker, Redis, buckets), Vercel or Cloudflare Pages, Resend, Bouncer, monitoring. Launch is the cut-over from disposable databases (`db push`) to migrations only; the baseline migration lands with #197. Other providers, DNS, GitHub Actions and headless launch are not built. [Direction](docs/claude/INIT_SCRIPT_PATTERNS.md#direction-pre-launch--launched-in-progress)
+- 🟡 **Init Script** - Interactive React Ink TUI (`bun run init`) and non-interactive CLI (`bun run init:agent`) for project setup (rename, secrets, cloud provisioning): Infisical, PlanetScale or Railway Postgres, Railway (API, worker, Redis, buckets), Vercel or Cloudflare Pages, Resend, Bouncer, monitoring, and launch baseline (`bun run db:baseline`). Other providers, DNS, and GitHub Actions remain open. [Direction](docs/claude/INIT_SCRIPT_PATTERNS.md#direction-pre-launch--launched-in-progress)
 
 ---
 
@@ -91,13 +92,13 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **File-Based Route Auto-Registration** - Drop route file in `routes/` and matching controller in `controllers/` - automatically registered on startup. `autoRegisterRoutes()` scans module directory, imports route+controller pairs, and registers them with router. No manual imports needed. Prefix-based filtering separates admin routes from public routes. Static paths register before parameterized ones; a route mounted by hand first (for ordering) is skipped, never registered twice. Similar to Next.js/TanStack file-based routing but for backend APIs
 
-- ✅ **Route Templates** - Pre-built route creators (readRoute, createRoute, updateRoute, deleteRoute, actionRoute) that generate consistent OpenAPI 3.1 definitions with proper schemas, error handling, and type safety. Eliminates ~70% of API boilerplate while enforcing consistent patterns across all endpoints. One file per endpoint for clean organization. [Learn more: API_ROUTES.md](docs/claude/API_ROUTES.md)
+- ✅ **Route Templates** - Pre-built route creators (`readRoute`, `createRoute`, `updateRoute`, `deleteRoute`, `actionRoute`) that generate consistent OpenAPI 3.1 definitions with proper schemas, declared permissions, credential restrictions (`forbid: { tokens, jwt, spoof, batch }`), error handling, and type safety. One file per endpoint for clean organization. [Learn more: API_ROUTES.md](docs/claude/API_ROUTES.md)
 
 - ✅ **makeController()** - Controller factory that generates type-safe responder functions based on route's declared responses. Automatically validates response data against OpenAPI schema before sending (catches bugs where controller returns wrong shape). Provides clean API: `respond.ok(data, metadata?)`, `respond.created(data, location?)`, `respond.noContent()`. Responders only available if route declares that status code - TypeScript prevents `respond.created()` if route only has 200 response
 
 - ✅ **makeError()** - Error factory that creates throwable HTTPException with standardized error body `{ error, message, guidance, fieldErrors?, requestId }`. Uses HTTP_ERROR_MAP for default messages and user-friendly guidance per status code. Supports field-level validation errors for form integration. Includes requestId for log correlation. One function replaces dozens of manual error constructions
 
-- ✅ **Pseudo-GraphQL Filtering** - Powerful query syntax without GraphQL complexity. Use bracket notation (`?filter[status]=active`), path notation for nested fields (`?filter[user.email]=john@example.com`), comparison operators (`?filter[age][gte]=18`), and combine multiple filters. Much more flexible than basic REST while remaining URL-based and cacheable.
+- ✅ **Pseudo-GraphQL Filtering** - Bracket-notation query syntax (`?searchFields[email][contains]=@example.com`, relation traversal, same-model `[@]` field references, JSON filters, and comparison operators) validated against declared searchable fields and a single `fieldFilterCapability` map. URL-native and cacheable without GraphQL complexity.
 
 - ✅ **Pagination System** - Cursor-based and offset-based pagination with full metadata (total count, hasMore, nextCursor). Includes `paginate()` utility that handles all the math - just pass your query and page size. Route templates have built-in pagination support with standardized query params. Response includes pagination metadata so clients can build "Load More" or page navigation without guessing.
 
@@ -117,7 +118,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Modules Constant** - Type-safe model name registry prevents typos in route definitions. Use `Modules.organization` instead of `'organizations'` string to catch errors at compile time.
 
-- ✅ **72+ REST Endpoints** - Comprehensive API coverage across all modules with consistent patterns and full documentation
+- ✅ **Delete-Impact Previews** - Generalized `deleteImpact` endpoints (`GET /api/v1/{project,segment,artifact,integration}/{id}/deleteImpact`) preview cascading deletions and downstream degraded rules before a destructive write.
 
 ---
 
@@ -135,6 +136,13 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **No Session Endpoints** - Every BetterAuth endpoint that acts on a live session (`/get-session`, `/sign-out`, `/token`, `/change-password`, …) is disabled (404)
 - ✅ **OAuth Social Providers** - Google wired via BetterAuth social plugin (callback handling, token issuance). Microsoft/GitHub are scaffolded in `platformProviders` but not yet configured in the BetterAuth client — adding them is config, not code
 - ✅ **BetterAuth Models** - Verification (email verification tokens), Account (OAuth provider linkage) and Jwks (signing keys) models in Prisma. `Session` is BetterAuth's schema and holds no rows: handshake sessions live in Redis
+
+### Two-Factor Authentication & Step-Up
+
+- ✅ **TOTP & Passkeys** - Authenticator-app TOTP (`TwoFactor`, encrypted via `TWO_FACTOR_SECRET` keyring, Redis replay guard), WebAuthn passkeys (`Passkey` + `@simplewebauthn/browser`), and async `scrypt` backup codes.
+- ✅ **Stateless 2FA Verification & Step-Up** - Verified person JWTs carry `twoFactorVerifiedAt`. `requireTwoFactorSessionMiddleware` gates pre-2FA sessions (with optional global enforcement via `REQUIRE_TWO_FACTOR`); `requireRecentTwoFactorMiddleware` / `assertRecentTwoFactor` enforce a 15-minute step-up window on sensitive actions.
+- ✅ **Credential Restrictions (`forbid`)** - Routes can declare `forbid: { tokens, jwt, spoof, batch }` (published as OpenAPI `x-forbid-*` extensions and verified by tests) to keep sensitive endpoints off API tokens, spoofing, or batch replay.
+- ✅ **Standalone 2FA UI** - Shared `TwoFactorPage` (flow-aware redirects and `reverify` mode), `TwoFactorVerifyForm`, and `TwoFactorSecurityCard`.
 
 ### Multi-Provider Auth (AuthProvider)
 
@@ -159,7 +167,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Roadmap
 
-- 🟡 **Password Change and Account Linking** - BetterAuth's change-password and link-social endpoints need a session, so they are disabled; JWT-authenticated routes for them are not built yet
+- 🟡 **Account Linking** - BetterAuth's link-social endpoint needs a session, so it is disabled; a JWT-authenticated route for linking additional OAuth providers is not built yet
 - 🟣 **SAML/SSO** (ticket AUTH-001) - Schema and encryption infrastructure ready. Awaiting BetterAuth SAML plugin maturity for production-ready SAML 2.0 support
 
 ---
@@ -190,13 +198,15 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Context Scoping** - Permission checks automatically scoped to current organization and space contexts. Prevents cross-tenant permission leaks
 
-- ✅ **Per-Request Isolation** - Fresh Permix client instance per request ensures complete isolation between concurrent requests
+- ✅ **State-Machine Transitions** - Declarative transition rules in `packages/permissions/src/transitions/` (`@inixiative/transitions`, checked via `assertTransition`) combine current-state, next-state, and permission action checks on lifecycle writes (file versions, integration resources, member roles)
+
+- ✅ **Permission-Filtered List Queries** - `admittedRecordsWhere` compiles `@inixiative/permissions` reflection into Prisma `where` predicates (`@inixiative/json-rules` `toPrisma`) so list endpoints filter to authorized rows in the database
+
+- ✅ **Per-Request Isolation** - Fresh `@inixiative/permissions` client instance per request ensures complete isolation between concurrent requests
 
 - ✅ **Redis Caching** - The rows a check loads are cached in Redis (one hour) and cleared on every write, so a check stays in-process and current
 
 - 🟣 Visual permissions builder UX (ticket FEAT-008, depends on INFRA-002)
-
-- 🟣 Listing what you can read as one query: permissions 1.0 compiles the same rules to Prisma and SQL, end of 2026 (ticket INFRA-026)
 
 [Learn more: PERMISSIONS.md](docs/claude/PERMISSIONS.md)
 
@@ -208,8 +218,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Organizations** - Top-level tenant containers with full CRUD, settings, custom auth providers, and organization-scoped tokens. Complete data isolation ensures one org cannot access another's data
 
-- ✅ **Organization Memberships** - OrganizationUser join table with roles (owner, admin, member) and role management. Users can belong to multiple organizations
-- 🟡 **Invitation System** - Email-based invitations to organizations (in progress)
+- ✅ **Organization Memberships & Invitations** - `OrganizationUser` join table with roles (owner, admin, member), role transitions, and email-based invitations driven through the `Inquiry` system (`OrganizationSentInvitationsPage`, `UserReceivedInvitationsPage`)
 
 - ✅ **Spaces** - Flexible sub-containers within organizations for projects, teams, or workspaces. Full CRUD operations with data isolation from other spaces in the same org
 
@@ -229,6 +238,15 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ---
 
+## Projects, Settings, Tags & Integrations
+
+- ✅ **Projects** - Owner-scoped projects with split `ReadAccess` (`public | tenant | private`) and `OperateAccess` (`tenant | private`), ReBAC list filtering, project integrations, and shared `ProjectsPage` / `ProjectDetailPage` UI.
+- ✅ **Settings** - Typed attribute trees per resource model (`Setting` + `SETTING_TREES`), parent-scoped Redis-cached reads, batch `PATCH`, schema-driven validation (`AttributeValidationError`), and shared `SettingsPage` UI.
+- ✅ **Tags** - `TagCategory`, `Tag`, and polymorphic `TagAttachment` models with owner-scoped uniqueness and email/segment rule integration.
+- ✅ **Integrations & Integration Families** - Provider catalog validated against `@inixiative/integrations`, `IntegrationFamily` groupings, `Integration`, `IntegrationResource`, `IntegrationRecord`, `ProjectIntegration`, `ProjectIntegrationResource` (with `isIdentity` uniqueness), `INTEGRATION_ONE_PER` revival, and shared `IntegrationsPage` / `IntegrationFamiliesPage` UI.
+
+---
+
 ## Database & ORM
 
 **Prisma 7 with Advanced Patterns** - Latest Prisma ORM with PostgreSQL 18, featuring mutation hooks, post-transaction queues, robust false polymorphism, and split schema architecture. Built for type safety, testability, and maintainability.
@@ -245,9 +263,11 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Robust False Polymorphism** - Pattern for polymorphic relationships without database-level polymorphism. Models like Token (user/organization/space scoped) and CustomerRelationship (references different customer types) use explicit foreign keys with validation. More type-safe and performant than traditional polymorphic associations. [Learn more: DATABASE.md](docs/claude/DATABASE.md)
 
-- ✅ **Split Schema Architecture** - One Prisma file per model in `packages/db/prisma/schema/` for better organization and merge conflict reduction. Schema files dynamically combined during generation. Makes large schemas manageable
+- ✅ **Soft-Delete Scoping & Topological Cascades** - `softDeleteScopeExtension` automatically filters soft-deleted rows across reads, nested includes, and optional to-one relations; only `db.withDeleted` exposes tombstoned rows. `softDeleteCascade` drives deletes and revives from a per-child action matrix (including `HARD_DELETE_ON_TOMBSTONE` and `SINGLETON_ON_REVIVE`), paired with `deleteImpact` previews before destructive deletes.
 
-- ✅ **Test Factory System** - `create*()` functions generate realistic test data with Faker integration. Auto-infers relationships (creating user automatically creates account if needed). Override only what matters for your test. Factories for 20/23 models (auth/log models — Account, Verification, AppEvent — excluded by design). [Learn more: TESTING.md](docs/claude/TESTING.md)
+- ✅ **Split Schema Architecture** - One Prisma file per model in `packages/db/prisma/schema/` for better organization and merge conflict reduction. Schema files dynamically combined during generation, alongside `@inixiative/field-map` (`prismaMap.gen.ts`) and Zod scalar codegen.
+
+- ✅ **Test Factory System** - `create*()` and `build*()` functions generate realistic test data with Faker integration, auto-inferring relationships and blocking impossible polymorphic states at factory time. Override only what matters for your test. [Learn more: TESTING.md](docs/claude/TESTING.md)
 
 - ✅ **Database Utilities** - dump, restore, and clone operations for database management. Clone auto-truncates webhook subscriptions to prevent duplicate deliveries in copied environments
 
@@ -255,9 +275,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Request Scoping** - Database client scoped per-request for tracing and logging. All queries tagged with request ID for debugging
 
-- ✅ **DB-Backed Test Isolation** - Tests write real rows through the real client (factories). The db client registers a test tracker in every test process; `cleanupTouchedTables()` empties the tables a file wrote. Files run one at a time (`--max-concurrency=1`). [Learn more: TESTING.md](docs/claude/TESTING.md#cleanup)
-
-- ✅ **36 Database Models** - account, appEvent, auditLog, authProvider, communicationLog, communicationComponentVersion, contact, cronJob, customerRelationship, emailTemplate, emailComponent, flow, integrationRecord, integrationResource, integration, jobOutbox, inquiry, organizationUser, organization, project, projectIntegrationResource, jwks, segment, segmentMember, session, ruleReference, spaceUser, tag, space, tagAttachment, user, token, tagCategory, verification, webhookSubscription, webhookEvent
+- ✅ **DB-Backed Test Isolation** - Tests write real rows through the real client (factories). The db client registers a test tracker in every test process; `cleanupTouchedTables()` empties only the tables a file wrote. Files run one at a time per shard (`--max-concurrency=1`), with Postgres-sharded parallel API runs. [Learn more: TESTING.md](docs/claude/TESTING.md#cleanup)
 
 - ✅ **Zod Schema Generation** - Auto-generated Zod schemas from Prisma models for request/response validation with full type inference
 
@@ -384,7 +402,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **3 Env Vars Per Keyring** - `ENCRYPTION_KEY_CURRENT`, `ENCRYPTION_KEY_PREVIOUS`, `ENCRYPTION_KEY_VERSION`. Simple, auditable. Rotation = swap current→previous, set new current, bump version
 - ✅ **Rotation Job Logs** - Rotation jobs write their progress to the job's log
 - ✅ **Full Test Suite** - Coverage for encryption service, helpers, CI validation logic, and environment variable parsing
-- ✅ **AuthProvider Secrets Encrypted** - OAuth client secrets encrypted at rest using the field encryption engine. First production use of the system
+- ✅ **Encrypted Fields in Production Use** - `AuthProvider` (`secrets`), `Jwks` (`privateKey`), and `TwoFactor` (`totpSecret`) are encrypted at rest via `ENCRYPTED_MODELS` with record-bound AAD and per-keyring rotation.
 - 🟣 **KMS-wrapped encryption keys** (ticket FEAT-013) - Data keys wrapped by AWS KMS, every version kept, 30-day deletion window, audited rotation
 - 🟣 **Encryption Admin Dashboard** (ticket FEAT-013) - UI for monitoring encrypted field coverage, rotation status, and key health across all models
 
@@ -397,7 +415,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Password Hashing** - scrypt via BetterAuth (`node:crypto`). Passwords never stored or logged in plaintext
 - ✅ **Token Hashing** - API tokens stored as SHA-256 hashes. Raw token shown once at creation, never retrievable. Token comparison done on hash
 - ✅ **Rate Limiting** - Atomic Redis fixed windows, AND-checked per user / space / organization plus an IP window on `/api/auth/*`; 429 with `Retry-After`, fail-open on a Redis outage. Limits resolve through one seam (`rateLimitMax`) awaiting subscriptions / feature flags (INFRA-027)
-- ✅ **Audit Logs** - `AuditLog` model with full actor context (user, spoof user, token, job, inquiry). Automatic hook captures create/update/delete for 10 enabled models. Soft-delete detection, empty-diff guard, sensitive field redaction, and inquiry lineage via `sourceInquiryId`. A child with no tenant of its own (an entitlement row) is filed under its parent's, and the admin read takes `historyModel` + `historyId` for one record's history with its children's events in the same stream (parent edge registry). Retention job and admin API shipped (FEAT-005 Complete); explorer UI deferred to FEAT-017
+- ✅ **Audit Logs** - `AuditLog` model with full actor context (user, spoof user, token, job, inquiry). Automatic hook captures create/update/delete for all models registered in `AUDIT_ENABLED_MODELS`. Soft-delete detection, empty-diff guard, sensitive field redaction, and inquiry lineage via `sourceInquiryId`. A child with no tenant of its own (an entitlement row) is filed under its parent's, and the admin read takes `historyModel` + `historyId` for one record's history with its children's events in the same stream (parent edge registry). Retention job and admin API shipped (FEAT-005 Complete); explorer UI deferred to FEAT-017
 
 ---
 
@@ -463,7 +481,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Endpoints** - `GET /contact/:id`, `PATCH /contact/:id`, `DELETE /contact/:id`, `GET /admin/contacts`, plus owner-scoped create/list under `POST/GET /me/contacts`, `POST/GET /organization/:id/contacts`, `POST/GET /space/:id/contacts`. Owner FKs are stripped from request bodies via `sanitizeKeys` and re-injected from auth context — clients can't transfer rows across owners
 
-- ✅ **Test Coverage** - `contactCrud.test.ts` covers per-owner uniqueness (two users can claim the same handle), `permissionRules` granting cross-user read, and rejection of permissionRules for non-overridable actions. `packages/permissions/src/rebac/check.test.ts` proves a row's rule opens only the action it names, so writes stay owner-gated. `hooks/contactRules/hook.test.ts` covers validation and per-type input normalization. The orderedList hook is exercised by 45 tests split across `hooks/orderedList/tests/{create,delete,restore,update,invariants}.test.ts` covering single + bulk, soft-delete / restore / hard-delete, multi-scope isolation, density invariants, and the bulk-position-write throw
+- ✅ **Test Coverage** - `contactCrud.test.ts` covers per-owner uniqueness (two users can claim the same handle), `permissionRules` granting cross-user read, and rejection of permissionRules for non-overridable actions. `packages/permissions/src/rebac/check.test.ts` proves a row's rule opens only the action it names, so writes stay owner-gated. `hooks/contactRules/hook.test.ts` covers validation and per-type input normalization. The orderedList hook is tested across `hooks/orderedList/tests/{create,delete,restore,update,invariants}.test.ts` covering single + bulk, soft-delete / restore / hard-delete, multi-scope isolation, density invariants, and the bulk-position-write throw
 
 [Learn more: DATABASE.md](docs/claude/DATABASE.md) | [HOOKS.md](docs/claude/HOOKS.md) | [PERMISSIONS.md](docs/claude/PERMISSIONS.md#row-level-overrides)
 
@@ -500,7 +518,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Ownership Transfer** — the `transferArtifact` Inquiry, with a tracking pointer or a copy for the sender.
 - ✅ **Deleting and Governance** — deleting a container keeps its contents (marked `exclusive` on `artifactPlacementsAsContainer[].artifact`, deleted through batch); deleting needs `own`; grants are soft-deleted and placements are hard-deleted (`HARD_DELETE_ON_TOMBSTONE`), both audited; org-user content is reachable by org owners, not admins.
 - ✅ **File Storage & Versioning** — S3 presigned POST upload (`POST /v1/artifact/{id}/fileVersions`, optional `description`) with copy-then-verify immutable confirm (`POST /v1/fileVersion/{id}/confirm`), `FileVersion` transitions (`assertTransition`), key-reuse reverts (`POST /v1/fileVersion/{id}/revert`) and immediately active refcounted copies, inline active `fileVersions` on `GET /v1/artifact/{id}`, `artifactMinimumReadableVersion` enforcement across reads/writes/grants/placements, and short-lived presigned GET downloads (`GET /v1/artifact/{id}/download` for latest and `GET /v1/fileVersion/{id}/download` for a specific version) for both private and anonymous `public` callers (`FEAT-029`).
-- 🟡 **Remaining Work** — resource bindings, copy-on-revoke & orphan sweeper (`FEAT-030`), artifact webhooks (`FEAT-031`), file browser UI (`FEAT-032`), Cloudflare CDN public serving (`INFRA-010`).
+- ✅ **Resource Bindings (Pass 1)** — `ResourceBinding` layer driven by a single binding type registry binds artifacts to business records (`#378`).
+- 🟡 **Remaining Work** — copy-on-revoke & `FileVersion` orphan sweeper (`FEAT-030`), artifact webhooks (`FEAT-031`), file browser UI (`FEAT-032`), Cloudflare CDN public serving (`INFRA-010`).
 
 [Learn more: ARTIFACTS.md](docs/claude/ARTIFACTS.md)
 
@@ -508,13 +527,12 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Frontend Apps
 
-**Route shells exist across all three apps, most pages are placeholders under active development.**
+**Three TanStack Router SPAs (`web`, `admin`, `superadmin`) sharing `@template/ui`, `@template/sdk`, and the Zustand store.**
 
-- ✅ **App scaffolding** - All three apps (web, admin, superadmin) have routing, auth, layouts, and navigation wired up
-- ✅ **Auth flows** - Login, signup, OAuth callback fully functional across all apps
-- 🟡 **Web App** (`apps/web/`) - Dashboard, organizations, communications, users, settings pages exist as placeholders
-- 🟡 **Admin App** (`apps/admin/`) - Dashboard, organizations, communications, users, settings pages exist as placeholders
-- 🟡 **Superadmin App** (`apps/superadmin/`) - Dashboard, communications, users, settings pages exist as placeholders
+- ✅ **App scaffolding** - All three apps (`web`, `admin`, `superadmin`) share routing, auth, layouts, and permission-filtered navigation (`superadmin` locked via `<AppShell lockedContext>`)
+- ✅ **Auth & Security Flows** - Login, signup, OAuth callback, forgot/reset password, and two-factor verification (TOTP, backup codes, passkeys) wired across apps
+- ✅ **Shared Operational Pages** - Organizations, spaces, members, invitations, projects, integrations & integration families, settings, tokens, webhooks, inquiries, segments, and email templates/components/logs built in `packages/ui/src/pages/`
+- 🟡 **Active Polish** - Visual email builder, segment rule editor, file browser UI, and remaining app-specific dashboard/profile views continue under active development
 
 ---
 
@@ -529,7 +547,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Context-Aware Routing** - Routes automatically include current context params (`?org=`, `?space=`). Navigate to organization settings and URL becomes `/settings?org=orgId`. Switch organizations and all links update automatically. `permissionCheckTargetForTenantContext()` generates params for any route based on current state
 
-- ✅ **Zustand State Management** - Six slices manage different concerns: **auth** (user/JWT), **tenant** (org/space), **permissions** (RBAC/ReBAC cache), **navigation** (breadcrumbs/menu state), **ui** (theme/modals/toasts), **client** (API base URL/headers). Slice factories enable testing without circular dependencies
+- ✅ **Zustand State Management** - Modular store slices manage distinct concerns: **auth** (user/JWT/spoof), **tenant** (org/space context), **permissions** (`@inixiative/permissions` client cache), **navigation** (breadcrumbs/menu/flow state), **ui** (theme/modals/toasts), **editors** (typed editor registry reconciling in-flight saves with secret guard), and **queryClientAndWebsocket** (TanStack Query client, error guidance routing, and WebSocket lifecycle). Slice factories enable isolated testing without circular dependencies
 
 - ✅ **Server State Caching** - TanStack Query v5 handles API response caching with smart invalidation. Auto-refetch on window focus, configurable stale times, request deduplication. Optimistic updates with automatic rollback on error maintain UI consistency
 
@@ -545,19 +563,21 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## UI Components
 
-**Primitives complete, higher-level components under construction.** Built on Shadcn UI with Tailwind CSS 4.
+**Accessible primitives and shared operational components built on Ariakit (`@ariakit/react`) and Tailwind CSS v4** (Radix is banned by the `no-radix` CI rule). Component stories run in Ladle with Playwright + `axe-core` browser tests.
 
 ### Done (Primitives)
 
-- ✅ **Core Primitives** - Avatar, Badge, Breadcrumb, Button, Card, DropdownMenu, EmptyState, Input, Label, Pagination, PasswordInput, Select, SlugInput, Table
+- ✅ **Core Primitives** - `Avatar`, `Badge`, `Breadcrumb`, `Button`, `Card`, `Checkbox`, `CopyButton`, `Dialog`, `DropdownMenu`, `EmptyState`, `FormErrorAlert`, `Input`, `Label`, `List` / `ListRow`, `Pagination`, `PasswordInput`, `SearchableSelect`, `Select`, `SkeletonSized` / `SkeletonStatus` / `SkeletonText`, `SlugInput`, `Table`, `Tabs`
 
-- ✅ **AppShell** - Main application layout with sidebar, header, and breadcrumb navigation. Wires to Zustand store for current user, org, space
+- ✅ **AppShell** - Main application layout with sidebar, header, flow banner, and breadcrumb navigation. Wires to Zustand store for current user, org, space
 
 - ✅ **Sidebar** - Collapsible navigation menu with permission-based item filtering, active state, and route highlighting
 
 - ✅ **UserMenu** - Profile dropdown with avatar, name, email, logout, and spoof badge for impersonation
 
 - ✅ **TenantContextSelector** - Dropdown for switching organizations and spaces, updates URL params and global state
+
+- ✅ **RuleBuilder** - Schema-constrained rule editor wrapping `@inixiative/rules-builder` (`useRuleBuilder`) for segments and email targeting
 
 - ✅ **Table + Pagination** - Table primitive with sortable headers, fixed-page pagination (page numbers, per-page selector, record count) and infinite scroll (IntersectionObserver sentinel). Supports viewport scroll with sticky headers and window scroll. All items rendered in DOM (no virtualization) so text selection, Ctrl+F, and copy-paste work.
 
@@ -567,9 +587,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### In Progress
 
-- 🟡 **Form Components** - React Hook Form + Zod integration partially done; full component set (checkbox, radio, switch, date picker) still being built out
+- 🟡 **Form Components** - React Hook Form + Zod integration and shared primitives (`Input`, `Checkbox`, `Select`, `SearchableSelect`, `PasswordInput`, `SlugInput`, `FormErrorAlert`) are in place; additional controls (radio, switch, date picker) continue to be added as needed
 
-- 🟡 **Page-level components** - Higher-level composed pages (OrganizationsPage, UsersPage, etc.) under active development
+- 🟡 **Specialized Builders** - Visual email builder, segment rule editor, and file browser UI are under active development
 
 - 🟣 Visual JSON editor (ticket DEV-002)
 
@@ -577,7 +597,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Frontend Hooks
 
-**20+ Custom Hooks for Common Patterns** - Reusable logic extracted into hooks for consistency across apps. All hooks are type-safe, tested, and follow React best practices.
+**Reusable Custom Hooks** - Shared hooks extracted for consistent auth, data fetching, real-time streams, editors, and layout across apps. All hooks are type-safe and tested.
 
 - ✅ **useSyncTenantContextWithUrlAndAuthorizeRoute()** - Initializes authentication state, syncs URL params (`?org=`, `?space=`) with store, handles redirects for auth/public routes. Call once in root component - sets up entire auth flow
 
@@ -585,6 +605,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **useValidateUniqueness()** - Real-time uniqueness validation for form fields (email, username, slug). Debounces input, calls API to check uniqueness, returns validation error. Integrates with React Hook Form
 
+- ✅ **useEditor()** - Typed editor hook backed by the `editors` Zustand slice, reconciling dirty drafts against in-flight saves while blocking secrets from client editor state
+- ✅ **useDataStreamSnapshot() / useDataStreamMessageListener()** - Subscribe to typed WebSocket data streams with exhaustive reducers and side-effect listeners sharing one open stream
 - ✅ **useApiWebsocket()** - Mounted once at each app root. Every mounted query whose family is a key of `WS_CHANNELS` subscribes to its channel, and refetches when a business event publishes a refetch to that channel (a `websocket` handoff from the event handler). A change made by any user, request or job then refreshes every open view of that data, with no prop drilling or manual invalidation. [Learn more: WEBSOCKETS.md](docs/claude/WEBSOCKETS.md#publishing-a-refetch)
 
 - ✅ **useBreadcrumbs()** - Generates breadcrumb trail from current route using navigation config. Returns array of `{ label, path }` objects for rendering breadcrumb navigation
@@ -616,11 +638,13 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Path Aliases** - Clean imports with `#/` (internal) and `@template/*` (cross-package). No `../../../` relative imports. TypeScript and build tools resolve aliases automatically. Custom lint check enforces usage
 
+- ✅ **Worktree Slot Scripts** - `bun run worktree:create`, `worktree:list`, and `worktree:destroy` allocate isolated ports, `.env*` files, Postgres databases, and MinIO buckets per branch (with `--skip-db` for docs-only edits)
+
 ### Testing & Quality
 
-- ✅ **~172 Test Files with Bun Test Runner** - Unit and integration tests, backend focused. Fast execution with watch mode for TDD workflow. Frontend app tests minimal (web/admin/superadmin apps have near-zero coverage)
+- ✅ **Workspace Test Suite with Bun Test Runner** - Unit, integration, DB-backed API, and frontend component tests run through `bun run check` (`check:all`), with Postgres-sharded parallel API execution and Ladle/Playwright story tests (`test:browser:stories`)
 
-- ✅ **Test Factories with Faker** - `create*()` and `build*()` functions generate realistic test data. `create*()` persists to DB, `build*()` is in-memory only. Auto-infers relationships (creating user auto-creates account). Override only what matters for your test. Entities expose `__serialize()` for API/UI-shaped assertions (converts `Date` fields to ISO strings). Factories for 20/23 models (auth/log models excluded by design). Tests run against a dedicated test database
+- ✅ **Test Factories with Faker** - `create*()` and `build*()` functions generate realistic test data. `create*()` persists to DB, `build*()` is in-memory only. Auto-infers relationships and blocks impossible polymorphic states at factory time. Override only what matters for your test. Entities expose `__serialize()` for API/UI-shaped assertions (converts `Date` fields to ISO strings). Tests run against a dedicated test database
 
 - ✅ **Mock Webhook Receiver** - Test module mounts a `POST /test/webhook` endpoint in test environment only. Stores received webhook payloads in-memory (`receivedWebhooks[]`) so tests can assert on delivery, headers, and RSA-SHA256 signatures. `clearReceivedWebhooks()` resets between tests. Enables real end-to-end webhook delivery tests without external services
 
@@ -644,17 +668,17 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Custom Lint Checks** - Three custom validators run after Biome: `check-import-aliases.sh` (enforces `#/` imports), `check-generated-files.sh` (ensures Prisma/OpenAPI SDK up to date), `run-post-biome-checks.sh` (orchestrates all checks). Prevents common mistakes
 
-- ✅ **Custom CI Rules** - `scripts/ci/run-ci-rules.sh` executes alphabetical rules in `scripts/ci/rules`: `no-jest.sh` (blocks Jest deps/imports/globals), `no-vitest.sh` (blocks Vitest deps/imports), and `ui-tests-serialize-factory-records.sh` (requires `__serialize()` and forbids `__serialize() as any` in UI tests). `--test` runs rule self-tests against `scripts/ci/rule-violations/*` pass/fail fixtures
+- ✅ **Custom CI Architecture Rules** - `scripts/ci/run-ci-rules.sh` executes shell and TypeScript AST rules in `scripts/ci/rules/` (enforcing `makeController`, `no-db-params`, `no-manual-deleted-at-null`, `no-manual-permission-middleware`, `no-raw-transaction`, `bearer-only-auth`, `no-radix`, `no-go-style-errors`, `polymorphic-parties-follow-their-name`, `doc-freshness`, `ui-tests-serialize-factory-records`, and more). `--test` runs every rule's pass/fail fixtures under `scripts/ci/rule-violations/*`
 
 - ✅ **Optional Pre-commit Hooks** - Git hooks available for local validation before commit. Not enforced (developer choice) but recommended. Runs lint + type check on staged files
 
 ### Boilerplate Reduction
 
-- ✅ **makeController() Factory** - Generates type-safe responders from route definition. Eliminates manual response construction and validation. One factory replaces 20+ lines per endpoint
+- ✅ **makeController() Factory** - Generates type-safe responders from route definition and validates outgoing responses against the declared schema, eliminating manual response construction and validation boilerplate
 
 - ✅ **makeError() Factory** - Standardized error creation with guidance text. No more manual HTTPException construction. Consistent error shapes across API
 
-- ✅ **Route Templates** - Pre-built patterns (readRoute, createRoute, updateRoute) reduce API definition from ~100 lines to ~20 lines. Enforces consistency while eliminating boilerplate
+- ✅ **Route Templates** - Pre-built patterns (`readRoute`, `createRoute`, `updateRoute`, `deleteRoute`, `actionRoute`) turn repetitive endpoint plumbing into compact declarative specs while enforcing OpenAPI, permission, and response consistency
 
 - ✅ **Data Config Builder** - `queryCapabilitiesFromOpenApi(operationId)` reads the OpenAPI spec and auto-generates searchable fields, orderable fields, and enum filters. One line of config per table/list view. `usePaginatedData` and `useInfiniteData` consume the config and produce query objects, pagination props, and scroll restoration
 
@@ -670,9 +694,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Logging & Observability
 
-- ✅ **Structured Logging with Consola** - Custom logger wrapper providing automatic timestamp prefixes, log scopes via AsyncLocalStorage (backend) or static scopes (frontend), and environment-aware formatting (colors in local/test, compact in production). Configurable log levels (silent/error/warn/info/debug/trace) via `LOG_LEVEL` env var. [Learn more: LOGGING.md](docs/claude/LOGGING.md)
+- ✅ **Structured Logging (Pino + Consola)** - Unified logger (`packages/shared/src/logger/logger.ts`) uses `pinoAdapter` in production, staging, and PR environments and `consolaAdapter` in local/test for readable terminal output. Automatically injects AsyncLocalStorage scopes, OpenTelemetry `trace_id`/`span_id`, and sensitive-field masking (`maskLogValue`). Configurable log levels via `LOG_LEVEL` env var. [Learn more: LOGGING.md](docs/claude/LOGGING.md)
 
-- ✅ **Log Scopes** - Tag logs with execution context for filtering and debugging. 12 predefined scopes: api, db, worker, seed, ws, test, auth, cache, hook, job, email, plus custom scopes. Scopes automatically nest and propagate through async call stacks via AsyncLocalStorage. Manual scope override via last argument: `log.info('msg', LogScope.db)`
+- ✅ **Log Scopes** - Tag logs with execution context (`LogScope`: `api`, `db`, `worker`, `seed`, `ws`, `test`, `auth`, `cache`, `hook`, `job`, `email`, plus custom scopes). Scopes automatically nest and propagate through async call stacks via AsyncLocalStorage. Manual scope override via last argument: `log.info('msg', LogScope.db)`
 
 - ✅ **Request ID Correlation** - Every API request gets unique ID that flows through all logs, DB queries, and error traces. Enables debugging by following single request through entire system. ID generated in middleware and scoped via AsyncLocalStorage
 
@@ -714,7 +738,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Coming Soon
 
-- 🟡 **Adapter Primitives** (ticket INFRA-009) - `resolveAdapterForEnvironment` + `makeAdapterRegistry` in `@template/shared/adapter` are the base primitive. Error reporter adapter shipped. Logger adapter (consola/pino), file storage (S3/local), and payments (Stripe/Square) pending
+- 🟡 **Adapter Primitives** (ticket INFRA-009) - `resolveAdapterForEnvironment` + `makeAdapterRegistry` in `@template/shared/adapter` are the base primitive. Error reporter, Pino/Consola logger, and S3/MinIO file storage adapters have shipped; payments (`FIN-001`) remain in progress
 
 - 🟣 **Product Analytics** (ticket INFRA-010) - User behavior tracking for product decisions. Evaluating OpenPanel, Mixpanel, or internal solution. Track page views, feature usage, funnels, retention
 
@@ -736,7 +760,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Multi-Strategy Authentication** - Single middleware chain handles person JWTs, Bearer API tokens, and API-token URL params (never cookies or sessions). Strategy auto-detected from request headers — no route-level branching. Spoof header (`x-spoof-user-email`) layered on top for superadmin impersonation
 - ✅ **False Polymorphism** - Polymorphic relationships (Token owner, CustomerRelationship) use explicit FK columns instead of type + ID string pairs. Each possible owner type has its own nullable FK. Prisma enforces referential integrity per FK. PolymorphismRegistry centralizes constraints, validation, and FK resolution
 - ✅ **Dynamic Schema Generation** - Prisma schema split across one file per model in `prisma/schema/`. Build step concatenates files before generation. Reduces merge conflicts, enables per-model organization, and makes large schemas navigable
-- ✅ **Permission-Based Menu Rendering** - Navigation config declares required permissions per item. Menu rendered by evaluating each item's permission against the Permix client. Items hidden (not just disabled) if user lacks permission. Re-evaluated on context switch (org/space change)
+- ✅ **Permission-Based Menu Rendering** - Navigation config declares required permissions per item. Menu rendered by evaluating each item's permission against `@inixiative/permissions`. Items hidden (not just disabled) if user lacks permission. Re-evaluated on context switch (org/space change)
 - ✅ **Encryption Versioning** - Each encrypted field stores the key version used to encrypt it. Rotation job queries fields WHERE version < current and re-encrypts in batches. CI blocks deploys if version gaps or downgrades detected. Dual-key window (current + previous) enables zero-downtime rotation
 - ✅ **Hierarchical Permission Inheritance** - Space permissions cascade from parent organization. Org owners automatically granted owner access to all spaces. Permission middleware resolves hierarchy at check time — no denormalization needed
 - ✅ **Request Context Scoping** - AppEnv created per request via AsyncLocalStorage. Contains db client, user, org, space, permissions — all scoped to the current request. No global state. Middleware enriches context; controllers read from it. Concurrent requests never share context
@@ -767,63 +791,47 @@ See the [backlog](./tickets/kanban-backlog.md) for other work, including SSO, lo
 
 ---
 
-## Statistics
-
-- **Total Codebase:** ~60,000 lines of TypeScript
-  - Backend: ~25,000 lines
-  - Frontend: ~15,000 lines
-  - Shared Packages: ~20,000 lines
-- **Tests:** ~172 test files across packages and API (backend focused, frontend tests minimal)
-- **API Endpoints:** 90 route files (one endpoint each) with OpenAPI specs
-- **Database Models:** 23 Prisma models with full relations and hooks
-- **Frontend Hooks:** 20+ custom hooks for common patterns
-- **UI Components:** 50+ Shadcn UI components with variants
-
----
-
 ## Tech Stack
 
 **Backend:**
-- Bun 1.4.4 (runtime & package manager; `.bun-version`)
-- Hono ^5.0 (web framework)
-- Prisma ^7.10 (ORM)
-- PostgreSQL 18 (alpine)
-- Redis 7 (alpine)
-- BetterAuth ^1.7 (authentication)
-- Permix ^3.6 (ReBAC authorization)
-- BullMQ ^6.9 (job queue)
-- IORedis ^6.2 (Redis client)
+- Bun (`1.4.4`, `.bun-version`)
+- Hono (`@hono/zod-openapi`)
+- Prisma 7 (`@prisma/adapter-pg`) on PostgreSQL 18
+- Redis 7 (`ioredis`) & BullMQ
+- BetterAuth (sign-in handshake + OAuth) & stateless ES256 person JWTs
+- `@inixiative/permissions`, `@inixiative/json-rules`, `@inixiative/field-map`, `@inixiative/transitions`, `@inixiative/integrations`
+- Pino (production/staging/PR logging) & Consola (local/test logging)
+- OpenTelemetry & Sentry
+- MinIO / S3-compatible object storage
 
 **Frontend:**
-- React ^19.3 (with React DOM ^19.3)
-- TypeScript 6.0.3 (pinned by the shared `@inixiative/config` toolchain)
-- TanStack Router ^1.171 (file-based routing)
-- TanStack Query ^5.108 (server state)
-- Zustand ^5.1 (client state)
-- Vite ^8.4 (build tool)
-- Tailwind CSS ^4.3 (styling)
-- Shadcn UI + React Aria Components (accessible components)
-- Iconify React ^6 (icons)
+- React 19 & TypeScript 6 (pinned by `@inixiative/config`)
+- TanStack Router & TanStack Query
+- Zustand
+- Vite 8 & Tailwind CSS v4
+- Ariakit (`@ariakit/react`) & `@inixiative/rules-builder`
+- `@simplewebauthn/browser` (Passkeys) & `@iconify/react`
 
 **Developer Tools:**
-- Turborepo ^2.11 (monorepo orchestration)
-- Bun native test runner (testing)
-- Biome 2.5.2 (linting/formatting)
-- Docker Compose (local services)
+- Turborepo
+- Bun native test runner, React Testing Library, Ladle, Playwright & `@axe-core/playwright`
+- Biome
+- Docker Compose (Postgres, Redis, MinIO)
 - Infisical (secrets management)
-- OpenAPI-TS ^0.99 (SDK generation) + Scalar (API docs)
+- `@hey-api/openapi-ts` (SDK generation) & Scalar (API docs)
+- `@inixiative/atlas`, `@inixiative/config`, `@inixiative/vcr`, `@inixiative/infra`
 
 ---
 
 ## 🎯 Unique Selling Points
 
-- ⭐ **Multi-Provider Auth** - Configure OAuth/SAML per organization with encrypted secrets
-- ⭐ **ReBAC Permissions** - Advanced relationship-based access control with Permix
-- ⭐ **Batch API** - Execute multiple operations atomically with result interpolation
-- ⭐ **Route Templates** - Consistent API patterns with automatic OpenAPI docs
-- ⭐ **Navigation Config** - Declarative, context-aware, permission-based menus
-- ⭐ **Backend Testing** - ~172 test files with factories, backend API fully covered
-- ⭐ **Production Ready Backend** - Full job queue, webhooks, caching, OpenTelemetry. Frontend under active development
-- ⭐ **Field-Level Encryption** - AES-256-GCM with registry pattern, auto-rotation, CI validation
-- ⭐ **Developer Experience** - Hot reload, monorepo tooling, type-safe everything
-- 🟣 **AI-Native** - Built-in skills, rules, agents, and MCP servers for AI coding assistants (coming soon)
+- ⭐ **Multi-Provider Auth & 2FA** - Per-org OAuth/SAML with encrypted secrets, stateless ES256 person JWTs, TOTP, passkeys, and step-up verification
+- ⭐ **Unified RBAC/ABAC/ReBAC/RuBAC Permissions** - Declarative access control on your own Postgres rows via `@inixiative/permissions` and `@inixiative/json-rules`, with reflection and grantor-checked entitlements
+- ⭐ **Batch API** - Execute multi-round operations atomically with result interpolation and upfront rate-limit charging
+- ⭐ **Route Templates & CI Architecture Rules** - Declarative OpenAPI 3.1 endpoints, generated SDK, and self-tested AST/shell CI rules keeping invariants enforceable
+- ⭐ **Navigation Config** - Declarative, context-aware, permission-based menus shared across apps
+- ⭐ **DB-Backed Test Factories** - Automatic relationship inference, polymorphic guardrails, and touched-table cleanup across sharded test runs
+- ⭐ **Production-Ready Backend** - Transaction-aware hooks, soft-delete cascades, job queue with lanes/outbox/rolling caches, webhooks, WebSocket data streams, and OpenTelemetry
+- ⭐ **Field-Level Encryption** - AES-256-GCM with registry auto-discovery, AAD binding, dual-key rotation, and pre-deploy CI validation
+- ⭐ **Developer Experience** - Hot reload, isolated worktree slot scripts, monorepo tooling, and end-to-end type safety
+- 🟣 **AI-Native** - Built-in skills, rules, agents, and MCP exposure (ticketed in `API-004` / `DOC-002`)

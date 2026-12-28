@@ -4,9 +4,9 @@
 
 **An open-source full-stack TypeScript SaaS monorepo you fork and own: Bun, Hono, Prisma 7 on PostgreSQL, Redis/BullMQ, and React 19 with TanStack Router, wired end to end with the inixiative data, rules, authorization, and UI packages.**
 
-Four applications, six shared packages, 280 OpenAPI 3.1 route modules, 49 Prisma models, 41 self-tested CI architecture rules, and 533 workspace test files. MIT licensed.
+Full-stack monorepo with `api`, `web`, `admin`, and `superadmin` apps, shared packages (`db`, `permissions`, `shared`, `sdk`, `ui`, `email`), OpenAPI 3.1 route modules, split Prisma models, and self-tested CI architecture rules. MIT licensed.
 
-[Compare across 17 subsystems](./COMPARISONS.md) | [Feature catalog](./FEATURES.md) | [Developer guide](./docs/claude/DEVELOPER.md) | [AI entrypoint](./AI/ENTRYPOINT.md)
+[Compare subsystems](./COMPARISONS.md) | [Feature catalog](./FEATURES.md) | [Developer guide](./docs/claude/DEVELOPER.md) | [AI entrypoint](./AI/ENTRYPOINT.md)
 
 ## Quick start
 
@@ -15,7 +15,7 @@ Prerequisites: **Bun `1.4.4`** (enforced by [`scripts/setup/check-prereqs.sh`](.
 ```bash
 bun run setup   # verify prereqs, sync .env*, install deps, start Docker, generate Prisma client, model/field metadata (prismaMap.gen.ts), and Zod schemas, push + seed DB
 bun run local   # start Docker services, API, BullMQ worker, and web/admin/superadmin Vite dev servers
-bun run check   # run the full check pipeline: lint, typecheck, tests, build, and 43 CI rules
+bun run check   # run the full check pipeline: lint, typecheck, tests, build, and CI architecture rules
 ```
 
 Starting a new product from this repository? Run `bun run init` (interactive CLI) or `bun run init:agent` (non-interactive) to rename the project, configure environments, and provision hosting. See [`docs/claude/SETUP.md`](./docs/claude/SETUP.md) for prerequisites, environment variables, and forking steps.
@@ -24,15 +24,15 @@ Starting a new product from this repository? Run `bun run init` (interactive CLI
 
 | Workspace | Package | Responsibility |
 | --- | --- | --- |
-| [`apps/api`](./apps/api/package.json) | `api` | Hono HTTP API (`@hono/zod-openapi`), BullMQ background worker, BetterAuth + bearer token auth, WebSockets, and 280 route modules under [`apps/api/src/modules/`](./apps/api/src/modules/). |
+| [`apps/api`](./apps/api/package.json) | `api` | Hono HTTP API (`@hono/zod-openapi`), BullMQ background worker, BetterAuth + bearer token auth, WebSockets, and OpenAPI 3.1 route modules under [`apps/api/src/modules/`](./apps/api/src/modules/). |
 | [`apps/web`](./apps/web/package.json) | `web` | Consumer and end-user React 19 + TanStack Router app with Personal, Organization, and Space context switching. |
 | [`apps/admin`](./apps/admin/package.json) | `admin` | Provider and operator app (Personal, Organization, and Space contexts) sharing `@template/ui`, `@template/sdk`, and the same Zustand store. |
 | [`apps/superadmin`](./apps/superadmin/package.json) | `superadmin` | Platform operations app locked to platform-superadmin context (`<AppShell lockedContext>`). |
-| [`packages/db`](./packages/db/package.json) | `@template/db` | Scoped Prisma 7 client (`@prisma/adapter-pg`), 51 split schema files (49 models), generated field map (`prismaMap.gen.ts`, describing every model's columns, relations, and enums) and Zod codegen, soft-delete scoping, mutation lifecycle hooks, transactional Redis cache overlay, and polymorphic owner registries (declaring which FK column belongs to each owner kind). |
+| [`packages/db`](./packages/db/package.json) | `@template/db` | Scoped Prisma 7 client (`@prisma/adapter-pg`), split per-model Prisma schema files, generated field map (`prismaMap.gen.ts`, describing every model's columns, relations, and enums) and Zod codegen, soft-delete scoping and cascades, mutation lifecycle hooks, transactional Redis cache overlay, and polymorphic owner registries (declaring which FK column belongs to each owner kind). |
 | [`packages/permissions`](./packages/permissions/package.json) | `@template/permissions` | Role-, relationship-, attribute-, and rule-based access control (RBAC/ReBAC/ABAC/RuBAC) schema, role hierarchy, standard and resource actions, stored grant helpers (entitlements), and state-machine transitions. |
 | [`packages/shared`](./packages/shared/package.json) | `@template/shared` | Bracket-notation query serializer and operator vocabulary, batch request reference substitution, structured error catalog, Pino logger, OpenTelemetry helpers, and shared schemas. |
 | [`packages/sdk`](./packages/sdk/package.json) | `@template/sdk` | OpenAPI 3.1 generated Fetch client and TanStack Query options (`@hey-api/openapi-ts`), plus hand-written query-narrowing lens and batch helpers. |
-| [`packages/ui`](./packages/ui/package.json) | `@template/ui` | Shared Ariakit + Tailwind CSS v4 components, `AppShell`, auth/permission guards, 6-slice Zustand store, pages, and rules-builder controls. |
+| [`packages/ui`](./packages/ui/package.json) | `@template/ui` | Shared Ariakit + Tailwind CSS v4 components, `AppShell`, auth/permission guards, modular Zustand store (auth, tenant, permissions, navigation, UI, editors, query/WebSocket), shared pages, and rules-builder controls. |
 | [`packages/email`](./packages/email/package.json) | `@template/email` | MJML email templates, Resend delivery client, preflight validation, targeting rules, and VCR-recorded tests. |
 
 ## Core architecture
@@ -174,11 +174,11 @@ export const organizationCreateWebhookSubscriptionController = makeController(
 - **`#/` and `Modules`:** `#/` is the `apps/api` local import alias; `Modules` ([`apps/api/src/modules/modules.ts`](./apps/api/src/modules/modules.ts)) is the registry of singular module names that `createRoute` turns into the URL path and OpenAPI tags.
 - **`createRoute({ model, submodel, submodelPermission })`:** Derives the OpenAPI path, tags, `operationId` (`organizationCreateWebhookSubscription`), request/response schemas, and authorization middleware. `submodelPermission: 'create'` loads the parent `Organization` and has `makeController` build an unsaved pseudo record for the new `WebhookSubscription` carrying the validated body with `ownerModel: 'Organization'` and the parent's `organizationId` written over it, so `db:WebhookSubscription.create` can be checked before the row exists.
 - **`webhookSubscriptionCreateBodySchema` / `webhookSubscriptionReadResponseSchema`:** Derived from the generated Prisma Zod schemas (`WebhookSubscriptionScalarInputSchema.pick({ resourceModel: true, url: true })` and `WebhookSubscriptionScalarSchema`) in [`webhookSubscriptionSchemas.ts`](./apps/api/src/modules/webhookSubscription/schemas/webhookSubscriptionSchemas.ts).
-- **`makeController(route, handler)`:** Passes the Hono request context `c` and only the status responders the route declared (`respond.created` here; calling an undeclared status fails TypeScript compilation), then validates the outgoing payload against `responseSchema` at runtime. Used across all 280 route controllers in `apps/api/src/`.
+- **`makeController(route, handler)`:** Passes the Hono request context `c` and only the status responders the route declared (`respond.created` here; calling an undeclared status fails TypeScript compilation), then validates the outgoing payload against `responseSchema` at runtime. Used across all module route controllers in `apps/api/src/`.
 - **`contextResource<'organization'>(c)` and `c.req.valid('json')`:** `contextResource` reads the parent `Organization` already loaded by route middleware; `makeController` checks `create` before the handler runs, and `c.req.valid('json')` returns the request body validated against `bodySchema`.
 - **`db`:** The one Prisma client ([`packages/db/src/client.ts`](./packages/db/src/client.ts)), imported wherever it is used. It finds the open transaction by itself; its writes run `before`/`after` hooks (writing audit logs in the same transaction and queuing webhooks on commit) and its reads skip soft-deleted rows; see [`docs/claude/HOOKS.md`](./docs/claude/HOOKS.md) and [`docs/claude/DATABASE.md`](./docs/claude/DATABASE.md).
 
-Other request-layer primitives wired across the API: structured errors via [`makeError`](./apps/api/src/lib/errors/makeError.ts) (called in 135 `apps/api` source files; [`docs/claude/ERRORS.md`](./docs/claude/ERRORS.md)), bracket-notation filtering and pagination (`?searchFields[email][contains]=@example.com`; [`docs/claude/API_ROUTES.md`](./docs/claude/API_ROUTES.md)), batch requests ([`docs/claude/BATCH.md`](./docs/claude/BATCH.md)), WebSockets ([`docs/claude/WEBSOCKETS.md`](./docs/claude/WEBSOCKETS.md)), and field-level encryption with key rotation ([`docs/claude/ENCRYPTION.md`](./docs/claude/ENCRYPTION.md)).
+Other request-layer primitives wired across the API: structured errors via [`makeError`](./apps/api/src/lib/errors/makeError.ts) ([`docs/claude/ERRORS.md`](./docs/claude/ERRORS.md)), bracket-notation filtering and pagination (`?searchFields[email][contains]=@example.com`; [`docs/claude/API_ROUTES.md`](./docs/claude/API_ROUTES.md)), batch requests ([`docs/claude/BATCH.md`](./docs/claude/BATCH.md)), WebSockets ([`docs/claude/WEBSOCKETS.md`](./docs/claude/WEBSOCKETS.md)), and field-level encryption with key rotation ([`docs/claude/ENCRYPTION.md`](./docs/claude/ENCRYPTION.md)).
 
 ### Database lifecycle, worktree slots, and CI architecture rules
 
@@ -192,7 +192,7 @@ bun run worktree:list                             # show active slots and ports
 bun run worktree:destroy feature-my-feature       # tear down worktree, slot DBs, and buckets (slashes -> dashes)
 ```
 
-- **Full checks and 43 CI rules:** `bun run check` runs `check:all` ([`scripts/check/runCheckAll.ts`](./scripts/check/runCheckAll.ts)), executing codegen and test DB push once, then running DB tests (`packages/db`, `packages/email`, sharded `apps/api`) in parallel with Biome lint (`bun run lint`), TypeScript checks, unit and frontend tests, full workspace builds, and 43 architectural rules in [`scripts/ci/rules/`](./scripts/ci/rules/) (such as `controllers-use-make-controller.sh`, `no-db-params.sh`, `no-manual-deleted-at-null.sh`, `no-manual-permission-middleware.sh`, `no-raw-transaction.sh`, and `openapi-path-params.sh`). Every CI rule ships with pass/fail fixtures verified via `bash scripts/ci/run-ci-rules.sh --test`.
+- **Full checks and CI architecture rules:** `bun run check` runs `check:all` ([`scripts/check/runCheckAll.ts`](./scripts/check/runCheckAll.ts)), executing codegen and test DB push once, then running DB tests (`packages/db`, `packages/email`, sharded `apps/api`) in parallel with Biome lint (`bun run lint`), TypeScript checks, unit and frontend tests, full workspace builds, and self-tested architectural rules in [`scripts/ci/rules/`](./scripts/ci/rules/) (such as `controllers-use-make-controller.sh`, `no-db-params.sh`, `no-manual-deleted-at-null.sh`, `no-manual-permission-middleware.sh`, `no-raw-transaction.sh`, and `openapi-path-params.sh`). Every CI rule ships with pass/fail fixtures verified via `bash scripts/ci/run-ci-rules.sh --test`.
 
 ## How the building blocks compose
 
@@ -220,7 +220,7 @@ Every `@inixiative/*` package installed across `package.json`, `apps/*/package.j
 
 ## Documentation
 
-45 top-level guides live in [`docs/claude/`](./docs/claude/) (plus 5 frontend deep-dives in [`docs/claude/FRONTEND/`](./docs/claude/FRONTEND/)). Subsystem references:
+Subsystem guides live in [`docs/claude/`](./docs/claude/) (with frontend deep-dives in [`docs/claude/FRONTEND/`](./docs/claude/FRONTEND/)). Key references:
 
 - [Architecture](./docs/claude/ARCHITECTURE.md): request pipeline, write/read data flows, and design rationale.
 - [Database](./docs/claude/DATABASE.md): split Prisma 7 schema, migrations, transactions, soft-delete cascades, and registries.

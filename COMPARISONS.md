@@ -85,9 +85,9 @@
   - [What the template provides](#what-the-template-provides)
   - [In progress (not yet production-grade)](#in-progress-not-yet-production-grade)
   - [Comparison](#comparison)
-  - [The six Zustand slices](#the-six-zustand-slices)
-  - [The 17+ custom hooks](#the-17-custom-hooks)
-  - [13 shared pages across 3 apps](#13-shared-pages-across-3-apps)
+  - [Zustand store slices](#zustand-store-slices)
+  - [Custom hooks](#custom-hooks)
+  - [Shared pages across apps](#shared-pages-across-apps)
   - [Honest assessment](#honest-assessment)
 - [Summary: Where the Template Stands](#summary-where-the-template-stands)
   - [Features no alternative provides](#features-no-alternative-provides)
@@ -111,16 +111,16 @@ Before comparing individual systems, there's one architectural property that no 
 - Permissions, jobs, cron, webhooks, email templates — all PostgreSQL rows.
 - `@inixiative/json-rules` compiles to Prisma queries AND raw SQL from a single definition.
 - Side effects (webhooks, jobs, cache invalidation) fire only after transactions commit via `db.onCommit()`.
-- With permissions 1.0 (end of 2026), "which users have permission X" becomes one query, so finding them and enqueuing a job for each happens in one transaction.
+- `@inixiative/permissions` reflection compiles rules into Prisma `where` predicates (`admittedRecordsWhere`), so checking who or what is authorized happens inside the same database transaction.
 
-The moment permissions live in a hosted authorization service, jobs live in Redis, and webhooks live in Svix, you've lost transactional consistency across all of them. You can't ask "find users with this permission and notify them" in a single atomic operation. With permissions 1.0, this template can.
+The moment permissions live in a hosted authorization service, jobs live in Redis, and webhooks live in Svix, you've lost transactional consistency across all of them. Keeping the data and rules in one database lets you query authorized records and enqueue side effects in a single atomic transaction.
 
 ---
 
 ## 1. Authentication
 
 ### What the template provides
-BetterAuth sign-in with email/password + OAuth that ends in a self-issued ES256 person JWT (no sessions after sign-in; revocation by a per-user `jwtVersion` the JWT carries; signing keys under the template field encryption), per-organization custom OAuth/SAML providers with AES-256-GCM encrypted client secrets, bearer tokens with SHA-256 hashing and 10-minute Redis cache, URL token fallback for email/download contexts, hierarchical token scopes (User → Organization → Space), personal access tokens with expiry and usage tracking, superadmin spoofing with `X-Spoofed-By` audit headers, per-token configurable rate limits.
+BetterAuth sign-in with email/password + OAuth that ends in a self-issued ES256 person JWT (no sessions after sign-in; revocation by a per-user `jwtVersion` the JWT carries; signing keys under the template field encryption), two-factor authentication (TOTP with encrypted secrets + Redis replay guard, WebAuthn passkeys, `scrypt` backup codes, and 15-minute step-up verification), per-organization custom OAuth/SAML providers with AES-256-GCM encrypted client secrets, bearer tokens with SHA-256 hashing and 10-minute Redis cache, URL token fallback for email/download contexts, hierarchical token scopes (User → Organization → Space), personal access tokens with expiry and usage tracking, superadmin spoofing with audit headers, and credential restrictions (`forbid: { tokens, jwt, spoof, batch }`) per route.
 
 ### Comparison
 
@@ -140,7 +140,7 @@ BetterAuth sign-in with email/password + OAuth that ends in a self-issued ES256 
 No managed service or library provides hierarchical token scopes, SHA-256 hashed bearer tokens with Redis cache, URL token fallback, AND per-token rate limiting together. Each solves 60-70% of the auth surface. The template fills the remaining 30-40% with custom code on top of BetterAuth.
 
 ### Honest assessment
-The template's auth is production-grade for the features it implements. Per-org SAML is functional but not self-serve (no customer-facing admin portal like WorkOS provides). MFA is not yet implemented.
+The template's auth is production-grade for the features it implements, including TOTP, passkeys, backup codes, and step-up verification. Per-org SAML is schema-ready and functional at the config layer, but there is no customer-facing self-serve SSO portal like WorkOS provides.
 
 ---
 
@@ -162,7 +162,7 @@ RBAC, ABAC and ReBAC in one engine, [`@inixiative/permissions`](https://github.c
 | Tenant hierarchy (organization, space) | Yes | Modelled in the graph | Via Polar | Via derived roles | Manual | Manual |
 | Every route enforces a declared check | Yes | No | No | No | No | `if (role !== 'admin')` |
 | Schema from Prisma metadata | Yes (field-map) | No | No | No | No | No |
-| "Which records can I read" as one query | Permissions 1.0, end of 2026 | Id lists | Yes (`list_local`) | Yes (query plans) | Yes (`accessibleBy`) | Hand-written |
+| "Which records can I read" as one query | Yes (`admittedRecordsWhere` via reflection + `toPrisma`) | Id lists | Yes (`list_local`) | Yes (query plans) | Yes (`accessibleBy`) | Hand-written |
 
 The library's full comparison, with a source for every cell: [COMPARISON.md](https://github.com/inixiative/permissions/blob/main/COMPARISON.md).
 
@@ -174,14 +174,14 @@ The other half is who can change the rules. Every system lets an operator edit t
 And delegation stays honest. Every entitlement is backed by whoever granted it, and every check asks that grantor again, up the whole chain. Demote anyone in the chain and everything they handed on stops on the next request, with nothing to clean up.
 
 ### Honest assessment
-Today a check answers one record at a time; listing "everything I can read" means loading and checking. Permissions 1.0 (end of 2026) compiles the same rules to a Prisma `where` and to SQL, so that becomes one query. The engine is TypeScript only, has no decision log or playground, and has no deny rules by design: you narrow by composing a stricter rule.
+Reflection compiles permission rules to Prisma `where` clauses (`admittedRecordsWhere`) for permission-filtered list queries, while per-record checks evaluate in-process against Redis-cached rows. The engine is TypeScript only, has no decision log or visual playground yet (`FEAT-008`), and has no deny rules by design: you narrow by composing a stricter rule.
 
 ---
 
 ## 3. Database & ORM
 
 ### What the template provides
-Prisma 7 + PostgreSQL 18 with: automatic transaction merging via AsyncLocalStorage + Proxy, transaction-aware lifecycle hooks (beforeCreate, afterUpdate, afterDelete) that execute inside the transaction and roll back with it, post-commit callbacks (`db.onCommit()`), post-transaction job queue, branded ID types preventing accidental mixing at compile time, split schema (one file per model, 18 models), test factories with Faker and auto-inferred relationships from Prisma metadata, UUID v7 for time-sortable IDs, hydration system for recursive relationship loading with N+1 prevention via PendingMap deduplication, pass-the-delegate pattern for type-safe queries without generics, auto-generated Zod schemas, false polymorphism with explicit FKs and validation, blocked `createMany`/`updateMany` forcing `AndReturn` variants for hook support, request-scoped query tagging, constraint management (CHECK, GiST, partial unique indexes).
+Prisma 7 + PostgreSQL 18 with: automatic transaction merging via AsyncLocalStorage + Proxy, transaction-aware lifecycle hooks (beforeCreate, afterUpdate, afterDelete) that execute inside the transaction and roll back with it, post-commit callbacks (`db.onCommit()`), post-transaction job queue, automatic soft-delete scoping (across reads, nested includes, and optional to-one relations) paired with topological soft-delete cascades and generalized `deleteImpact` previews, split per-model schema files, `@inixiative/field-map` (`prismaMap.gen.ts`), test factories with Faker and auto-inferred relationships from Prisma metadata, UUID v7 for time-sortable IDs, hydration system for recursive relationship loading with N+1 prevention via PendingMap deduplication, pass-the-delegate pattern for type-safe queries without generics, auto-generated Zod schemas, false polymorphism with explicit FKs and validation (`PolymorphismRegistry`), transactional Redis cache overlay, create-if-missing row fences (`findForUpdate` with lock sets), blocked `createMany`/`updateMany` forcing `AndReturn` variants for hook support, request-scoped query tagging, and partial unique indexes + `RulesRegistry` row checks.
 
 ### Comparison
 
@@ -190,12 +190,12 @@ Prisma 7 + PostgreSQL 18 with: automatic transaction merging via AsyncLocalStora
 | Transaction-aware hooks (execute inside tx, roll back with it) | **Yes** | No | No hooks | Hooks fire before commit | Hooks fire before commit | Most startups have no hooks — side effects fire from controllers regardless of tx state |
 | Post-commit callbacks | **Yes** (`db.onCommit()`) | No | No | Community pkg | **Native** (`afterCommit`) | Almost never — webhooks/emails fire immediately, causing phantom deliveries on rollback |
 | Auto transaction merging (ALS + Proxy) | **Yes** | No (open request) | Community lib | Community lib | ALS propagation (no merge) | Transactions passed manually or not used at all |
-| Branded ID types | **Yes** (18 types) | No (plain string) | No | No | No | Plain strings — `userId` and `orgId` are interchangeable at compile time |
-| Test factories with relationship inference | **Yes** | No | No | No | No | Manual setup per test — 20+ lines of boilerplate to create a user with org membership |
+| Automatic soft-delete scoping + topological cascades + impact preview | **Yes** | Manual | Manual | Partial (`@DeleteDateColumn`) | Partial (`paranoid`) | Manual `deletedAt: null` everywhere (leaks on nested includes) |
+| Test factories with relationship inference | **Yes** | No | No | No | No | Manual setup per test — boilerplate to create a user with org membership |
 | Hydration with N+1 prevention | **Yes** (PendingMap) | `include` (no dedup) | No | Eager loading | Eager loading | `populate` with N+1 problems that surface at scale |
 | Split schema (file per model) | **Yes** | **Native** (v6.7+) | Schema-as-code | Entities | Models | Entities |
 | UUID v7 (DB-generated) | **Yes** (`uuidv7()`) | Manual | Manual | Manual | Manual | Manual |
-| False polymorphism with CHECK constraints + FK enforcement | **Yes** | Manual SQL | Manual SQL | Manual SQL | Manual SQL | Manual SQL |
+| False polymorphism with FK enforcement + registry | **Yes** | Manual SQL | Manual SQL | Manual SQL | Manual SQL | Manual SQL |
 | Blocked unsafe operations | **Yes** (forces `AndReturn`) | No | N/A | No | No | No |
 
 ### False polymorphism
@@ -211,7 +211,7 @@ It's not a workaround for a missing Prisma feature — it's a pattern that's str
 
 ### Redis cache layer
 
-The template's Redis caching deserves separate mention: composite cache keys with alphabetical sorting for consistency, SCAN-based pattern clearing (non-blocking, unlike `KEYS`), thundering herd prevention (null values cached with 60s TTL to prevent repeated expensive misses), fire-and-forget cache writes (Redis outages don't crash the application), 7 namespaces (`cache:*`, `session:*`, `job:*`, `ws:*`, `otp:*`, `limit:*`, `flag:*`), and a `cacheKeysByModel` registry that auto-generates invalidation keys per model.
+The template's Redis caching deserves separate mention: composite cache keys with alphabetical sorting for consistency, SCAN-based pattern clearing (non-blocking, unlike `KEYS`), a transactional cache overlay (so transactions read their own writes, rollbacks cache nothing, and commits flush via single-round Lua scripts behind generation fences), thundering herd prevention, dedicated key namespaces (`bull`, `cache`, `cacheWritten`, `cacheGeneration`, `cacheQueued`, `job`, `ws`, `otp`, `session`, `limit`, `lock`, `lane`, `rollingCache`), and a `cacheKeysByModel` registry that auto-generates invalidation keys per model.
 
 Most startups use Redis as a flat key-value store with `KEYS *` for clearing and no null-value caching. The template's cache layer is closer to what you'd find at a mid-to-large company that's already been burned by thundering herds and blocking `KEYS` calls in production.
 
@@ -222,14 +222,14 @@ Five hook types execute inside transactions in a defined order: rules validation
 This is the system that prevents webhooks from firing on rolled-back transactions and prevents accidental FK reassignment. No ORM provides this as a built-in.
 
 ### Honest assessment
-The database layer is the deepest engineering in the template. The transaction merging, branded IDs, and hook system are production-grade. The hydration system's PendingMap deduplication prevents N+1 without DataLoader's complexity. The blocked `createMany`/`updateMany` is an opinionated choice that trades convenience for safety — not every team will agree. The mutation lifecycle hooks are genuinely novel — no ORM offers transaction-aware hooks with ordered execution, immutable field enforcement, and post-commit side effects in a single system.
+The database layer is the deepest engineering in the template. The transaction merging, soft-delete scoping and cascades, transactional cache overlay, and hook system are production-grade. The hydration system's PendingMap deduplication prevents N+1 without DataLoader's complexity. The blocked `createMany`/`updateMany` is an opinionated choice that trades convenience for safety — not every team will agree. The mutation lifecycle hooks are genuinely novel — no ORM offers transaction-aware hooks with ordered execution, immutable field enforcement, and post-commit side effects in a single system.
 
 ---
 
 ## 4. Background Jobs & Cron
 
 ### What the template provides
-BullMQ with three job constructor patterns: `makeJob()` for standard concurrent operations, `makeSingletonJob()` with Redis distributed locks (5-minute TTL, 2-minute heartbeat), `makeSupersedingJob()` where newer jobs cancel older ones by dedupeKey via polling + AbortController. Automatic retries with exponential backoff (3 attempts, 5s base). CronJob database model with schedule persistence, last/next run tracking, and manual triggering via admin endpoints. Graceful shutdown with 30-second timeout. Post-transaction job queue ensuring jobs fire only after successful commit.
+BullMQ with three job constructor patterns: `makeJob()` for standard concurrent operations, `makeSingletonJob()` with token-fenced Redis distributed locks (5-minute TTL, 1-minute heartbeat) and enqueue deduplication, and `makeSupersedingJob()` where newer jobs cancel older ones (and their children) by dedupeKey via polling + AbortController. Staged fan-out jobs (`{ stages, finish }`), fast/slow priority lanes with a `JobOutbox` overflow buffer, and declarative `makeRollingCache` scheduled refreshers. Automatic retries with exponential backoff (3 attempts, 5s base). `CronJob` database model with schedule persistence, last/next run tracking, and manual triggering via admin endpoints. Graceful shutdown with timeout. Post-transaction job queue ensuring jobs fire only after successful commit.
 
 ### Comparison
 
@@ -300,24 +300,24 @@ AES-256-GCM encryption engine with registry pattern for auto-discovery, per-fiel
 Per-field version tracking combined with AAD binding doesn't exist in any off-the-shelf solution. Vault Transit versions keys globally — it can't tell you "field X on record Y is still on encryption version 2." The template can query for exactly those records and rotate them specifically. AAD binding prevents ciphertext transplant attacks (copying an encrypted value from one record to another).
 
 ### Honest assessment
-The encryption engine is production-grade. AAD binding (preventing ciphertext transplant between records) is a security feature most homegrown encryption layers skip. The CI validation preventing version gaps is defensive engineering that catches deployment mistakes before they cause data loss. Currently used for auth provider secrets — the pattern is ready for any sensitive field. The remaining gap is operational: key escrow, admin visibility into key ages, and rotation history UI (ticket FEAT-013).
+The encryption engine is production-grade. AAD binding (preventing ciphertext transplant between records) is a security feature most homegrown encryption layers skip. The CI validation preventing version gaps is defensive engineering that catches deployment mistakes before they cause data loss. Currently used for `AuthProvider` secrets, `Jwks` private keys, and `TwoFactor` TOTP secrets — the pattern is ready for any sensitive field. The remaining gap is operational: KMS-wrapped keys, admin visibility into key ages, and rotation history UI (ticket FEAT-013).
 
 ---
 
 ## 7. API Framework & Routing
 
 ### What the template provides
-Hono with five route templates (read, create, update, delete, action) that auto-generate OpenAPI 3.1 specs and type-safe SDK code. File-based route auto-registration. `makeController()` factory with schema-validated responses. `makeError()` factory with guidance text and field-level validation. Pseudo-GraphQL filtering with bracket notation supporting 11 operators and 5 relation operators with 10-level nesting. Cursor and offset pagination. Resource context middleware with `?lookup=` for arbitrary field lookup. Request-scoped AppEnv. Batch API with four execution strategies and result interpolation.
+Hono with declarative route templates (`readRoute`, `createRoute`, `updateRoute`, `deleteRoute`, `actionRoute`) that auto-generate OpenAPI 3.1 specs, permission/credential checks, and type-safe SDK code. File-based route auto-registration. `makeController()` factory with schema-validated responses. `makeError()` factory with guidance text and field-level validation. Pseudo-GraphQL filtering with bracket notation (`searchFields[...]`) supporting scalar, relation, JSON, and same-model `[@]` field-reference operators. Cursor and offset pagination. Resource context middleware with `?lookup=` for arbitrary field lookup. Request-scoped AppEnv. Batch API with four execution strategies and result interpolation.
 
 ### Comparison
 
 | Feature | Template | Hono (raw) | Express | Fastify | NestJS | tRPC |
 |---------|----------|------------|---------|---------|--------|------|
-| Route templates with auto-OpenAPI | **Yes** (5 templates) | Manual | Manual | JSON Schema | Swagger decorators | No OpenAPI |
+| Route templates with auto-OpenAPI | **Yes** | Manual | Manual | JSON Schema | Swagger decorators | No OpenAPI |
 | File-based route auto-registration | **Yes** | Community lib | No | No | Module system | No |
 | Response validation against schema | **Yes** (throws 500) | No | No | Serialization only | Interceptors | Type-safe (no runtime) |
 | Structured error guidance | **Yes** (per-error-code) | No | No | No | Exception filters | No |
-| Bracket notation filtering | **Yes** (11 ops, 5 relation ops, 10-level depth) | No | No | No | No | No |
+| Bracket notation filtering | **Yes** (scalar, relation, JSON, `[@]` field refs) | No | No | No | No | No |
 | Batch API with interpolation | **Yes** (4 strategies) | No | No | No | No | No |
 | Resource context middleware | **Yes** (auto-load + `?lookup=`) | No | No | No | Pipes | No |
 
@@ -330,7 +330,7 @@ The template's pseudo-GraphQL filtering deserves special attention:
 ?searchFields[tags][some][name]=urgent
 ```
 
-Eleven field operators (`contains`, `equals`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `startsWith`, `endsWith`, `not`) plus five relation operators (`some`, `every`, `none`, `is`, `isNot`) with 10-level nesting depth. Non-superadmin requests validate against declared `searchableFields`.
+Scalar operators (`contains`, `equals`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `startsWith`, `endsWith`, `not`), relation operators (`some`, `every`, `none`, `is`, `isNot`), JSON filter operators, and same-model `[@]` field references — all driven by one `fieldFilterCapability` map and validated against declared `searchableFields`.
 
 **This is not a GraphQL alternative — it's better than GraphQL for most SaaS use cases.** GraphQL queries are POST request bodies. They are not in the URL, cannot be shared as links, cannot be bookmarked, and are not human-readable in logs or network tools. Bracket query state lives entirely in the URL — a filtered, sorted, paginated dashboard view can be shared as a link, bookmarked, deep-linked from an email, and replayed exactly. For a SaaS product where users navigate filtered data views, that matters every day. GraphQL's advantages (colocated queries, field-level selection) apply to product UIs fetching nested data; they don't apply to admin dashboards, list views, or any context where the query is driven by user-controlled filters.
 
@@ -349,7 +349,7 @@ The API layer is the most opinionated part of the template. The route templates 
 ## 8. Error Handling & Structured Errors
 
 ### What the template provides
-End-to-end structured error system spanning API to frontend: `makeError()` factory with automatic HTTP status mapping, `AppError` class extending Hono's `HTTPException`, 15-code `HTTP_ERROR_MAP` as single source of truth, 6 guidance categories (`fixInput`, `tryAgain`, `reauthenticate`, `requestPermission`, `refreshAndRetry`, `contactSupport`) that drive frontend UI behavior, field-level validation error aggregation from Zod, automatic Prisma error classification (P2002 → 409, P2025 → 404), request ID correlation on every error response, Sentry integration for 5xx errors, React `ErrorBoundary` component for render failures, guidance-routed toast system (errors persist until dismissed, success auto-dismisses), response validation that throws 500 if controller output doesn't match declared schema.
+End-to-end structured error system spanning API to frontend: `makeError()` factory with automatic HTTP status mapping, `AppError` class extending Hono's `HTTPException`, `HTTP_ERROR_MAP` as single source of truth, machine-readable guidance categories (`fixInput`, `tryAgain`, `reauthenticate`, `requestPermission`, `refreshAndRetry`, `contactSupport`) that drive frontend UI behavior, field-level validation error aggregation from Zod, automatic Prisma error classification (P2002 → 409, P2025 → 404), request ID correlation on every error response, Sentry integration for 5xx errors, React `ErrorBoundary` component for render failures, guidance-routed toast system (errors persist until dismissed, success auto-dismisses), response validation that throws 500 if controller output doesn't match declared schema.
 
 ### Comparison
 
@@ -357,7 +357,7 @@ End-to-end structured error system spanning API to frontend: `makeError()` facto
 |---------|----------|---------|---------|--------|-------|-----------------|
 | Structured error body (label + guidance + fieldErrors) | **Yes** (ApiErrorBody) | No standard | No standard | Exception filters | Error boundaries | Ad-hoc JSON |
 | Error factory with HTTP map | **Yes** (`makeError()` + HTTP_ERROR_MAP) | No | No | Built-in exceptions | No | `res.status(500).json({...})` |
-| Guidance-driven frontend behavior | **Yes** (6 categories → toast actions) | No | No | No | No | No |
+| Guidance-driven frontend behavior | **Yes** (guidance categories → toast actions) | No | No | No | No | No |
 | Field-level validation errors | **Yes** (Zod → fieldErrors map) | Server Actions (partial) | express-validator | class-validator pipes | Zod (manual) | Inconsistent |
 | Request ID on every error | **Yes** (UUID, header + body) | No | No | Interceptor (manual) | No | Rare |
 | Prisma error classification | **Yes** (P2002→409, P2025→404) | No | No | No | No | Generic 500 |
@@ -370,39 +370,38 @@ End-to-end structured error system spanning API to frontend: `makeError()` facto
 No framework provides a unified error contract that flows from API to frontend with machine-readable guidance driving UI behavior. Most teams build error handling ad-hoc: a mix of try/catch, generic toasts, and inconsistent JSON shapes. The template's `HTTP_ERROR_MAP` → `makeError()` → `ApiErrorBody` → guidance-routed toast pipeline ensures every error, from validation to server failure, produces a consistent, actionable user experience.
 
 ### Honest assessment
-The error system is comprehensive for its scope. The 6 guidance categories cover the common recovery patterns well. Response validation (throwing 500 when controller output doesn't match the declared schema) is strict but catches contract violations before they reach users. Field-level validation errors only surface for Zod 422 responses — other error types carry only the message. No automatic retry with exponential backoff on the frontend (React Query handles 1 retry by default).
+The error system is comprehensive for its scope. The guidance categories cover the common recovery patterns well. Response validation (throwing 500 when controller output doesn't match the declared schema) is strict but catches contract violations before they reach users. Field-level validation errors only surface for Zod 422 responses — other error types carry only the message. No automatic retry with exponential backoff on the frontend (React Query handles 1 retry by default).
 
 ---
 
 ## 9. Event System
 
 ### What the template provides
-In-process event registry with wildcard (`*`) and type-specific handlers, transaction-aware emission via `db.onCommit()` (handlers deferred until transaction commits), parallel handler execution, automatic WebSocket broadcast for all events (wildcard handler sends to actor's user channel and resource-specific channels), typed event payloads with actor/resource metadata, handler cleanup for testing.
+Persistent, transaction-aware application events (`emitAppEvent` / `emitAppEvents`): captures actor context, writes `AppEvent` rows to Postgres, defers post-commit side effects via `db.onCommit()`, and isolates observation, email handoffs, WebSocket refetch/stream-append handoffs, and callbacks via `db.parallel(..., { resolution: 'allSettled' })`. Durable delivery (email, webhooks) fans out through BullMQ jobs.
 
 ### Comparison
 
 | Feature | Template | EventEmitter (Node) | EventEmitter2 | RxJS | Inngest | Trigger.dev | Typical Startup |
 |---------|----------|---------------------|---------------|------|---------|-------------|-----------------|
 | Transaction-aware emission | **Yes** (`db.onCommit()`) | No | No | No | No | No | No |
-| Wildcard handlers | **Yes** (`*`) | No | **Yes** | **Yes** (filter) | No | No | No |
-| Auto WebSocket broadcast | **Yes** (wildcard → ws) | No | No | No | No | No | Custom |
-| Typed event payloads | **Yes** (AppEventPayload) | No | No | **Yes** | **Yes** | **Yes** | Rarely |
-| Handler registration/cleanup | **Yes** | **Yes** | **Yes** | **Yes** | Managed | Managed | Sometimes |
-| Zero infrastructure | **Yes** (in-process) | **Yes** | **Yes** | **Yes** | No (SaaS) | No (SaaS) | Yes |
-| Persistent event store | No | No | No | No | **Yes** | **Yes** | Custom |
+| Persistent event log | **Yes** (`AppEvent` table) | No | No | No | **Yes** | **Yes** | Custom |
+| Typed handoffs (WebSocket, email, callbacks) | **Yes** | No | No | No | Workflows | Workflows | Custom |
+| Typed event payloads with actor context | **Yes** | No | No | **Yes** | **Yes** | **Yes** | Rarely |
+| Handler isolation (`allSettled`) | **Yes** | No | No | Partial | Managed | Managed | Rarely |
+| Zero external event infrastructure | **Yes** (Postgres + Redis) | **Yes** | **Yes** | **Yes** | No (SaaS) | No (SaaS) | Yes |
 
 ### The gap no one fills
-Transaction-aware event emission is the key differentiator. When a mutation creates a record inside a transaction, handlers (cache invalidation, WebSocket broadcast, webhook delivery) only fire after the transaction commits. No in-process event library does this — they all emit immediately regardless of transaction state. The alternative is moving to a managed event system (Inngest, Trigger.dev), which adds infrastructure and loses the single-database advantage.
+Transaction-aware event emission is the key differentiator. When a mutation creates a record inside a transaction, side effects (cache invalidation, WebSocket broadcast, email planning, webhook delivery) only fire after the transaction commits — while the `AppEvent` record itself shares the database's actor and request context. No in-process event library does this, and moving to a managed event system (Inngest, Trigger.dev) adds infrastructure and loses the single-database advantage.
 
 ### Honest assessment
-The event system is intentionally simple — an in-memory Map with handler arrays. It has no persistent queue, no retry logic, and no ordering guarantees. This is the right trade-off for application events that drive cache invalidation and WebSocket broadcast. For durable event processing (payment workflows, audit logs), you'd use the job queue instead. The auto-broadcast wildcard handler is a nice integration — every `createAppEvent()` call automatically pushes to connected WebSocket clients without any per-event wiring.
+`AppEvent` gives you a durable audit trail of domain events in Postgres while keeping dispatch simple and fast in-process, delegating retried delivery (emails, webhooks) to BullMQ. Replay tooling and multi-step workflow orchestration remain separate roadmap work (`FEAT-012`), which keeps the core event primitive lean.
 
 ---
 
 ## 10. Email System
 
 ### What the template provides
-Database-driven templates with MJML rendering, reusable components via `{{component:slug}}` references, variable substitution with `{{sender.*}}`, `{{recipient.*}}`, `{{data.*}}` placeholders, conditional blocks using json-rules (`{{#if rule={...}}}...{{/if}}`), four ownership levels (default → admin → organization → space) with cascading resolution, multi-language support with locale fallback, communication categories (system vs promotional) controlling unsubscribe requirements, polymorphic ownership. Resend and console email clients implemented.
+Database-driven templates with MJML rendering, reusable nested components via `{{component:slug}}` references, owner-scoped lenses (sender, recipient, data, system) governing tokens, rules, loops, and runtime projection, conditional blocks using json-rules (`{{#if rule={...}}}...{{/if}}`), `RuleReference` health tracking and degradation, multi-tier ownership cascade (default/admin → org → space → member), multi-language support with locale fallback, communication categories and contact preferences, preflight validation, and durable delivery via `planEmailDeliveries` → `CommunicationLog` → `deliverEmail` (Resend and console clients).
 
 ### Comparison
 
@@ -410,23 +409,23 @@ Database-driven templates with MJML rendering, reusable components via `{{compon
 |---------|----------|---------------------|----------|----------|-----------|
 | Database-driven templates | **Yes** | No (code-first) | Dashboard-stored | Dashboard-stored | Custom |
 | Component composition | **Yes** (`{{component:slug}}`) | React components (code) | No | No | Rarely |
-| 4-level ownership cascade | **Yes** (default/admin/org/space) | No | No | No | No |
+| Multi-tier ownership cascade | **Yes** (default/admin/org/space/member) | No | No | No | No |
 | Multi-language + fallback | **Yes** | Community pattern | No | No | Custom |
-| Conditional blocks (json-rules) | **Yes** | JSX conditionals | Handlebars `{{#if}}` | Mustachio | Custom |
-| Communication categories | **Yes** (system/promotional + unsubscribe control) | No | Partial | Message streams | Custom |
+| Conditional blocks (json-rules) + lenses | **Yes** | JSX conditionals | Handlebars `{{#if}}` | Mustachio | Custom |
+| Communication categories & preferences | **Yes** (system/promotional + opt-out) | No | Partial | Message streams | Custom |
 | MJML cross-client rendering | **Yes** | React Email (less tested) | Raw HTML | Raw HTML | Custom |
 | Runtime template editing (no deploy) | **Yes** | No | Yes (dashboard) | Yes (dashboard) | Custom |
 | White-labeling per tenant | **Yes** (org/space overrides) | No | No | No | Rare |
 
 ### Honest assessment
-The email system's architecture is ahead of most growth-stage companies. The 4-level ownership cascade is designed for white-labeling — an org can override the default email template, and a space can override the org's. The json-rules conditional blocks are novel. The MJML rendering pipeline with recursive component expansion is production-ready. What's missing: full email sending is not yet wired for production (Resend client exists but the delivery pipeline needs completion for all template types).
+The email backend architecture is ahead of most growth-stage companies: multi-tier ownership overrides, lens-clamped json-rules conditionals, preflight checks, `RuleReference` health tracking, and durable `CommunicationLog` delivery via Resend are all shipped. What's still being finished is the visual template authoring editor (`COMM-001`).
 
 ---
 
 ## 11. WebSocket Infrastructure
 
 ### What the template provides
-Native Bun WebSocket with Hono integration, message-based authentication through the HTTP identity route and route-probed subscription authorization, connection lifecycle management with three index maps (by ID, by user, by channel), Redis pub/sub for horizontal scaling across server instances, graceful shutdown with reconnect messages, 5-minute keepalive timeout with stale connection cleanup every 60 seconds, event system integration (app events auto-broadcast via WebSocket).
+Native Bun WebSocket with Hono integration, message-based authentication through the HTTP identity route and route-probed subscription authorization (with periodic 45s re-authorization and immediate drops on access changes), typed WebSocket data streams (`defineStream`: subscribe-before-snapshot with held appends, Redis sequence claiming, full local stream resync on pub/sub reconnect, and closing with 1013 on dropped frames), Redis pub/sub for horizontal scaling across server instances with local fallback, graceful shutdown with reconnect messages, keepalive timeout with stale connection cleanup, and app-event integration (refetch hints and typed stream appends).
 
 ### Comparison
 
@@ -443,7 +442,7 @@ Native Bun WebSocket with Hono integration, message-based authentication through
 | Zero additional cost | **Yes** | Yes | Per-message pricing | Per-message pricing | Per-connection pricing |
 
 ### Honest assessment
-The WebSocket layer is a solid foundation — the Redis pub/sub pattern for horizontal scaling is the industry standard. The auto-broadcast from the event system (`createAppEvent()` → WebSocket push via wildcard handler) is a nice integration. This is explicitly described as infrastructure rather than a complete real-time feature set. No presence channels, no typing indicators, no message history. Add those as your domain requires.
+The WebSocket layer goes well beyond basic pub/sub: subscribe-before-snapshot with held appends, Redis sequence claiming, full resync on pub/sub reconnect, periodic re-authorization, and app-event integration prevent the silent client drift most startups live with. Domain features like presence channels or typing indicators are intentionally left to apps that need them.
 
 ---
 
@@ -473,80 +472,79 @@ For enterprise customers requiring database-level isolation, a hybrid approach w
 ## 13. Developer Experience
 
 ### What the template provides
-Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting (10-25x faster than ESLint+Prettier). Bun test runner with 93 test files. Test factories with Faker, auto-inferred relationships, and smart cleanup (only truncates modified tables). OpenAPI SDK auto-generation from route definitions. Prisma + Zod auto-generation from schema. Route tree generation. Custom CI lint rules with their own pass/fail test fixtures. `<100ms` hot reload. Path aliases. React/Ink TUI init script with 13 setup tasks and prerequisite validation.
+Turborepo + Bun monorepo (`api`, `web`, `admin`, `superadmin` apps + shared `db`, `permissions`, `shared`, `sdk`, `ui`, `email` packages). Biome for linting/formatting. Bun test runner with sharded parallel DB-backed API execution, Ladle + Playwright story browser tests, and Faker test factories with auto-inferred relationships and touched-table cleanup. OpenAPI SDK auto-generation from route definitions. Prisma + field-map + Zod auto-generation from schema. Route tree generation. Self-tested shell and TypeScript AST CI architecture rules with pass/fail fixtures. Isolated worktree slot scripts (`worktree:create/list/destroy`). Sub-100ms hot reload. Path aliases. React/Ink TUI and non-interactive init scripts for setup and cloud provisioning.
 
 ### Comparison
 
 | Feature | Template | Create-T3-App | Nx monorepo | Next.js starter | Typical SaaS boilerplate |
 |---------|----------|---------------|-------------|-----------------|--------------------------|
-| Monorepo (4 apps + 5 packages) | **Yes** | Single app | Yes | Single app | Usually single app |
-| Linting speed | Biome (10-25x faster) | ESLint + Prettier | ESLint + Prettier | ESLint | ESLint |
+| Full-stack monorepo (apps + shared packages) | **Yes** | Single app | Yes | Single app | Usually single app |
+| Linting speed | Biome | ESLint + Prettier | ESLint + Prettier | ESLint | ESLint |
 | Test factories with relationship inference | **Yes** | No | No | No | No |
 | Smart test cleanup (only modified tables) | **Yes** | No | No | No | Truncate all |
 | OpenAPI → SDK auto-generation | **Yes** | tRPC (no OpenAPI) | Manual | Manual | Manual |
-| CI lint rules with pass/fail fixtures | **Yes** | No | Boundary rules | No | No |
-| Guided infrastructure setup (TUI) | **Yes** (13-task React/Ink app) | CLI wizard | `nx init` | `create-next-app` | README instructions |
+| CI architecture rules with pass/fail fixtures | **Yes** | No | Boundary rules | No | No |
+| Isolated worktree slots (DBs + buckets + ports) | **Yes** | No | No | No | No |
+| Guided infrastructure setup (TUI + agent CLI) | **Yes** | CLI wizard | `nx init` | `create-next-app` | README instructions |
 | Code generation pipeline (schema → types → spec → SDK) | **Yes** | Partial (tRPC) | Custom | Manual | No |
 
 ### Honest assessment
-The DX tooling is comprehensive. The code generation pipeline (Prisma schema → Zod schemas → OpenAPI spec → TypeScript SDK) creates a single source of truth that cascades changes automatically. The test infrastructure — factories with dependency inference, smart table tracking, serialized factories for UI tests — is more sophisticated than what most Series A companies have. The CI lint rules with their own test fixtures (checking that rules correctly detect violations) is an unusually disciplined approach.
+The DX tooling is comprehensive. The code generation pipeline (Prisma schema → field map & Zod schemas → OpenAPI spec → TypeScript SDK) creates a single source of truth that cascades changes automatically. The test infrastructure — factories with dependency inference, polymorphic guardrails, touched-table cleanup, serialized factories for UI tests, and sharded runs — stays fast and trustworthy as the suite grows. Self-tested AST and shell CI architecture rules lock invariants into CI so regressions cannot slip back in.
 
-The init script is more than a rename tool — it's a 13-task TUI application that validates prerequisites, sets up Infisical secrets, provisions databases, configures hosting, and generates documentation. This is what makes the template usable from day one rather than requiring a week of setup.
+The init script is more than a rename tool — it validates prerequisites, configures Infisical secrets, provisions databases and buckets, configures hosting, and handles the pre-launch to migration-mode baseline cutover.
 
 ---
 
 ## 14. Observability & Infrastructure
 
 ### What the template provides
-Consola logging wrapper with 12 log scopes and request ID correlation. OpenTelemetry with OTLP export and auto-instrumentation of HTTP + Prisma (dynamic imports prevent overhead when disabled). Infisical for secrets management with three environments. Redis with IORedis singleton connections, automatic reconnection, namespacing (7 namespaces), and separate connections for main/pub-sub/BullMQ. Docker Compose with health checks. Database dump/restore/clone scripts. Environment validation with Zod at startup.
+Unified structured logger (`packages/shared/src/logger/logger.ts`) backed by **Pino** in production, staging, and PR environments and **Consola** in local/test for readable terminal output — with AsyncLocalStorage log scopes, request ID correlation, OpenTelemetry `trace_id`/`span_id` injection, and sensitive-field masking. OpenTelemetry with OTLP export and auto-instrumentation of HTTP + Prisma (dynamic imports prevent overhead when disabled). Sentry error reporter adapter for 5xx exceptions. Infisical for secrets management across three environments. Redis with IORedis singleton connections, automatic reconnection, dedicated key namespaces, and separate connections for main/pub-sub/BullMQ. Docker Compose (Postgres, Redis, MinIO) with health checks. Database dump/restore/clone scripts. Environment validation with Zod at startup.
 
 ### Comparison
 
 | Feature | Template | Typical startup | Growth-stage | Enterprise |
 |---------|----------|-----------------|--------------|------------|
-| Structured logging with scopes | **Yes** (12 scopes, Consola) | `console.log` | Pino/Winston | Centralized (ELK/Datadog) |
-| Request ID correlation | **Yes** | No | Usually | Yes |
+| Structured logging with scopes & masking | **Yes** (Pino in prod, Consola locally) | `console.log` | Pino/Winston | Centralized (ELK/Datadog) |
+| Request ID & trace correlation | **Yes** | No | Usually | Yes |
 | OpenTelemetry instrumentation | **Yes** (HTTP + Prisma) | No | Partial | Full |
 | Secrets management | Infisical (3 envs) | `.env` files | Doppler/Infisical | Vault |
-| Redis namespacing | **Yes** (7 namespaces) | Single flat namespace | Partial | Yes |
+| Redis namespacing | **Yes** | Single flat namespace | Partial | Yes |
 | Env validation at startup | **Yes** (Zod) | No | Partial | Yes |
 | DB operations (dump/restore/clone) | **Yes** | Manual pg_dump | Custom scripts | Managed |
 
 ### Honest assessment
-The observability foundation is correct but has scaling boundaries. **Consola is unconventional for production APIs** — it excels at developer experience (pretty terminal output, scoped loggers) but lacks Pino's async logging and worker thread architecture. At high request volumes (1000+ RPS), Consola may create event loop pressure. Migration to Pino would preserve the 12 scope names and request ID correlation pattern.
-
-OpenTelemetry instrumentation is the right 2025 approach — instrument once, choose backends later. The dynamic import preventing overhead when disabled is a thoughtful optimization (OTel auto-instrumentation adds 5-15% overhead).
+The observability foundation hits the right balance: Pino handles high-throughput structured JSON logging in deployed environments with automatic OTel trace correlation and secret masking, while Consola keeps local/test output readable. OpenTelemetry dynamic imports ensure zero overhead when disabled. The remaining work is operational dashboards and alerting (`OTEL-001` / `OTEL-002`).
 
 ---
 
 ## 15. Middleware & Request Pipeline
 
 ### What the template provides
-11-step middleware chain executing in order: CORS (environment-specific wildcard patterns for preview deploys) → person JWT (signature + `jwtVersion` check) → token auth (SHA-256 lookup with Redis cache) → superadmin spoofing → request preparation (requestId, fresh Permix instance, DB scope, batch context cloning) → rate limiting (per-token or IP-based, Redis-backed 1-second windows) → resource context loading (auto-load by ID with `?lookup=` for alternate fields) → actor/user validation → permission validation (ReBAC traversal with cycle detection) → searchable field constraints → route handler. Plus a global error handler (Sentry for 5xx) and 404 handler.
+Ordered middleware pipeline: CORS (environment-specific wildcard patterns for preview deploys) → person JWT (signature + `jwtVersion` check) → token auth (SHA-256 lookup with Redis cache) → superadmin spoofing → two-factor session enforcement (`requireTwoFactorSessionMiddleware`) → credential restrictions (`forbid`) → request preparation (`requestId`, fresh `@inixiative/permissions` client, DB scope, batch context cloning) → rate limiting (atomic Redis fixed windows per user/space/org + IP on auth routes) → resource context loading (auto-load by ID with `?lookup=` for alternate fields) → actor/user validation → declared route permission validation (ReBAC traversal with cycle detection) → route handler. Plus a global error handler (Sentry for 5xx) and 404 handler.
 
 ### Comparison
 
 | Feature | Template | Express middleware | NestJS guards/pipes | Hono (raw) | Typical Startup |
 |---------|----------|-------------------|---------------------|------------|-----------------|
-| Defined execution order (11 steps) | **Yes** | User-defined | Lifecycle hooks | User-defined | Ad-hoc, often misordered |
+| Defined execution order | **Yes** | User-defined | Lifecycle hooks | User-defined | Ad-hoc, often misordered |
 | Batch context isolation (deep clone per sub-request) | **Yes** | No | No | No | No |
 | Resource auto-loading with custom lookup fields | **Yes** (`?lookup=slug`) | Manual | Pipes (manual) | Manual | `findById` in every controller |
-| Rate limiting (per-token configurable + IP fallback) | **Yes** | express-rate-limit | @nestjs/throttler | Community | Global rate limit if any |
+| Rate limiting (atomic user/space/org + auth IP) | **Yes** | express-rate-limit | @nestjs/throttler | Community | Global rate limit if any |
 | Request ID on every request + response header | **Yes** | Manual | Manual | Manual | Sometimes |
-| Permission middleware with ReBAC traversal | **Yes** | Manual | Custom guards | Manual | `if (user.role)` checks |
+| Declared route permissions with ReBAC traversal | **Yes** (enforced by CI rule) | Manual | Custom guards | Manual | `if (user.role)` checks |
 | Polymorphic owner permission validation | **Yes** | No | No | No | No |
-| 3 validation middlewares (permission, submodel permission, superadmin) | **Yes** | Custom | Guards (similar) | Custom | 1-2 auth checks at most |
-| Graceful shutdown with handler registry | **Yes** (30s timeout) | Manual | `onModuleDestroy` | Manual | `process.on('SIGTERM', ...)` |
+| Route-level credential restrictions (`forbid`) | **Yes** | Manual | Custom guards | Manual | Rare |
+| Graceful shutdown with handler registry | **Yes** | Manual | `onModuleDestroy` | Manual | `process.on('SIGTERM', ...)` |
 
 ### Honest assessment
-The middleware stack is one of the template's strongest practical features. The defined execution order prevents the class of bugs where auth runs after resource loading, or rate limiting runs before the token is resolved. Batch context isolation (deep cloning mutable state per sub-request while sharing immutable app metadata) is essential for the batch API but invisible to most users. The validation middleware factories mean route definitions read like declarations: `validatePermission('manage')`, `validateSubmodelPermission('read')`, `validateSuperadmin`.
+The middleware stack is one of the template's strongest practical features. The defined execution order prevents the class of bugs where auth runs after resource loading, or rate limiting runs before the actor is resolved. Batch context isolation (deep cloning mutable state per sub-request while sharing immutable app metadata) keeps multi-round batch execution safe. Route templates declare their own permission and `forbid` requirements, and a CI rule forbids installing permission or auth middleware by hand.
 
 ---
 
 ## 16. Shared Utilities & Cross-Cutting Concerns
 
 ### What the template provides
-`runAllWithConcurrencyLimit()` concurrency limiter with 6 typed limits (DB: 10, Redis: 50, Queue: 100, Socket: 100, AppEvent: 100, Integration: 5), environment detection (5 environments with type guards), `cn()` for Tailwind class merging, URL search param utilities (parse, pick, read, build), Consola-based logger with AsyncLocalStorage scope injection (11 log scopes: api, db, worker, seed, ws, test, auth, cache, hook, job, email), frontend logger factory, false polymorphism registry (6 models with axis-based constraint generation), test tracker (automatic table cleanup via mutation tracking with TRUNCATE CASCADE), 15 test factories with auto-inferred relationships and serialization.
+`runAllWithConcurrencyLimit()` concurrency limiter with typed limits (`concurrencyLimits`), environment detection with type guards, `cn()` for Tailwind class merging, URL search param utilities (parse, pick, read, build), Pino/Consola logger with AsyncLocalStorage scope injection and sensitive-field masking, false polymorphism registry (`PolymorphismRegistry`) with axis-based validation, automatic test tracker (`cleanupTouchedTables()` wiping only Prisma-hooked touched tables), and Faker test factories with auto-inferred relationships and `__serialize()`.
 
 ### Why this matters
 
@@ -556,9 +554,9 @@ Most of these utilities seem small in isolation. Together, they eliminate entire
 |---------|------------------|
 | `runAllWithConcurrencyLimit()` with typed limits | Database connection exhaustion from unbounded parallel queries |
 | Environment type guards | `if (process.env.NODE_ENV === 'prodution')` typos (compile-time catch) |
-| Logger with ALS scope injection | Logs without context ("which request caused this?") |
-| Test tracker + TRUNCATE CASCADE | Slow test suites from truncating all tables (only cleans modified ones) |
-| 15 factories with relationship inference | 20-line test setup boilerplate per test (1 line with factories) |
+| Logger with ALS scope injection & masking | Unattributed logs and accidental secret leaks in logs |
+| Test tracker + `cleanupTouchedTables()` | Slow test suites from truncating all tables (only cleans modified ones) |
+| Factories with relationship inference | Repetitive test setup boilerplate and impossible polymorphic fixtures |
 | False polymorphism registry | Invalid FK combinations at runtime (Token owned by User but with spaceId set) |
 | Immutable field auto-inference from FKs | Accidental FK reassignment (moving a space to a different org) |
 
@@ -570,15 +568,13 @@ These are the "invisible infrastructure" pieces that separate a maintained codeb
 ## 17. Frontend Architecture
 
 ### What the template provides
-React 19 + Vite 8 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK.
+React 19 + Vite 8 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (modular slices) + Ariakit (`@ariakit/react`) + Tailwind CSS v4. Three frontend apps (`web`, `admin`, `superadmin`) sharing components and pages from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. Batched query prefetching (`usePrefetchBatchQueries`). Typed editor registry (`useEditor` + `editors` slice) reconciling in-flight saves with secret guard. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useApiWebsocket`) and typed data streams (`useDataStreamSnapshot`). Error guidance categories in global toast system. Auto-generated API SDK. Ladle stories with Playwright + `axe-core` tests.
 
 ### In progress (not yet production-grade)
-- **Form components** — React Hook Form + Zod is wired, but the primitive set (Checkbox, Radio, Switch, DatePicker, FormField/FormError/FormLabel) is still being filled in
-- **Page-level composed pages** — the 13 shared pages exist as scaffolds; flesh-out is active work
-- **`useApplySpaceThemeCssVariables`** — currently returns mock values; per-space CSS variables aren't yet wired to real space data
-- **Profile editing** — UI renders but save handler is a placeholder
-- **User settings** — notifications / preferences / appearance pages are route shells without content
-- **E2E tests** — Playwright not yet integrated
+- **Additional form controls** — core primitives (`Input`, `Checkbox`, `Select`, `SearchableSelect`, `PasswordInput`, `SlugInput`, `FormErrorAlert`) are built; additional controls (radio, switch, date picker) continue to be added as needed
+- **Specialized editors & browsers** — visual email builder, segment rule editor, and file browser UI are under active development
+- **`useApplySpaceThemeCssVariables`** — returns placeholder values until per-space theme settings are wired
+- **Full app E2E suite** — Ladle/Playwright story tests exist; full multi-page app E2E coverage (`TEST-001`) is still growing
 
 Treat the comparison table below as covering the architectural shape, not feature parity with finished SaaS apps.
 
@@ -589,56 +585,54 @@ Treat the comparison table below as covering the architectural shape, not featur
 | Type-safe file-based routing | **Yes** (TanStack Router) | App Router | tRPC | React Router |
 | Permission-gated navigation | **Yes** (declarative) | Manual | Manual | Manual |
 | Context switching (org/space) | **Yes** (URL-synced) | Manual | Manual | Manual |
-| Optimistic mutations with rollback | **Yes** (generic + list-specific) | Manual | Manual | Manual |
-| WebSocket-driven cache invalidation | **Yes** (`useEventRefetch`) | No | No | No |
-| Per-tenant theming (CSS vars) | **Yes** (`useApplySpaceThemeCssVariables`) | No | No | No |
-| Shared pages across apps | **Yes** (13 pages in packages/ui) | N/A (single app) | N/A | No |
-| Error guidance in toasts | **Yes** (6 guidance categories) | No | No | No |
-| Multiple admin frontends | **Yes** (web + admin + superadmin) | No | No | Rare |
+| Typed editor registry + secret guard | **Yes** (`useEditor`) | No | No | No |
+| Optimistic mutations with rollback | **Yes** | Manual | Manual | Manual |
+| WebSocket cache invalidation & data streams | **Yes** (`useApiWebsocket`, `useDataStreamSnapshot`) | No | No | No |
+| Batched page prefetching | **Yes** (`usePrefetchBatchQueries`) | No | No | No |
+| Shared pages across apps | **Yes** (`packages/ui`) | N/A (single app) | N/A | No |
+| Error guidance in toasts | **Yes** | No | No | No |
+| Multiple admin frontends | **Yes** (`web` + `admin` + `superadmin`) | No | No | Rare |
 
-### The six Zustand slices
+### Zustand store slices
 
-Most SaaS apps use a single global store or scatter state across dozens of React contexts. The template's 6 slices provide modular, typed, cross-cutting state:
+Most SaaS apps use a single global store or scatter state across dozens of React contexts. The template's modular slices keep cross-cutting state isolated and testable:
 
 | Slice | Manages | Key non-trivial pattern |
 |-------|---------|------------------------|
-| **Auth** | User, orgs, spaces, tokens, spoof mode | Multi-step hydration, cascading logout (clears permissions + tenant), embed mode for iframes |
-| **Client** | TanStack Query client with global error handler | Guidance-based error routing — maps API `guidance` field to toast actions (login button, refresh, contact support) |
-| **Navigation** | Router function, nav config, route match | Three search param preservation policies (context, spoof, all) for multi-tenant URL management |
-| **Permissions** | Permix instance with RBAC + ReBAC | Mirrors backend permission logic — superadmin bypass, org roles, space roles, entitlements intersection |
+| **Auth** | User, orgs, spaces, tokens, spoof mode | Multi-step hydration, cascading logout (clears permissions + tenant + authenticated query cache), embed mode for iframes |
+| **Editors** | Active record editors, dirty drafts, in-flight save reconciliation | Typed against SDK/Prisma models, prevents losing edits during in-flight saves, blocks secrets from client editor state |
+| **Navigation** | Router function, nav config, route match, active flow | Search param preservation policies (context, spoof, flow) for multi-tenant URL management |
+| **Permissions** | `@inixiative/permissions` client with RBAC/ABAC/ReBAC | Mirrors backend permission logic — superadmin bypass, org/space roles, entitlements |
+| **QueryClient & WebSocket** | TanStack Query client, global error handler, live WebSocket subscriptions | Guidance-based error routing (maps API `guidance` to toast actions) and live channel refetch/stream plumbing |
 | **Tenant** | Active context (public/user/org/space) + page metadata | Context switching with validation against auth state, breadcrumb label generation |
 | **UI** | Theme, loading, app branding from env vars | System theme detection, localStorage persistence |
 
-### The 17+ custom hooks
+### Custom hooks
 
 | Hook | What it does | Why it matters |
 |------|-------------|----------------|
 | **useSyncTenantContextWithUrlAndAuthorizeRoute** | Syncs URL params ↔ tenant context ↔ permissions | The backbone of multi-tenant routing — validates access, auto-redirects on context change |
+| **useEditor** | Manages typed record editing with in-flight save reconciliation | Prevents dropped keystrokes during saves and enforces the client-side secret guard |
+| **usePaginatedData / useInfiniteData** | Manages search, filter, sort, pagination, and scroll restoration | Driven by `queryCapabilitiesFromOpenApi` so every list view gets consistent filtering and back-navigation |
+| **usePrefetchBatchQueries** | Batches a page's reads into one `POST /api/v1/batch/execute` | Keeps individual TanStack Query cache entries and fallback fetches while cutting initial round trips |
 | **useOptimisticMutation** | Three-phase optimistic updates (snapshot → update → rollback or settle) | Generic pattern wrapping TanStack mutations with proper cache management |
-| **useOptimisticListMutation** | Specialized list CRUD with temporary `__optimistic__` IDs | Handles create/update/delete on lists, unwraps SDK responses, merges extras |
-| **useEventRefetch** | Invalidates queries when WebSocket events match wildcard/regex rules | Real-time cache invalidation without manual subscription management |
-| **useAppEvents** | WebSocket connection with auto-reconnect, channel subscriptions, event buffer | Foundation for real-time features — handles lifecycle, reconnection, message parsing |
-| **useValidateUniqueness** | Async field uniqueness validation with debounce | Calls API with `?lookup=field`, handles 404 as "available", caches 5s |
-| **useApplySpaceThemeCssVariables** | Applies per-space CSS custom properties (`--space-*`) | White-labeling — cleans previous vars, wraps URLs for logo/favicon |
-| **useBreadcrumbs** | Generates breadcrumb trail from route match + tenant context | Context-aware labels pulling from page metadata |
-| **useDocumentTitleAndDescription** | Sets `document.title` and meta description from routes | Supports function-based titles that resolve against tenant context |
-| **useAuthStrategy** | Detects embed vs login mode, handles postMessage token flow | Iframe embedding support — parent window injects auth token |
-| **useAuthProviders** | Fetches platform or org-specific OAuth providers | Switches endpoints based on org context |
-| **useApplyThemeClassToDocument** | Applies `dark` class to document root respecting system preference | Simple but correct — handles `prefers-color-scheme` media query |
-| **useThemePersistence** | Syncs theme to/from localStorage | Hydrates on mount, persists on change |
-| **useMediaQuery** / **useBreakpoint** | Responsive design queries with Tailwind breakpoint mapping | Standard pattern, well-typed |
-| **useDebounce** / **useDebouncedCallback** | Value and callback debouncing | Proper cleanup on unmount |
+| **useApiWebsocket** | Connects authenticated WebSocket and refetches subscribed query families | Real-time cache invalidation across tabs and users without manual wiring |
+| **useDataStreamSnapshot / useDataStreamMessageListener** | Subscribes to typed WebSocket data streams with exhaustive reducers | Keeps live list/record streams consistent across reconnects and appends |
+| **useValidateUniqueness** | Async field uniqueness validation with debounce | Calls API with `?lookup=field`, handles 404 as "available" |
+| **useApplySpaceThemeCssVariables** | Applies per-space CSS custom properties (`--space-*`) | White-labeling hook scaffold for per-space branding |
+| **useBreadcrumbs / useDocumentTitleAndDescription** | Context-aware breadcrumbs, tab titles, and meta descriptions | Resolves titles and trails dynamically against tenant context |
+| **useAuthStrategy / useAuthProviders** | Embed vs. login mode and org/platform auth provider discovery | Supports iframe embedding and org-specific OAuth/SSO buttons |
+| **useApplyThemeClassToDocument / useThemePersistence** | Dark/light/system theme sync to DOM and localStorage | Respects `prefers-color-scheme` and persists user choice |
+| **useMediaQuery / useDebounce / useSectionHash** | Responsive queries, debouncing, and deep-linked section scrolling | Clean, tested primitives reused across all apps |
 
-### 13 shared pages across 3 apps
+### Shared pages across apps
 
-The template ships three frontend apps (web, admin, superadmin) that share pages from `packages/ui`:
+The template ships three frontend apps (`web`, `admin`, `superadmin`) that compose shared pages from `packages/ui/src/pages/`:
 
-Authentication: `HomePage`, `LoginPage`, `SignUpPage`. Organization management: `OrganizationsPage`, `OrganizationProfilePage`, `OrganizationUsersPage`, `OrganizationSpacesPage`, `OrganizationAuthProvidersPage`. User: `ProfilePage`, `UserProfilePage`. Tokens and webhooks: `TokensPage`, `WebhooksPage` (both context-aware — dynamically select API endpoints based on tenant context type). Space: `SpaceProfilePage`.
+Authentication & security (`HomePage`, `LoginPage`, `SignUpPage`, `AuthCallbackPage`, `ForgotPasswordPage`, `ResetPasswordPage`, `TwoFactorPage`); organizations, spaces, members & invitations (`OrganizationsPage`, `OrganizationProfilePage`, `OrganizationUsersPage`, `OrganizationSpacesPage`, `OrganizationAuthProvidersPage`, `OrganizationSentInvitationsPage`, `UserReceivedInvitationsPage`, `SpaceProfilePage`, space inquiry/transfer pages); projects & integrations (`ProjectsPage`, `ProjectDetailPage`, `IntegrationsPage`, `IntegrationFamiliesPage`, `IntegrationFamilyPage`); settings, tokens, webhooks, inquiries, segments & email (`SettingsPage`, `TokensPage`, `WebhooksPage`, `InquiriesPage`, `AdminInquiriesPage`, `SegmentsPage`, `EmailTemplatesPage`, `EmailComponentsPage`, `EmailLogPage`, `ProfilePage`, `UserProfilePage`).
 
 ### Honest assessment
-The frontend architecture choices align with 2025-2026 ecosystem consensus: Vite for dashboards behind auth, Zustand for client state, TanStack Query for server state, TanStack Router for type-safe routing, shadcn for components. The template adds significant custom value on top: the guidance-based error routing in the client slice, the three-policy navigation preservation, the event-driven cache invalidation via WebSocket, the embed mode auth flow for iframe scenarios, and the shared page architecture across three apps.
-
-The shadcn dependency on Radix primitives has a noted risk — Radix was recently announced as not actively maintained. Since shadcn components are copied into your codebase (not imported as dependencies), this is a migration concern, not an immediate breakage risk.
+The frontend architecture aligns with modern SPA consensus: Vite for dashboards behind auth, Zustand for client state, TanStack Query for server state, TanStack Router for type-safe routing, and Ariakit + Tailwind CSS v4 for accessible unstyled primitives (with Radix explicitly banned by CI). The template adds real structural value on top: the typed editor registry with secret guard, guidance-based error routing, batched query prefetching, WebSocket data streams and refetch invalidation, and shared pages across three apps.
 
 ---
 
@@ -651,41 +645,40 @@ The shadcn dependency on Radix primitives has a noted risk — Radix was recentl
 | Transaction-aware hooks with rollback | No ORM fires hooks inside transactions that roll back with them |
 | Post-commit side effects (`db.onCommit()`) | Only Sequelize has native `afterCommit`; no ORM combines this with transaction-aware hooks |
 | Ordered mutation lifecycle (rules → immutable fields → write → cache → webhooks) | No framework provides a declarative hook pipeline with ordered execution inside transactions |
+| Automatic soft-delete scoping + topological cascades + `deleteImpact` preview | Solves the entire soft-delete problem class instead of patching `deletedAt: null` per endpoint |
 | json-rules → Prisma/SQL from single AST | Write a rule once, evaluate at runtime, query the database, or generate raw SQL |
 | Per-field encryption versioning + AAD binding | No encryption service tracks versions per-field per-record with ciphertext binding |
 | Hierarchical token scopes (User/Org/Space) | No auth service provides three-tier token scoping |
 | Guidance-driven error pipeline (API → toast with contextual actions) | No framework maps structured error guidance to frontend UI behavior end-to-end |
-| Transaction-aware event emission | No in-process event library defers handlers until transaction commits |
+| Transaction-aware persistent app events | Defers side effects until commit while logging `AppEvent` rows with actor context |
 | Batch API with 4 strategies + interpolation | Industry standard is 2 strategies with no interpolation |
-| Bracket query (pseudo-GraphQL over REST) | No REST framework provides this depth of flexible querying |
-| 4-level email template ownership cascade | No email service supports default → admin → org → space overrides |
+| Bracket query (pseudo-GraphQL over REST) | URL-native filtering with scalar, relation, JSON, and `[@]` field-reference operators |
+| Multi-tier email template ownership cascade | Supports default/admin → org → space → member overrides with lens-clamped json-rules |
 | Cross-system transactional consistency | Everything in one DB means permissions + jobs + webhooks + email in one transaction |
 
 ### Where the template matches best-in-class
 
 | System | Comparable to |
 |--------|--------------|
-| Auth foundation | BetterAuth + custom extensions (competitive with Clerk/Auth0 feature set, self-hosted) |
-| Permissions | `@inixiative/permissions` on your own rows (no tuple store; tenant-authored rules; grantor-checked delegation) |
-| Job queue | BullMQ with production patterns (comparable to Trigger.dev/Inngest minus managed infrastructure) |
+| Auth foundation | BetterAuth + stateless ES256 JWTs + TOTP/Passkeys/step-up (self-hosted alternative to Clerk/Auth0) |
+| Permissions | `@inixiative/permissions` on your own rows (no tuple store; reflection to Prisma; tenant-authored rules; grantor-checked delegation) |
+| Job queue | BullMQ with singleton/superseding/staged jobs, lanes, outbox, and rolling caches |
 | Error handling | Structured error pipeline (ahead of most frameworks' ad-hoc approach) |
-| Event system | Transaction-aware in-process events (simple but correct) |
-| WebSocket | Bun native + Redis pub/sub (comparable to Socket.io Redis adapter, faster) |
-| Middleware | 11-step ordered pipeline (comparable to NestJS lifecycle, more explicit) |
-| Frontend stack | React 19 + Vite + TanStack + 6 Zustand slices + 17 custom hooks (well beyond typical starters) |
-| DX tooling | Turborepo + Biome + Bun + 15 test factories + CI lint rules (fast, modern, comprehensive) |
+| Event system | Transaction-aware persistent `AppEvent` log with isolated handoffs |
+| WebSocket | Native Bun + Redis pub/sub + subscribe-before-snapshot data streams |
+| Middleware | Ordered pipeline with route-declared permissions, `forbid`, and batch isolation |
+| Frontend stack | React 19 + Vite + TanStack + Ariakit + modular Zustand slices + typed editor registry |
+| DX tooling | Turborepo + Biome + Bun + Faker test factories + worktree slots + self-tested CI architecture rules |
 
 ### Where the template has room to grow
 
 | Area | Current state | Path forward |
 |------|---------------|--------------|
-| Logging | Consola (DX-focused, not high-throughput) | Migrate to Pino for production scale |
-| MFA | Authenticator codes and backup codes | Verify recovery and enrollment flows across apps |
-| Self-serve SSO portal | Not implemented | WorkOS-style customer admin portal |
-| E2E tests | Not implemented | Playwright |
+| Self-serve SSO portal | Per-org config exists; no customer self-serve wizard | WorkOS-style customer admin portal (`AUTH-001`) |
+| App-level E2E tests | Ladle/Playwright story tests exist | Full multi-page Playwright suite (`TEST-001`) |
 | Webhook signing | RSA-SHA256 | Standard Webhooks spec (HMAC-SHA256) |
-| Email delivery | MJML delivery, preflight and component APIs | [Visual email builder](./tickets/COMM-001-email-system.md) |
-| File management | Uploads, downloads, versioning and sharing APIs | [File browser](./tickets/FEAT-032-file-browser-ui.md) and resource bindings |
-| Payments | [Billing infrastructure in review](https://github.com/inixiative/template/pull/329) | Customer subscription and account management |
-| Event persistence | In-memory only | Durable event store for audit/replay |
+| Email authoring | Backend delivery, preflight, lenses, and template/component APIs shipped | Visual email builder (`COMM-001`) |
+| File management | Uploads, downloads, versioning, sharing, and Pass 1 resource bindings shipped | Copy-on-revoke/sweeper (`FEAT-030`) and file browser UI (`FEAT-032`) |
+| Payments | [Billing infrastructure in review](https://github.com/inixiative/template/pull/329) | Provider-hosted checkout, payouts, and ledger (`FIN-001`) |
+| Observability dashboards | Pino + OTel + Sentry instrumentation shipped | Dashboards and superadmin alerts (`OTEL-001` / `OTEL-002`) |
 | Frontend error boundary | Basic implementation | Route-level boundaries with recovery UI |
