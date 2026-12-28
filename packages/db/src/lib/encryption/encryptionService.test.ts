@@ -72,6 +72,31 @@ describe('makeEncryptionService', () => {
       expect(next.decrypt(encrypted, 'aad')).toBe('old-data');
     });
 
+    it.each([
+      ['newer than the current key', 3],
+      ['older than the previous key', 0],
+    ])('names the version when the value is %s', (_, version) => {
+      const rotated = makeEncryptionService({
+        currentVersion: 2,
+        currentKey: testKey1Base64,
+        previousVersion: 1,
+        previousKey: testKey2Base64,
+      });
+      const encrypted = { ...rotated.encrypt('data', 'aad'), version };
+
+      expect(() => rotated.decrypt(encrypted, 'aad')).toThrow(
+        `No key for encryption version ${version} (current version 2)`,
+      );
+    });
+
+    it('names the version when the env is rolled back past a rotated value', () => {
+      const encrypted = { ...service.encrypt('data', 'aad'), version: 2 };
+
+      expect(() => service.decrypt(encrypted, 'aad')).toThrow(
+        'No key for encryption version 2 (current version 1)',
+      );
+    });
+
     it('throws on tampered ciphertext', () => {
       const encrypted = service.encrypt('data', 'aad');
       expect(() => service.decrypt({ ...encrypted, ciphertext: 'AAAAAAAAAA' }, 'aad')).toThrow();
