@@ -9,6 +9,7 @@ import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceReadManySpaceUsersRoute } from '#/modules/space/routes/spaceReadManySpaceUsers';
+import { userPublicOmit } from '#/modules/user/schemas/userPublicSchema';
 
 export const spaceReadManySpaceUsersController = makeController(
   spaceReadManySpaceUsersRoute,
@@ -17,7 +18,7 @@ export const spaceReadManySpaceUsersController = makeController(
 
     const { data, pagination } = await paginate(c, db.spaceUser, {
       where: { spaceId: space.id },
-      include: { ...includeTargetEntitlements('SpaceUser'), user: true },
+      include: { ...includeTargetEntitlements('SpaceUser'), user: { omit: userPublicOmit } },
     });
 
     return respond.ok(data, { pagination });

@@ -102,4 +102,51 @@ describe('auditLogResponseSchema', () => {
       expect(result.actorToken).toBeNull();
     });
   });
+
+  it('strips tenantPermissionRules and jwtVersion from actorUser and tenant context rows', () => {
+    const now = new Date();
+    const result = auditLogResponseSchema.parse({
+      ...baseAuditLog,
+      actorUser: {
+        id: 'user-1',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        email: 'a@example.com',
+        emailVerified: true,
+        name: 'Alice',
+        displayName: null,
+        displayImage: null,
+        image: null,
+        lastLoginAt: null,
+        platformRole: 'user',
+        twoFactorEnabled: false,
+        jwtVersion: 4,
+        tenantPermissionRules: { 'db:Contact': { read: true } },
+      },
+      contextOrganization: {
+        id: 'org-1',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        name: 'Acme',
+        slug: 'acme',
+        tenantPermissionRules: { 'db:Contact': { read: true } },
+      },
+      contextSpace: {
+        id: 'space-1',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        name: 'Alpha',
+        slug: 'alpha',
+        organizationId: 'org-1',
+        primaryColor: null,
+        protected: false,
+        tenantPermissionRules: { 'db:Contact': { read: true } },
+      },
+    });
+
+    expect(JSON.stringify(result)).not.toMatch(/tenantPermissionRules|jwtVersion/);
+  });
 });

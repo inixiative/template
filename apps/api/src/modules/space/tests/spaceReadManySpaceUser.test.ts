@@ -91,4 +91,17 @@ describe('GET /api/v1/space/:id/spaceUsers', () => {
     expect(await memberIds('nobodyhasthisname')).toEqual([]);
     expect(await memberIds(memberSpaceUser.id)).toEqual([]);
   });
+
+  it('omits tenantPermissionRules and jwtVersion from each member user', async () => {
+    await db.user.update({
+      where: { id: user.id },
+      data: { tenantPermissionRules: { 'db:Contact': { read: true } } },
+    });
+
+    const response = await fetch(get(`/api/v1/space/${space.id}/spaceUsers`));
+    expect(response.status).toBe(200);
+    const { data } = await parseSuccessBody<Record<string, unknown>[]>(response);
+    expect(data).toHaveLength(1);
+    expect(JSON.stringify(data)).not.toMatch(/tenantPermissionRules|jwtVersion/);
+  });
 });
