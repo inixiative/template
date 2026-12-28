@@ -26,11 +26,12 @@ When working inside an organization or space (any non-personal context), a user 
 - Add missing member owner routes under `apps/api/src/modules/organizationUser/` and `apps/api/src/modules/spaceUser/` delegating to the existing `fetchEmailTemplatesAtOwner`, `saveEmailTemplateAtOwner`, `fetchEmailComponentsAtOwner`, `saveEmailComponentAtOwner`, preview, and read-lens services:
   - `organizationUser{ReadMany,Create,Preview,ReadLens}EmailTemplate`, `organizationUser{ReadMany,Create}EmailComponent`
   - `spaceUser{ReadMany,Create,Preview,ReadLens}EmailTemplate`, `spaceUser{ReadMany,Create}EmailComponent`
-- Update `emailTemplateQueries` and `emailComponentQueries` to `makeContextQueries<MyMembershipOwnership>()` using `myOrganizationUser` / `mySpaceUser` and `ownerForTenantContext(context, userId, ownership)`.
+- Update `emailTemplateQueries` and `emailComponentQueries` to `makeContextQueries<{ ownerModel?: OwnerModel }>()` using `myOrganizationUser` / `mySpaceUser` and `authenticatedContextToOwnerColumns(context, userId, ownerModel)`.
 - Wrap `EmailTemplatesPage` and `EmailComponentsPage` in `TenantOwnerTabs` for `organization` and `space` contexts so tenant and member templates/components sit side by side cleanly under the existing two-chain isolation (`COMM-003`).
 
 ## Related
 - [COMM-003](./COMM-003-sender-and-communication-log.md) (strict two-chain email ownership & `CommunicationLog`)
 - `apps/web/app/routes/_authenticated/communications/emails/outbox.tsx`
 - `packages/ui/src/components/layout/TenantOwnerTabs.tsx`
-- `packages/ui/src/lib/tenantOwner.ts`
+- `packages/ui/src/lib/authenticatedContextToOwner.ts`
+- `packages/ui/src/lib/tenantContext.ts`

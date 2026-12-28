@@ -19,12 +19,16 @@ import {
   Skeleton,
 } from '@template/ui/components';
 import { useHasTenantMembership } from '@template/ui/hooks';
+import {
+  authenticatedContextToMembershipOwnerModel,
+  isMembershipOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { describeError } from '@template/ui/lib/describeError';
 import { integrationFamilyContextQueries } from '@template/ui/lib/integrationFamilyContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { ownerIntegrationFamiliesQueryOptions } from '@template/ui/lib/ownerIntegrationFamiliesQueryOptions';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
+import { tenantContextToPermissionCheckTarget } from '@template/ui/lib/tenantContextToPermissionCheckTarget';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useId, useState } from 'react';
@@ -36,14 +40,14 @@ const integrationFamilyKeyOptions = Object.values(IntegrationFamilyKey).map((key
 
 type IntegrationFamilyOwnerSectionProps = {
   context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+  ownerModel?: OwnerModel;
   title: string;
   description: string;
 };
 
 const IntegrationFamilyOwnerSection = ({
   context,
-  ownership,
+  ownerModel,
   title,
   description,
 }: IntegrationFamilyOwnerSectionProps) => {
@@ -52,18 +56,18 @@ const IntegrationFamilyOwnerSection = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
-  const familiesQuery = ownerIntegrationFamiliesQueryOptions(context, ownership);
+  const familiesQuery = ownerIntegrationFamiliesQueryOptions(context, { ownerModel });
   const keySelectId = useId();
   const nameInputId = useId();
   const [name, setName] = useState('');
   const [key, setKey] = useState<IntegrationFamilyKey>(IntegrationFamilyKey.google);
   const canManage =
-    ownership?.ownedByMyMembership ||
-    permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
+    isMembershipOwnerModel(ownerModel) ||
+    permissions.check(...tenantContextToPermissionCheckTarget(context), 'manage');
 
   const setUp = useMutation({
     mutationFn: () =>
-      integrationFamilyContextQueries(context, ownership).create({
+      integrationFamilyContextQueries(context, { ownerModel }).create({
         body: { key, name: name.trim() },
       }),
     onSuccess: () => {
@@ -151,6 +155,7 @@ export const IntegrationFamiliesPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
   const hasMembership = useHasTenantMembership(context);
+  const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context);
 
   return (
     <Page
@@ -171,10 +176,10 @@ export const IntegrationFamiliesPage = () => {
             description="Shared access you set up for yourself."
           />
         )}
-        {tenant && hasMembership ? (
+        {tenant && hasMembership && membershipOwnerModel ? (
           <IntegrationFamilyOwnerSection
             context={context}
-            ownership={{ ownedByMyMembership: true }}
+            ownerModel={membershipOwnerModel}
             title={`Yours in ${tenant.name}`}
             description={`Shared access set up as you within ${tenant.name}.`}
           />

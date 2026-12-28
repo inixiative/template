@@ -6,8 +6,6 @@
  */
 import { useAppStore } from '@template/ui/store';
 
-export type MyMembershipOwnership = { ownedByMyMembership: boolean };
-
 export const myOrganizationUser = (organizationId: string) => {
   const membership = useAppStore.getState().auth.organizationUsers?.[organizationId];
   if (!membership) throw new Error(`You are not a member of organization ${organizationId}`);

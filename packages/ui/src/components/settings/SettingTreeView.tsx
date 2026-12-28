@@ -24,20 +24,20 @@ import {
 import { SettingTreeFields } from '@template/ui/components/settings/SettingTreeFields';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useLoadedData } from '@template/ui/hooks/useLoadedData';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { settingCatalogQueryOptions } from '@template/ui/lib/masterData';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type SettingExplicitTarget,
   type SettingListQueryParams,
   settingContextQueries,
-  settingQueriesForTarget,
+  settingTargetToQueries,
 } from '@template/ui/lib/settingContextQueries';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useMemo } from 'react';
 
 export type SettingTreeViewProps = (
-  | { context: AuthenticatedContext; ownership?: MyMembershipOwnership; target?: undefined }
-  | { target: SettingExplicitTarget; context?: undefined; ownership?: undefined }
+  | { context: AuthenticatedContext; ownerModel?: OwnerModel; target?: undefined }
+  | { target: SettingExplicitTarget; context?: undefined; ownerModel?: undefined }
 ) & {
   path?: SettingListQueryParams['path'];
   title?: string;
@@ -60,7 +60,7 @@ export const SettingTreeView = ({
   title,
   description,
   context,
-  ownership,
+  ownerModel,
   target,
   path,
   readOnlyMessage,
@@ -68,9 +68,9 @@ export const SettingTreeView = ({
   const queries = useMemo(
     () =>
       target
-        ? settingQueriesForTarget(target)
-        : settingContextQueries(context as AuthenticatedContext, ownership),
-    [context, ownership, target],
+        ? settingTargetToQueries(target)
+        : settingContextQueries(context as AuthenticatedContext, { ownerModel }),
+    [context, ownerModel, target],
   );
   const kinds = useMemo<SettingResourceKinds>(
     () =>

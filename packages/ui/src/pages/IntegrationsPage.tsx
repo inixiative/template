@@ -13,19 +13,18 @@ import {
   TenantOwnerTabs,
 } from '@template/ui/components';
 import { useHasTenantMembership } from '@template/ui/hooks';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
+import { authenticatedContextToMembershipOwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import type { ReactNode } from 'react';
 
 const everyProviderFitsEveryOwner = () => true;
-const memberOwnership: MyMembershipOwnership = { ownedByMyMembership: true };
 
 export type IntegrationsPageProps = Partial<
   Pick<IntegrationOwnerSectionProps, 'connectFlows' | 'providerFitsOwner' | 'onOpenIntegration'>
 > & { actions?: ReactNode };
 
-const tabForHash = (hash: string): TenantOwnerTab | null => {
+const hashToTab = (hash: string): TenantOwnerTab | null => {
   if (hash.startsWith('member-')) return 'member';
   if (hash) return 'tenant';
   return null;
@@ -40,6 +39,7 @@ export const IntegrationsPage = ({
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
   const hasMembership = useHasTenantMembership(context);
+  const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context) ?? undefined;
   const { hash } = useLocation();
   const sectionProps = { context, connectFlows, providerFitsOwner, onOpenIntegration };
 
@@ -54,7 +54,7 @@ export const IntegrationsPage = ({
           tenantLabel={`${tenant.name}'s integrations`}
           memberLabel={`Yours in ${tenant.name}`}
           hasMembership={hasMembership}
-          activeTabOverride={tabForHash(hash)}
+          activeTabOverride={hashToTab(hash)}
           activeTabOverrideKey={hash}
           renderTenant={() => (
             <IntegrationOwnerSection
@@ -69,7 +69,7 @@ export const IntegrationsPage = ({
             <IntegrationOwnerSection
               key={tenant.id}
               {...sectionProps}
-              ownership={memberOwnership}
+              ownerModel={membershipOwnerModel}
               sectionKey="member"
               description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
             />

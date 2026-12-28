@@ -1048,7 +1048,7 @@ const { data, pagination } = await paginate(c, db.token, {
 });
 ```
 
-A member's non-visibility list (integrations, tokens) is read by the member and by the organization's owner, never by an admin or another member (`memberOwnedLists.test.ts`); member `Project` lists return `200` filtered to the caller's visibility (`private` hidden from admins, coworkers, and outsiders). In the UI, an organization or space page shows two lists: yours there (the membership's) and the tenant's (`tokenContextQueries` / `integrationContextQueries` with `{ ownedByMyMembership: true }`).
+A member's non-visibility list (integrations, tokens) is read by the member and by the organization's owner, never by an admin or another member (`memberOwnedLists.test.ts`); member `Project` lists return `200` filtered to the caller's visibility (`private` hidden from admins, coworkers, and outsiders). In the UI, an organization or space page shows two lists: yours there (the membership's) and the tenant's (`tokenContextQueries` / `integrationContextQueries` with `{ ownerModel: 'OrganizationUser' | 'SpaceUser' }`).
 
 ### The user as a resource
 
@@ -1097,19 +1097,19 @@ const canDelete = canActOnRecordIfPresent(permissions, 'organization', org, 'own
 export const settingsItem: NavItem = {
   label: 'Settings',
   path: '/settings',
-  access: (permissions, context) => permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+  access: (permissions, context) => permissions.check(...tenantContextToPermissionCheckTarget(context), 'read'),
   items: [
     {
       label: 'Auth Providers',
       path: '/authProviders',
       access: (permissions, context) =>
-        !!context.organization && permissions.check(...permissionCheckTargetForTenantContext(context), 'own'),
+        !!context.organization && permissions.check(...tenantContextToPermissionCheckTarget(context), 'own'),
     },
   ],
 };
 ```
 
-`permissionCheckTargetForTenantContext(context)` returns `[model, record]` for the current tenant context (organization, space, or the user).
+`tenantContextToPermissionCheckTarget(context)` returns `[model, record]` for the current tenant context (organization, space, or the user).
 
 **useCanActOnInquiry(inquiry, action, side)** fills the current context into the inquiry's source or target side, then checks `inquiryResourcePermission`.
 

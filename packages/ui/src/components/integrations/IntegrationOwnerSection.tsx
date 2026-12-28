@@ -17,25 +17,28 @@ import {
   createOptimisticListTarget,
   useOptimisticMutation,
 } from '@template/ui/hooks/useOptimisticMutation';
+import {
+  isMembershipOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import {
   type IntegrationProvider,
   integrationProviders,
   integrationProviderValues,
 } from '@template/ui/lib/integrationProviders';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type OwnerIntegration,
   ownerIntegrationsQueryOptions,
 } from '@template/ui/lib/ownerIntegrationsQueryOptions';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
+import { tenantContextToPermissionCheckTarget } from '@template/ui/lib/tenantContextToPermissionCheckTarget';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { partition } from 'es-toolkit';
 
 export type IntegrationOwnerSectionProps = {
   context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+  ownerModel?: OwnerModel;
   connectFlows: IntegrationConnectFlows;
   providerFitsOwner: ProviderFitsOwner;
   sectionKey: 'user' | 'tenant' | 'member';
@@ -46,7 +49,7 @@ export type IntegrationOwnerSectionProps = {
 
 export const IntegrationOwnerSection = ({
   context,
-  ownership,
+  ownerModel,
   connectFlows,
   providerFitsOwner,
   sectionKey,
@@ -56,12 +59,12 @@ export const IntegrationOwnerSection = ({
 }: IntegrationOwnerSectionProps) => {
   const { hash } = useLocation();
   const permissions = useAppStore((state) => state.permissions);
-  const integrationQueries = integrationContextQueries(context, ownership);
+  const integrationQueries = integrationContextQueries(context, { ownerModel });
   const integrationsQuery = ownerIntegrationsQueryOptions(integrationQueries);
   const integrations = useLoadedData(integrationsQuery) ?? [];
   const canManage =
-    ownership?.ownedByMyMembership ||
-    permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
+    isMembershipOwnerModel(ownerModel) ||
+    permissions.check(...tenantContextToPermissionCheckTarget(context), 'manage');
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: integrationQueries.delete.mutationFn,
@@ -106,7 +109,7 @@ export const IntegrationOwnerSection = ({
         <ConnectIntegration
           key={hash}
           context={context}
-          ownership={ownership}
+          ownerModel={ownerModel}
           provider={openProvider}
           connectFlow={openProvider ? connectFlows[openProvider] : undefined}
           connectSectionId={connectSectionIdOf(openProvider)}

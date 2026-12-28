@@ -25,12 +25,12 @@ import {
   spaceUserReadManyIntegrationFamiliesQueryKey,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
 import {
-  type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
-} from '@template/ui/lib/myMembership';
+  contextTypeToOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
+import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
+import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 
 export type IntegrationFamilyListQuery = NonNullable<MeReadManyIntegrationFamiliesData['query']>;
 type ReadManyOptions = Parameters<typeof meReadManyIntegrationFamilies>[0];
@@ -48,16 +48,18 @@ const ownerQueries = (
   create: apiMutation(create),
 });
 
-export const integrationFamilyContextQueries = makeContextQueries<MyMembershipOwnership>()({
-  user: () =>
-    ownerQueries(
+export const integrationFamilyContextQueries = makeContextQueries<{ ownerModel?: OwnerModel }>()({
+  user: (_args, options) => {
+    contextTypeToOwnerModel('user', options?.ownerModel);
+    return ownerQueries(
       'User',
       (query) => meReadManyIntegrationFamiliesQueryKey({ query }),
       (opts) => meReadManyIntegrationFamilies({ ...opts, throwOnError: true }),
       (opts) => meCreateIntegrationFamily({ ...opts, throwOnError: true }),
-    ),
-  organization: ({ organization }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+    );
+  },
+  organization: ({ organization }, options) => {
+    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
       const path = { id: organization.id };
       return ownerQueries(
         'Organization',
@@ -74,8 +76,8 @@ export const integrationFamilyContextQueries = makeContextQueries<MyMembershipOw
       (opts) => organizationUserCreateIntegrationFamily({ ...opts, path, throwOnError: true }),
     );
   },
-  space: ({ space }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+  space: ({ space }, options) => {
+    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
       const path = { id: space.id };
       return ownerQueries(
         'Space',

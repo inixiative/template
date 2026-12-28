@@ -5,14 +5,14 @@
  * @uses none
  */
 import type { NavItem } from '@template/ui/components';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib';
+import { tenantContextToPermissionCheckTarget } from '@template/ui/lib';
 
 export const communicationsItem: NavItem = {
   label: 'Communications',
   path: '/communications',
   icon: 'lucide:mail',
   access: (permissions, context) =>
-    permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+    permissions.check(...tenantContextToPermissionCheckTarget(context), 'read'),
   items: [
     {
       label: 'Emails',

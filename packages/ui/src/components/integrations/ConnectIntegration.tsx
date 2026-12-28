@@ -8,15 +8,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CreateIntegration } from '@template/ui/components/integrations/CreateIntegration';
 import type { IntegrationConnectFlow } from '@template/ui/components/integrations/integrationConnectFlows';
 import { useSectionOpen } from '@template/ui/hooks/useSectionHash';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
 type ConnectIntegrationProps = {
   context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+  ownerModel?: OwnerModel;
   provider: IntegrationProvider | null;
   connectFlow?: IntegrationConnectFlow;
   connectSectionId: string;
@@ -24,7 +24,7 @@ type ConnectIntegrationProps = {
 
 export const ConnectIntegration = ({
   context,
-  ownership,
+  ownerModel,
   provider,
   connectFlow: ConnectFlow,
   connectSectionId,
@@ -36,7 +36,7 @@ export const ConnectIntegration = ({
   const handleConnected = () => {
     handleClose();
     void queryClient.invalidateQueries({
-      queryKey: integrationContextQueries(context, ownership).readManyQueryKey(),
+      queryKey: integrationContextQueries(context, { ownerModel }).readManyQueryKey(),
     });
     invalidateUnfinishedActiveFlow(queryClient);
   };
@@ -45,7 +45,7 @@ export const ConnectIntegration = ({
     return (
       <CreateIntegration
         context={context}
-        ownership={ownership}
+        ownerModel={ownerModel}
         provider={provider}
         onClose={handleClose}
       />
@@ -54,7 +54,7 @@ export const ConnectIntegration = ({
   return (
     <ConnectFlow
       context={context}
-      ownership={ownership}
+      ownerModel={ownerModel}
       onClose={handleClose}
       onConnected={handleConnected}
     />

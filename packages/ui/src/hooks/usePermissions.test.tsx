@@ -7,8 +7,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { AccessorName } from '@template/db';
 import { usePermissions } from '@template/ui/hooks/usePermissions';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
-import type { OwnedRecordKeys } from '@template/ui/lib/tenantOwner';
+import type { OwnerColumns, OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
 import { withPage } from '@template/ui/test/withPage';
 
@@ -17,26 +16,26 @@ type ProbeResult = ReturnType<typeof usePermissions>;
 const Probe = ({
   model,
   record,
-  ownership,
+  ownerModel,
   onResult,
 }: {
   model: AccessorName;
-  record?: OwnedRecordKeys | null;
-  ownership?: MyMembershipOwnership;
+  record?: OwnerColumns<string> | null;
+  ownerModel?: OwnerModel;
   onResult: (result: ProbeResult) => void;
 }) => {
-  onResult(usePermissions(model, record, ownership));
+  onResult(usePermissions(model, record, ownerModel));
   return null;
 };
 
 describe('usePermissions', () => {
   it('allows org owners to create and manage owned records, while blocking manage on inherited rows', async () => {
     const actor = await buildActorInSpace({ organization: 'owner' });
-    const ownedRow: OwnedRecordKeys = {
+    const ownedRow: OwnerColumns<string> = {
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
     };
-    const inheritedRow: OwnedRecordKeys = { ownerModel: 'default' };
+    const inheritedRow: OwnerColumns<string> = { ownerModel: 'default' };
 
     let result!: ProbeResult;
     await withPage(
@@ -55,6 +54,7 @@ describe('usePermissions', () => {
           organizationId: actor.organizationId,
           spaceId: null,
         });
+        expect(result.ownerKey).toBe(`owner:Organization:organizationId:${actor.organizationId}`);
         expect(result.canCreate).toBe(true);
         expect(result.isOwned).toBe(true);
         expect(result.canManage).toBe(true);
@@ -66,7 +66,7 @@ describe('usePermissions', () => {
 
   it('denies create and manage for read-only org members even on org-owned rows', async () => {
     const actor = await buildActorInSpace({ organization: 'member' });
-    const ownedRow: OwnedRecordKeys = {
+    const ownedRow: OwnerColumns<string> = {
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
     };
@@ -89,18 +89,18 @@ describe('usePermissions', () => {
     );
   });
 
-  it('scopes space owners separately from inherited org rows and supports ownedByMyMembership', async () => {
+  it('scopes space owners separately from inherited org rows and supports explicit SpaceUser ownerModel', async () => {
     const actor = await buildActorInSpace({ organization: 'member', space: 'owner' });
-    const orgRow: OwnedRecordKeys = {
+    const orgRow: OwnerColumns<string> = {
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
     };
-    const spaceRow: OwnedRecordKeys = {
+    const spaceRow: OwnerColumns<string> = {
       ownerModel: 'Space',
       organizationId: actor.organizationId,
       spaceId: actor.spaceId,
     };
-    const spaceUserRow: OwnedRecordKeys = {
+    const spaceUserRow: OwnerColumns<string> = {
       ownerModel: 'SpaceUser',
       organizationId: actor.organizationId,
       spaceId: actor.spaceId,
@@ -118,6 +118,9 @@ describe('usePermissions', () => {
       />,
       { actor, path: `/settings?org=${actor.organizationId}&space=${actor.spaceId}`, routes: {} },
       async () => {
+        expect(spaceResult.ownerKey).toBe(
+          `owner:Space:organizationId:${actor.organizationId}:spaceId:${actor.spaceId}`,
+        );
         expect(spaceResult.canCreate).toBe(true);
         expect(spaceResult.isOwned).toBe(false);
         expect(spaceResult.canManage).toBe(false);
@@ -130,7 +133,7 @@ describe('usePermissions', () => {
       <Probe
         model="integration"
         record={spaceUserRow}
-        ownership={{ ownedByMyMembership: true }}
+        ownerModel="SpaceUser"
         onResult={(value) => {
           memberResult = value;
         }}
@@ -143,8 +146,35 @@ describe('usePermissions', () => {
           organizationId: actor.organizationId,
           spaceId: actor.spaceId,
         });
+        expect(memberResult.ownerKey).toBe(
+          `owner:SpaceUser:organizationId:${actor.organizationId}:spaceId:${actor.spaceId}:userId:${actor.me.id}`,
+        );
         expect(memberResult.isOwned).toBe(true);
-        expect(memberResult.scopeKey).not.toBe(spaceResult.scopeKey);
+        expect(memberResult.ownerKey).not.toBe(spaceResult.ownerKey);
+      },
+    );
+  });
+
+  it('matches ownership on the model axis columns for models whose Space arm omits organizationId', async () => {
+    const actor = await buildActorInSpace({ organization: 'member', space: 'owner' });
+    const segmentRow: OwnerColumns<string> = {
+      ownerModel: 'Space',
+      spaceId: actor.spaceId,
+    };
+
+    let result!: ProbeResult;
+    await withPage(
+      <Probe
+        model="segment"
+        record={segmentRow}
+        onResult={(value) => {
+          result = value;
+        }}
+      />,
+      { actor, path: `/settings?org=${actor.organizationId}&space=${actor.spaceId}`, routes: {} },
+      async () => {
+        expect(result.ownerKey).toBe(`owner:Space:spaceId:${actor.spaceId}`);
+        expect(result.isOwned).toBe(true);
       },
     );
   });

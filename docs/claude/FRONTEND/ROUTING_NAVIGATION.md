@@ -171,7 +171,7 @@ export const organizationsItem: NavItem = {
   label: 'Organizations',
   path: '/organizations',
   icon: 'lucide:building-2',
-  access: (permissions, context) => permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+  access: (permissions, context) => permissions.check(...tenantContextToPermissionCheckTarget(context), 'read'),
   items: [
     { label: 'My Organizations', path: '/mine' },
     { label: 'Invitations', path: '/invitations' },
@@ -192,7 +192,7 @@ export const organizationNavigationItems: NavItem[] = [
 ];
 ```
 
-`permissionCheckTargetForTenantContext(context)` returns `[model, record]` for the current context (`organization`, `space`, or `user`), so `access` checks read `permissions.check(...permissionCheckTargetForTenantContext(context), action)`.
+`tenantContextToPermissionCheckTarget(context)` returns `[model, record]` for the current context (`organization`, `space`, or `user`), so `access` checks read `permissions.check(...tenantContextToPermissionCheckTarget(context), action)`.
 
 **Adding an item:** create or edit the feature file, then add it to each context file where it should appear.
 
@@ -236,6 +236,6 @@ Switch context through the tenant slice: `tenant.switchToOrganizationContext(id)
 - `apps/{app}/app/routes/{__root,_authenticated,_fullscreen,_public}.tsx` — layouts
 - `packages/ui/src/guards/` — `redirectToLoginUnlessAuthenticated`, `redirectAuthenticatedUserAwayFromPublicPage`
 - `packages/ui/src/hooks/useSyncTenantContextWithUrlAndAuthorizeRoute.ts` (+ `useSyncTenantContextWithUrlAndAuthorizeRoute/`) — URL ↔ store sync, access check
-- `packages/ui/src/lib/findRoute.ts`, `findFirstTenantContextThatCanOpenPath.ts`, `permissionCheckTargetForTenantContext.ts`, `routeRedirect.ts`
+- `packages/ui/src/lib/findRoute.ts`, `findFirstTenantContextThatCanOpenPath.ts`, `tenantContextToPermissionCheckTarget.ts`, `routeRedirect.ts`
 - `packages/ui/src/hooks/{useRegisterNavigation,useDocumentTitleAndDescription,useBreadcrumbs}.ts`
 - `packages/ui/src/store/slices/navigation.ts`

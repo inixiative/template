@@ -46,15 +46,15 @@ import {
 import { isAnyProviderOnePer } from '@template/shared/integrations/integrationOnePer';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import {
+  contextTypeToOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import { integrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
-import {
-  type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
-} from '@template/ui/lib/myMembership';
+import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 import { ownerIntegrationsQueryOptions } from '@template/ui/lib/ownerIntegrationsQueryOptions';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 
@@ -92,16 +92,18 @@ const buildProjectOwnerQueries = (
 export type ProjectOwnerQueries = ReturnType<typeof buildProjectOwnerQueries>;
 
 /** Tenant-context project queries for User (me), Organization, OrganizationUser, Space, and SpaceUser. */
-export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()({
-  user: () =>
-    buildProjectOwnerQueries(
+export const projectContextQueries = makeContextQueries<{ ownerModel?: OwnerModel }>()({
+  user: (_args, options) => {
+    contextTypeToOwnerModel('user', options?.ownerModel);
+    return buildProjectOwnerQueries(
       'User',
       meReadManyProjectsQueryKey(),
       (opts) => meReadManyProjects({ ...opts, throwOnError: true }),
       (opts) => meCreateProject({ ...opts, throwOnError: true }),
-    ),
-  organization: ({ organization }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+    );
+  },
+  organization: ({ organization }, options) => {
+    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
       const path = { id: organization.id };
       return buildProjectOwnerQueries(
         'Organization',
@@ -118,8 +120,8 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
       (opts) => organizationUserCreateProject({ ...opts, path, throwOnError: true }),
     );
   },
-  space: ({ space }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+  space: ({ space }, options) => {
+    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
       const path = { id: space.id };
       return buildProjectOwnerQueries(
         'Space',
@@ -221,7 +223,7 @@ type IntegrationScopeAuth = Pick<
  * Returns the owner's project-list query key prefix(es) for cache invalidation
  * after updating or deleting a project.
  */
-export const projectListQueryKeysForProject = (
+export const projectToListQueryKeys = (
   project: ProjectRecord,
   auth: Pick<IntegrationScopeAuth, 'organizationUsers' | 'spaceUsers'>,
 ): QueryKey[] => {
@@ -265,7 +267,7 @@ type ConnectableIntegrationScope = {
  *
  * *Only on your own project, or on one no person owns when some provider is `projectPerUser`.
  */
-export const connectableIntegrationScopesForProject = (
+export const projectToConnectableIntegrationScopes = (
   project: ProjectRecord,
   auth: IntegrationScopeAuth,
 ): ConnectableIntegrationScope[] => {

@@ -5,10 +5,10 @@
  * @uses none
  */
 import type { NavItem } from '@template/ui/components';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib';
+import { tenantContextToPermissionCheckTarget } from '@template/ui/lib';
 
 const canReadProjects: NonNullable<NavItem['access']> = (permissions, context) =>
-  permissions.check(...permissionCheckTargetForTenantContext(context), 'read');
+  permissions.check(...tenantContextToPermissionCheckTarget(context), 'read');
 
 export const projectsItem: NavItem = {
   label: 'Projects',

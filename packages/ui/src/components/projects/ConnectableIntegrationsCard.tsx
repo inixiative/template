@@ -25,11 +25,11 @@ import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
-  connectableIntegrationScopesForProject,
   type IntegrationSummaryRecord,
   type ProjectRecord,
   projectCreateProjectIntegrationMutationFn,
   projectReadManyProjectIntegrationsQueryOptions,
+  projectToConnectableIntegrationScopes,
 } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
 
@@ -70,7 +70,7 @@ export const ConnectableIntegrationsCard = ({ project }: ConnectableIntegrations
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
   const permissions = useAppStore((state) => state.permissions);
-  const scopes = connectableIntegrationScopesForProject(project, auth);
+  const scopes = projectToConnectableIntegrationScopes(project, auth);
 
   const connectMutation = useMutation({
     mutationFn: (integrationId: string) =>

@@ -558,3 +558,33 @@ export const partyFkColumns = (axis: PolymorphicAxis): string[] =>
 /** Every FK column of a party, null: the base a writer sets one value's columns over. */
 export const emptyPartyFkColumns = (axis: PolymorphicAxis): Record<string, null> =>
   recordFromKeys(partyFkColumns(axis), () => null);
+
+/** Stable composite key for one polymorphic party of a record (e.g., `owner:Space:organizationId:o1:spaceId:s1`). */
+export const polymorphicPartyKey = (
+  axis: PolymorphicAxis,
+  record: Record<string, unknown>,
+): string | null => {
+  const partyModel = record[axis.field];
+  if (partyModel == null) {
+    if (axis.nullable) return null;
+    throw new Error(`Missing polymorphic discriminator ${axis.field}`);
+  }
+  if (typeof partyModel !== 'string' || !Object.hasOwn(axis.fkMap, partyModel)) {
+    throw new Error(
+      `Unknown polymorphic discriminator value '${String(partyModel)}' for ${axis.field}`,
+    );
+  }
+  const party = axis.field.replace(/Model$/, '');
+  const columns = axis.fkMap[partyModel as PolymorphicValue] ?? [];
+  const parts: string[] = [party, partyModel];
+  for (const column of columns) {
+    const value = record[column];
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new Error(
+        `Missing required polymorphic column ${column} for ${axis.field}=${partyModel}`,
+      );
+    }
+    parts.push(column, value);
+  }
+  return parts.join(':');
+};

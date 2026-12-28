@@ -26,7 +26,7 @@ import {
   SettingTreeView,
   type SettingTreeViewProps,
 } from '@template/ui/components/settings/SettingTreeView';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
+import { tenantContextToPermissionCheckTarget } from '@template/ui/lib/tenantContextToPermissionCheckTarget';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -483,11 +483,11 @@ describe('SettingTreeView & SettingField', () => {
     expect(screen.getAllByText('Admins only').length).toBeGreaterThan(0);
     cleanup();
 
-    // 3. OrganizationUser (ownedByMyMembership): member CAN edit operate-gated displayLocale,
+    // 3. OrganizationUser: member CAN edit operate-gated displayLocale,
     //    CANNOT edit manage-gated memberAdminOnly (proves no hardcoded membership bypass!)
     renderSettingTreeView({
       context: orgContext,
-      ownership: { ownedByMyMembership: true },
+      ownerModel: 'OrganizationUser',
       path: 'general',
     });
     await screen.findByTestId('setting-field-general.displayLocale');
@@ -521,11 +521,11 @@ describe('SettingTreeView & SettingField', () => {
     expect(
       useAppStore
         .getState()
-        .permissions.check(...permissionCheckTargetForTenantContext(spaceContext), 'manage'),
+        .permissions.check(...tenantContextToPermissionCheckTarget(spaceContext), 'manage'),
     ).toBe(true);
     cleanup();
 
-    // 5. Space member: Space settings read-only, SpaceUser (ownedByMyMembership) displayLocale editable
+    // 5. Space member: Space settings read-only, SpaceUser displayLocale editable
     const { entity: spaceMember } = await buildSpaceUser(
       { role: Role.member },
       { user, organization: org, space },
@@ -546,7 +546,7 @@ describe('SettingTreeView & SettingField', () => {
 
     renderSettingTreeView({
       context: spaceContext,
-      ownership: { ownedByMyMembership: true },
+      ownerModel: 'SpaceUser',
       path: 'general',
     });
     await screen.findByTestId('setting-field-general.displayLocale');

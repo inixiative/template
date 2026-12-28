@@ -24,12 +24,12 @@ import {
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
 import {
-  type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
-} from '@template/ui/lib/myMembership';
+  contextTypeToOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
+import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
+import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 
 type ReadManyOptions = Parameters<typeof meReadManyTokens>[0];
 type CreateOptions = Parameters<typeof meCreateToken>[0];
@@ -48,15 +48,17 @@ const ownerQueries = <ReadManyResult extends ReturnType<typeof organizationReadM
   delete: deleteToken,
 });
 
-export const tokenContextQueries = makeContextQueries<MyMembershipOwnership>()({
-  user: () =>
-    ownerQueries(
+export const tokenContextQueries = makeContextQueries<{ ownerModel?: OwnerModel }>()({
+  user: (_args, options) => {
+    contextTypeToOwnerModel('user', options?.ownerModel);
+    return ownerQueries(
       meReadManyTokensQueryKey(),
       (opts) => meReadManyTokens(opts),
       (opts) => meCreateToken(opts),
-    ),
-  organization: ({ organization }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+    );
+  },
+  organization: ({ organization }, options) => {
+    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
       const path = { id: organization.id };
       return ownerQueries(
         organizationReadManyTokensQueryKey({ path }),
@@ -71,8 +73,8 @@ export const tokenContextQueries = makeContextQueries<MyMembershipOwnership>()({
       (opts) => organizationUserCreateToken({ ...opts, path }),
     );
   },
-  space: ({ space }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+  space: ({ space }, options) => {
+    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
       const path = { id: space.id };
       return ownerQueries(
         spaceReadManyTokensQueryKey({ path }),

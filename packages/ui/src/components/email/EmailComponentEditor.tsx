@@ -43,15 +43,15 @@ export const EmailComponentEditor = ({
   onDeleted,
   onCancelDraft,
 }: EmailComponentEditorProps) => {
-  const { owner, scopeKey, isOwned, canCreate, canManage } = usePermissions(
+  const { owner, ownerKey, isOwned, canCreate, canManage } = usePermissions(
     'emailComponent',
     component,
   );
 
   const isNew = !component;
   const key = useMemo<EditorKeyOf<'emailComponent'>>(
-    () => ({ ownerId: scopeKey, id: component?.id ?? EDITOR_DRAFT }),
-    [scopeKey, component?.id],
+    () => ({ ownerId: ownerKey, id: component?.id ?? EDITOR_DRAFT }),
+    [ownerKey, component?.id],
   );
   const baseline = useMemo(() => toDraft(component), [component]);
   const editor = useEditor('emailComponent', key, baseline);
