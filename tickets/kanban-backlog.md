@@ -13,6 +13,7 @@ kanban
     FEAT-030-resource-bindings-and-lazy-copy
     FEAT-031-artifact-webhooks
     FEAT-032-file-browser-ui
+    FEAT-041-profiles-and-settings-across-contexts
     FIN-001-financial-fiat
     FEAT-037-forms
     API-006-public-vs-private-openapi-and-sdk
@@ -123,6 +124,7 @@ kanban
 - [FEAT-030](./FEAT-030-resource-bindings-and-lazy-copy.md) — File bindings, copy-on-revoke and orphan cleanup. [#378](https://github.com/inixiative/template/pull/378) covers the first pass.
 - [FEAT-031](./FEAT-031-artifact-webhooks.md) — Artifact webhook events.
 - [FEAT-032](./FEAT-032-file-browser-ui.md) — Browse folders, share files and inspect versions.
+- [FEAT-041](./FEAT-041-profiles-and-settings-across-contexts.md) — Complete profile editing, theming, account linking, and settings across User, Organization, Space, and member contexts.
 - [FIN-001](./FIN-001-financial-fiat.md) — Billing with Polar. [#329](https://github.com/inixiative/template/pull/329) is in review.
 - [FEAT-037](./FEAT-037-forms.md) — Published forms depend on the custom field work in FEAT-020.
 - [API-006](./API-006-public-vs-private-openapi-and-sdk.md) — Before beta ends, separate public and private API docs and resolve SDK packaging before publication.
@@ -278,10 +280,10 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 
 ## Quick Stats
 
-- **Launch priorities** — 6
+- **Launch priorities** — 7
 - **CI project** — 1
 - **Backlog** — 49
 - **Deferred** — 2
 - **To triage** — 40
 
-_Last Updated: 2026-12-26_
+_Last Updated: 2026-12-28_
