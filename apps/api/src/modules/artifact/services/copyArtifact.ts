@@ -148,6 +148,16 @@ export const copyArtifactInto = async (
           if (!hydratedChild) continue;
           const childFloor = artifactMinimumReadableVersion(permix, hydratedChild, bridgeData);
           if (childFloor === null) continue;
+          if (child.kind === ArtifactKind.file) {
+            const hasEligibleVersion = await db.fileVersion.findFirst({
+              where: readableFileVersionWhere(child.id, {
+                minimumReadableVersion: childFloor,
+                confirmedAtLte: options.confirmedAtLte,
+              }),
+              select: { id: true },
+            });
+            if (!hasEligibleVersion) continue;
+          }
           await copyArtifactInto(child, copy, {
             minimumReadableVersion: childFloor,
             confirmedAtLte: options.confirmedAtLte,

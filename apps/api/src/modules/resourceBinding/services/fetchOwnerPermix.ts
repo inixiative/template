@@ -33,6 +33,8 @@ export const fetchOwnerPermixMap = async (
   owners: OwnedArtifact[],
   options?: {
     overrideUserMemberships?: Map<string, OwnerMemberships>;
+    overrideOrgUsers?: Map<string, OrganizationUserWithEntitlements>;
+    overrideSpaceUsers?: Map<string, SpaceUserWithEntitlements>;
   },
 ): Promise<Map<string, Permix>> => {
   const uniqueOwners = new Map<string, OwnedArtifact>();
@@ -49,10 +51,19 @@ export const fetchOwnerPermixMap = async (
       .map((o) => o.userId!),
   );
   const orgUserKeys = list.filter(
-    (o) => o.ownerModel === 'OrganizationUser' && o.organizationId && o.userId,
+    (o) =>
+      o.ownerModel === 'OrganizationUser' &&
+      o.organizationId &&
+      o.userId &&
+      !options?.overrideOrgUsers?.has(`${o.organizationId}:${o.userId}`),
   );
   const spaceUserKeys = list.filter(
-    (o) => o.ownerModel === 'SpaceUser' && o.organizationId && o.spaceId && o.userId,
+    (o) =>
+      o.ownerModel === 'SpaceUser' &&
+      o.organizationId &&
+      o.spaceId &&
+      o.userId &&
+      !options?.overrideSpaceUsers?.has(`${o.organizationId}:${o.spaceId}:${o.userId}`),
   );
 
   const [userOrgUsers, userSpaceUsers, seatOrgUsers, seatSpaceUsers] = await db.withoutDeleted(() =>
@@ -130,11 +141,17 @@ export const fetchOwnerPermixMap = async (
       spaceId: owner.spaceId,
       organizationUser:
         owner.ownerModel === 'OrganizationUser'
-          ? (orgUserByKey.get(`${owner.organizationId}:${owner.userId}`) ?? null)
+          ? (options?.overrideOrgUsers?.get(`${owner.organizationId}:${owner.userId}`) ??
+            orgUserByKey.get(`${owner.organizationId}:${owner.userId}`) ??
+            null)
           : null,
       spaceUser:
         owner.ownerModel === 'SpaceUser'
-          ? (spaceUserByKey.get(`${owner.organizationId}:${owner.spaceId}:${owner.userId}`) ?? null)
+          ? (options?.overrideSpaceUsers?.get(
+              `${owner.organizationId}:${owner.spaceId}:${owner.userId}`,
+            ) ??
+            spaceUserByKey.get(`${owner.organizationId}:${owner.spaceId}:${owner.userId}`) ??
+            null)
           : null,
     };
     const permissions = permissionsOfDelegateOwner(delegateRecord, permissionsForUserId, cache);

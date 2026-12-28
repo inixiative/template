@@ -4,12 +4,12 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import { db, hydrate, toPrismaJsonValue } from '@template/db';
+import { db, hydrate, polymorphicArmKeys, toPrismaJsonValue } from '@template/db';
 import type { Artifact, ResourceBinding } from '@template/db/generated/client/client';
-import { Role } from '@template/db/generated/client/enums';
+import { ArtifactKind, FileVersionStatus, Role } from '@template/db/generated/client/enums';
 import { check } from '@template/permissions/rebac';
 import { artifactMinimumReadableVersion } from '@template/permissions/rebac/artifactAccess';
-import { resourceBindingType } from '@template/shared/resourceBinding';
+import { type ResourceBindingType, resourceBindingType } from '@template/shared/resourceBinding';
 import { isUndefined, omitBy, pick } from 'es-toolkit';
 import type { Context } from 'hono';
 import { makeError } from '#/lib/errors';
@@ -42,17 +42,54 @@ export const resourceBindingAttributeData = (body: ResourceBindingUpdateBody) =>
   readAccess: body.readAccess,
 });
 
+const ownerGranteeKeys = (columns: OwnedArtifact): Record<string, string> => {
+  let rowId = columns.userId;
+  if (columns.ownerModel === 'Space') rowId = columns.spaceId;
+  else if (columns.ownerModel === 'Organization') rowId = columns.organizationId;
+  return polymorphicArmKeys('ArtifactPermission', 'granteeModel', columns.ownerModel, {
+    ...columns,
+    id: rowId,
+  });
+};
+
+const hasReadableActiveVersion = async (
+  artifactId: string,
+  floor: number,
+  contentTypePrefix?: string,
+): Promise<boolean> => {
+  const version = await db.fileVersion.findFirst({
+    where: {
+      artifactId,
+      status: FileVersionStatus.active,
+      version: { gte: floor },
+      ...(contentTypePrefix
+        ? { contentType: { startsWith: contentTypePrefix, mode: 'insensitive' } }
+        : {}),
+    },
+    select: { id: true },
+  });
+  return version !== null;
+};
+
 const ensureOwnerCanReadSourceArtifact = async (
   c: Context<AppEnv>,
   owner: OwnedArtifact,
   artifact: Artifact,
+  type: ResourceBindingType | undefined,
 ): Promise<{ needed: boolean; fromVersion: number }> => {
   const [ownerPermix, hydratedSource] = await Promise.all([
     fetchOwnerPermix(owner),
     hydrate('artifact', artifact),
   ]);
-  if (artifactMinimumReadableVersion(ownerPermix, hydratedSource) !== null) {
-    return { needed: false, fromVersion: 1 };
+  const ownerFloor = artifactMinimumReadableVersion(ownerPermix, hydratedSource);
+  if (ownerFloor !== null) {
+    if (
+      artifact.kind !== ArtifactKind.file ||
+      ownerFloor <= 1 ||
+      (await hasReadableActiveVersion(artifact.id, ownerFloor, type?.artifact.contentTypePrefix))
+    ) {
+      return { needed: false, fromVersion: 1 };
+    }
   }
   // why: when a caller binds an artifact their tenant/owner cannot read yet (e.g. an org admin binding
   // their personal private file as the org logo), auto-grant viewer to the owner so copy-on-revoke has
@@ -91,24 +128,32 @@ export const createResourceBinding = async (
       body.sourceArtifactId,
       type,
     );
-    ownerGrant = await ensureOwnerCanReadSourceArtifact(c, columns, artifact);
+    ownerGrant = await ensureOwnerCanReadSourceArtifact(c, columns, artifact, type);
   }
 
   return db.txn(async () => {
     if (ownerGrant.needed && body.sourceArtifactId) {
+      const granteeKeys = ownerGranteeKeys(columns);
       const granteeWhere = {
         artifactId: body.sourceArtifactId,
         granteeModel: columns.ownerModel,
-        granteeUserId: columns.userId,
-        granteeOrganizationId: columns.organizationId,
-        granteeSpaceId: columns.spaceId,
+        ...granteeKeys,
       };
       const existing = await db.artifactPermission.findFirst({ where: granteeWhere });
       if (existing) {
-        await db.artifactPermission.update({
-          where: { id: existing.id },
-          data: { role: Role.viewer, expiresAt: null, fromVersion: ownerGrant.fromVersion },
-        });
+        const isExpired = existing.expiresAt !== null && existing.expiresAt <= new Date();
+        if (isExpired) {
+          await db.artifactPermission.update({
+            where: { id: existing.id },
+            data: { role: Role.viewer, expiresAt: null, fromVersion: ownerGrant.fromVersion },
+          });
+        } else if (existing.fromVersion > ownerGrant.fromVersion) {
+          // Never downgrade an active non-expired grant's role; only widen its version floor.
+          await db.artifactPermission.update({
+            where: { id: existing.id },
+            data: { fromVersion: ownerGrant.fromVersion },
+          });
+        }
       } else {
         await db.artifactPermission.create({
           data: { ...granteeWhere, role: Role.viewer, fromVersion: ownerGrant.fromVersion },

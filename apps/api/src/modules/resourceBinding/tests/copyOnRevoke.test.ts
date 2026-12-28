@@ -24,6 +24,7 @@ import {
   createOrganization,
   createOrganizationUser,
   createSetting,
+  createSpace,
   createUser,
 } from '@template/db/test';
 import { artifactRouter } from '#/modules/artifact';
@@ -34,7 +35,9 @@ import { inquiryRouter } from '#/modules/inquiry';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { resourceBindingRouter } from '#/modules/resourceBinding';
-import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileResourceBindings';
+import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileExpiredArtifactBindings';
+import { withoutHookBindingReconcile } from '#/modules/resourceBinding/services/reconcileScope';
+import { spaceRouter } from '#/modules/space';
 import { createTestApp } from '#tests/createTestApp';
 import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
 
@@ -64,6 +67,13 @@ describe('FEAT-030 Pass 2: Copy-on-Revoke reconciler & drift handling', () => {
           : never
       >[0],
     ) => app.route('/api/v1/organization', organizationRouter),
+    (
+      app: Parameters<
+        NonNullable<Parameters<typeof createTestApp>[0]>['mount'] extends (infer F)[] | undefined
+          ? F
+          : never
+      >[0],
+    ) => app.route('/api/v1/space', spaceRouter),
     (
       app: Parameters<
         NonNullable<Parameters<typeof createTestApp>[0]>['mount'] extends (infer F)[] | undefined
@@ -873,14 +883,14 @@ describe('FEAT-030 Pass 2: Copy-on-Revoke reconciler & drift handling', () => {
       sha256: 'f'.repeat(64),
     });
 
-    // Grant expires in 150ms so we can bind while live and let real wall-clock pass before revert
-    const expiresAt = new Date(Date.now() + 150);
-    await createArtifactPermission({
+    // Bind while grant is live, then backdate expiresAt without firing the update hook so revertFileVersion
+    // deterministically exercises pre-activation expiry reconciliation with zero wall-clock sleeps.
+    const { entity: grant } = await createArtifactPermission({
       artifactId: file.id,
       granteeModel: 'Organization',
       granteeOrganizationId: clientOrg.id,
       role: Role.viewer,
-      expiresAt,
+      expiresAt: new Date(Date.now() + 60_000),
     });
     const { data: binding } = await parseSuccessBody<ResourceBinding>(
       await clientFetch(
@@ -892,7 +902,7 @@ describe('FEAT-030 Pass 2: Copy-on-Revoke reconciler & drift handling', () => {
       ),
     );
 
-    // PATCH cannot mutate sourceArtifactId even though immutableFields allows copy-on-revoke to shift it
+    // PATCH strictly rejects unknown sourceArtifactId with 422 without mutating sourceArtifactId
     const otherFile = await createFileWithVersion(
       clientFetch,
       `/api/v1/organization/${clientOrg.id}/artifacts`,
@@ -904,12 +914,17 @@ describe('FEAT-030 Pass 2: Copy-on-Revoke reconciler & drift handling', () => {
         readAccess: 'public',
       }),
     );
-    expect([200, 400, 422]).toContain(patchRes.status);
+    expect(patchRes.status).toBe(422);
     expect(
       (await db.resourceBinding.findUniqueOrThrow({ where: { id: binding.id } })).sourceArtifactId,
     ).toBe(file.id);
 
-    await Bun.sleep(200);
+    await withoutHookBindingReconcile([file.id], () =>
+      db.artifactPermission.update({
+        where: { id: grant.id },
+        data: { expiresAt: new Date(Date.now() - 10_000) },
+      }),
+    );
 
     // Artist reverts to v1 -> creates v3, reconciling the expired binding BEFORE activating v3
     const revertRes = await artistFetch(
@@ -924,5 +939,351 @@ describe('FEAT-030 Pass 2: Copy-on-Revoke reconciler & drift handling', () => {
       orderBy: { version: 'asc' },
     });
     expect(copiedVersions.map((v) => v.key)).toEqual([v1.key, v2.key]);
+  });
+
+  it('soft-deleting an Organization with cross-owner and child-space bindings succeeds without 404 or detaching child bindings', async () => {
+    const { entity: childSpace } = await createSpace({}, { organization: clientOrg });
+    const { artifact: orgFile } = await createFileWithVersion(
+      clientFetch,
+      `/api/v1/organization/${clientOrg.id}/artifacts`,
+      'org-asset.png',
+      { readAccess: 'tenant' },
+    );
+    const { artifact: artistFile } = await createFileWithVersion(
+      artistFetch,
+      '/api/v1/me/artifacts',
+      'external.png',
+    );
+    await createArtifactPermission({
+      artifactId: artistFile.id,
+      granteeModel: 'Organization',
+      granteeOrganizationId: clientOrg.id,
+      role: Role.viewer,
+    });
+
+    // External artist also binds orgFile so we verify third parties STILL preserve on org delete
+    await createArtifactPermission({
+      artifactId: orgFile.id,
+      granteeModel: 'User',
+      granteeUserId: artist.id,
+      role: Role.viewer,
+    });
+    const { data: externalBinding } = await parseSuccessBody<ResourceBinding>(
+      await artistFetch(
+        post('/api/v1/me/resourceBindings', {
+          sourceModel: 'Artifact',
+          sourceArtifactId: orgFile.id,
+          bindingType: 'avatar',
+        }),
+      ),
+    );
+
+    // Child space binds orgFile, and clientOrg binds artistFile
+    const { data: spaceBinding } = await parseSuccessBody<ResourceBinding>(
+      await clientFetch(
+        post(`/api/v1/space/${childSpace.id}/resourceBindings`, {
+          sourceModel: 'Artifact',
+          sourceArtifactId: orgFile.id,
+          bindingType: 'logo',
+        }),
+      ),
+    );
+    const { data: orgBinding } = await parseSuccessBody<ResourceBinding>(
+      await clientFetch(
+        post(`/api/v1/organization/${clientOrg.id}/resourceBindings`, {
+          sourceModel: 'Artifact',
+          sourceArtifactId: artistFile.id,
+          bindingType: 'logo',
+        }),
+      ),
+    );
+
+    // Tombstoning clientOrg must NOT throw 404 (root deleted before ResourceBinding) or detach child space bindings
+    const deletedAt = new Date();
+    await db.organization.update({ where: { id: clientOrg.id }, data: { deletedAt } });
+
+    // Third-party artist binding preserved a copy in artist's root
+    const shiftedExternal = await db.resourceBinding.findUniqueOrThrow({
+      where: { id: externalBinding.id },
+    });
+    expect(shiftedExternal.sourceArtifactId).not.toBe(orgFile.id);
+
+    // Child space binding & org binding stayed pointed at their original sources (tombstoned with org)
+    const [deletedSpaceBinding, deletedOrgBinding] = await db.withDeleted(() =>
+      Promise.all([
+        db.resourceBinding.findUniqueOrThrow({ where: { id: spaceBinding.id } }),
+        db.resourceBinding.findUniqueOrThrow({ where: { id: orgBinding.id } }),
+      ]),
+    );
+    expect(deletedSpaceBinding.deletedAt).not.toBeNull();
+    expect(deletedSpaceBinding.sourceArtifactId).toBe(orgFile.id);
+    expect(deletedOrgBinding.deletedAt).not.toBeNull();
+    expect(deletedOrgBinding.sourceArtifactId).toBe(artistFile.id);
+
+    // Reviving the organization heals child space binding's sourceDeletedAt cleanly
+    await db.withDeleted(() =>
+      db.organization.update({ where: { id: clientOrg.id }, data: { deletedAt: null } }),
+    );
+    const revivedSpaceBinding = await db.resourceBinding.findUniqueOrThrow({
+      where: { id: spaceBinding.id },
+    });
+    expect(revivedSpaceBinding.sourceDeletedAt).toBeNull();
+  });
+
+  it('auto-grants viewer to a Space owner without 422 and honors Space artifacts.preserveOnRevoke setting', async () => {
+    const { entity: space } = await createSpace({}, { organization: clientOrg });
+    const { artifact: personalFile } = await createFileWithVersion(
+      clientFetch,
+      '/api/v1/me/artifacts',
+      'personal-space-logo.png',
+    );
+
+    // Client admin binds their personal private file onto a Space -> auto-grants viewer to Space (only granteeSpaceId!)
+    const bindRes = await clientFetch(
+      post(`/api/v1/space/${space.id}/resourceBindings`, {
+        sourceModel: 'Artifact',
+        sourceArtifactId: personalFile.id,
+        bindingType: 'logo',
+      }),
+    );
+    expect(bindRes.status).toBe(201);
+    const { data: binding } = await parseSuccessBody<ResourceBinding>(bindRes);
+
+    const autoGrant = await db.artifactPermission.findFirstOrThrow({
+      where: {
+        artifactId: personalFile.id,
+        granteeModel: 'Space',
+        granteeSpaceId: space.id,
+      },
+    });
+    expect(autoGrant.granteeOrganizationId).toBeNull();
+
+    // Configure Space setting artifacts.preserveOnRevoke = 'none' -> revoking grant drops binding instead of copying
+    await createSetting({
+      resourceModel: 'Space',
+      resourceOrganizationId: clientOrg.id,
+      resourceSpaceId: space.id,
+      key: 'artifacts.preserveOnRevoke',
+      valueText: 'none',
+    });
+
+    expect((await clientFetch(del(`/api/v1/artifactPermission/${autoGrant.id}`))).status).toBe(204);
+    expect(await db.resourceBinding.findUnique({ where: { id: binding.id } })).toBeNull();
+  });
+
+  it('transferArtifact with keepTracking: false preserves sender binding instead of dropping it mid-transfer', async () => {
+    const targetOrg = (await createOrganization()).entity;
+    const targetAdmin = (await createUser()).entity;
+    const targetAdminMember = (
+      await createOrganizationUser(
+        { role: Role.owner },
+        { user: targetAdmin, organization: targetOrg },
+      )
+    ).entity;
+    const targetFetch = createTestApp({
+      mockUser: targetAdmin,
+      mockOrganizationUsers: [targetAdminMember],
+      mount: mountAll,
+    }).fetch;
+
+    const { artifact: file } = await createFileWithVersion(
+      clientFetch,
+      `/api/v1/organization/${clientOrg.id}/artifacts`,
+      'no-track-logo.png',
+    );
+    const { data: senderLogo } = await parseSuccessBody<ResourceBinding>(
+      await clientFetch(
+        post(`/api/v1/organization/${clientOrg.id}/resourceBindings`, {
+          sourceModel: 'Artifact',
+          sourceArtifactId: file.id,
+          bindingType: 'logo',
+        }),
+      ),
+    );
+
+    const { entity: inquiry } = await createInquiry({
+      type: InquiryType.transferArtifact,
+      status: InquiryStatus.sent,
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: clientOrg.id,
+      targetModel: InquiryResourceModel.Organization,
+      targetOrganizationId: targetOrg.id,
+      content: { artifactId: file.id, keepTracking: false },
+    });
+    const resolveRes = await targetFetch(
+      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
+        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
+        status: InquiryStatus.approved,
+      }),
+    );
+    expect(resolveRes.status).toBe(200);
+
+    const preserved = await db.resourceBinding.findUniqueOrThrow({ where: { id: senderLogo.id } });
+    expect(preserved.deletedAt).toBeNull();
+    expect(preserved.sourceArtifactId).not.toBe(file.id);
+    const copy = await db.artifact.findUniqueOrThrow({
+      where: { id: preserved.sourceArtifactId! },
+    });
+    expect(copy.ownerModel).toBe('Organization');
+    expect(copy.organizationId).toBe(clientOrg.id);
+  });
+
+  it('enforces fromVersion on downloadResourceBinding and freezes copy when fromVersion passes last compatible MIME version', async () => {
+    const { artifact: file, version: v1 } = await createFileWithVersion(
+      artistFetch,
+      '/api/v1/me/artifacts',
+      'floor-drift.png',
+      { version: 1, contentType: 'image/png' },
+    );
+    const { entity: grant } = await createArtifactPermission({
+      artifactId: file.id,
+      granteeModel: 'Organization',
+      granteeOrganizationId: clientOrg.id,
+      role: Role.viewer,
+      fromVersion: 1,
+    });
+
+    const bindRes = await clientFetch(
+      post(`/api/v1/organization/${clientOrg.id}/resourceBindings`, {
+        sourceModel: 'Artifact',
+        sourceArtifactId: file.id,
+        bindingType: 'logo',
+      }),
+    );
+    expect(bindRes.status).toBe(201);
+    const { data: logo } = await parseSuccessBody<ResourceBinding>(bindRes);
+
+    // Upload v2 as PDF after binding -> download still serves v1 image/png
+    await createFileVersion({
+      artifactId: file.id,
+      version: 2,
+      status: FileVersionStatus.active,
+      confirmedAt: new Date(),
+      contentType: 'application/pdf',
+      key: `objects/test-${file.id}-v2-pdf`,
+      size: 256,
+      sha256: 'd'.repeat(64),
+    });
+
+    // Raising fromVersion to 2 leaves only v2 (PDF) >= floor, so no image/* version is readable -> freezes v1 copy!
+    expect(
+      (await artistFetch(patch(`/api/v1/artifactPermission/${grant.id}`, { fromVersion: 2 })))
+        .status,
+    ).toBe(200);
+
+    const shifted = await db.resourceBinding.findUniqueOrThrow({ where: { id: logo.id } });
+    expect(shifted.sourceArtifactId).not.toBe(file.id);
+    const dl = await parseSuccessBody<{ url: string }>(
+      await anonFetch(get(`/api/v1/resourceBinding/${logo.id}/download`)),
+    );
+    expect(dl.data.url).toContain(v1.key);
+  });
+
+  it('per-binding expiry cutoff: an earlier unrelated expired grant does not cut a later-expiring binding', async () => {
+    const day2 = new Date(Date.now() - 10 * 86_400_000);
+    const day10 = new Date(Date.now() - 2 * 86_400_000);
+    const day11 = new Date(Date.now() - 1 * 86_400_000);
+    const day12 = new Date();
+
+    const otherOrg = (await createOrganization()).entity;
+    const { artifact: file, version: v1 } = await createFileWithVersion(
+      artistFetch,
+      '/api/v1/me/artifacts',
+      'multi-expiry.png',
+      { version: 1, confirmedAt: day10 },
+    );
+
+    // Unrelated earlier expired grant on Day 2 (before v1 existed!)
+    await createArtifactPermission({
+      artifactId: file.id,
+      granteeModel: 'Organization',
+      granteeOrganizationId: otherOrg.id,
+      role: Role.viewer,
+      expiresAt: day2,
+    });
+    // clientOrg's grant expires on Day 11 (AFTER v1 existed on Day 10!)
+    const { entity: clientGrant } = await createArtifactPermission({
+      artifactId: file.id,
+      granteeModel: 'Organization',
+      granteeOrganizationId: clientOrg.id,
+      role: Role.viewer,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    const { data: binding } = await parseSuccessBody<ResourceBinding>(
+      await clientFetch(
+        post(`/api/v1/organization/${clientOrg.id}/resourceBindings`, {
+          sourceModel: 'Artifact',
+          sourceArtifactId: file.id,
+          bindingType: 'logo',
+        }),
+      ),
+    );
+
+    // Backdate clientGrant to Day 11 without triggering live mutation hook
+    await withoutHookBindingReconcile([file.id], () =>
+      db.artifactPermission.update({
+        where: { id: clientGrant.id },
+        data: { expiresAt: day11 },
+      }),
+    );
+
+    const res = await reconcileExpiredArtifactBindings({ artifactIds: [file.id], now: day12 });
+    expect(res).toEqual({ preserved: 1, dropped: 0 });
+
+    const shifted = await db.resourceBinding.findUniqueOrThrow({ where: { id: binding.id } });
+    expect(shifted.sourceArtifactId).not.toBe(file.id);
+    const copiedVersions = await db.fileVersion.findMany({
+      where: { artifactId: shifted.sourceArtifactId! },
+    });
+    expect(copiedVersions.map((v) => v.key)).toEqual([v1.key]);
+  });
+
+  it('reconciles a User binding when an OrganizationUser role is demoted from admin to member on a private org file', async () => {
+    const adminUser = (await createUser()).entity;
+    const adminSeat = (
+      await createOrganizationUser(
+        { role: Role.admin },
+        { user: adminUser, organization: clientOrg },
+      )
+    ).entity;
+    const adminFetch = createTestApp({
+      mockUser: adminUser,
+      mockOrganizationUsers: [adminSeat],
+      mount: mountAll,
+    }).fetch;
+
+    // Private org file: readable by org admin/owner, NOT readable by plain org member
+    const { artifact: privateOrgFile } = await createFileWithVersion(
+      clientFetch,
+      `/api/v1/organization/${clientOrg.id}/artifacts`,
+      'admin-only.png',
+      { readAccess: 'private' },
+    );
+
+    const { data: avatar } = await parseSuccessBody<ResourceBinding>(
+      await adminFetch(
+        post('/api/v1/me/resourceBindings', {
+          sourceModel: 'Artifact',
+          sourceArtifactId: privateOrgFile.id,
+          bindingType: 'avatar',
+        }),
+      ),
+    );
+    expect(avatar.sourceArtifactId).toBe(privateOrgFile.id);
+
+    // Demote adminUser from admin -> member: loses read on private org file -> shifts avatar to personal copy!
+    await db.organizationUser.update({
+      where: { id: adminSeat.id },
+      data: { role: Role.member },
+    });
+
+    const shifted = await db.resourceBinding.findUniqueOrThrow({ where: { id: avatar.id } });
+    expect(shifted.sourceArtifactId).not.toBe(privateOrgFile.id);
+    const personalCopy = await db.artifact.findUniqueOrThrow({
+      where: { id: shifted.sourceArtifactId! },
+    });
+    expect(personalCopy.ownerModel).toBe('User');
+    expect(personalCopy.userId).toBe(adminUser.id);
   });
 });

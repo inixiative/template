@@ -25,7 +25,7 @@ import {
   type PublicFileVersion,
   withLockedFileArtifact,
 } from '#/modules/fileVersion/services/fileVersionUtils';
-import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileResourceBindings';
+import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileExpiredArtifactBindings';
 
 const CONFIRM_LOCK = { ttlMs: 30_000, heartbeatMs: 10_000 };
 const CONFIRM_LOCK_WAIT_MS = 15_000;
@@ -138,6 +138,10 @@ export const confirmFileVersion = async (
         throw makeError({ status: 422, message: 'Uploaded object SHA-256 mismatch' });
       }
 
+      // why: cut any bindings whose grant already expired before taking file locks or activating
+      // a new version (avoids acquiring Redis locks inside withLockedFileArtifact's Postgres txn).
+      await reconcileExpiredArtifactBindings({ artifactIds: [artifact.id] });
+
       const committed = await withLockedFileArtifact(artifact.id, async (locked) => {
         const current = await fetchReadableFileVersionById(permix, locked, latest.id);
         if (current.status === FileVersionStatus.active) {
@@ -145,8 +149,6 @@ export const confirmFileVersion = async (
           return { fileVersion: current, promoted: false };
         }
         await validatePendingConfirmTransition(permix, current);
-        // why: cut any bindings whose grant already expired before activating a new version so v2+ never leaks.
-        await reconcileExpiredArtifactBindings({ artifactIds: [locked.id] });
 
         const updated = await db.fileVersion.update({
           where: { id: current.id },

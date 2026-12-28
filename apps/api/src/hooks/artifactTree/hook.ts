@@ -11,10 +11,9 @@ import { reparentOrphanedArtifacts } from '#/hooks/artifactTree/reparentOrphaned
 import { syncArtifactAncestors } from '#/hooks/artifactTree/syncArtifactAncestors';
 import { syncPermissionDescendants } from '#/hooks/artifactTree/syncPermissionDescendants';
 import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
-import {
-  captureBindingsBeforeChange,
-  reconcileCapturedBindings,
-} from '#/modules/resourceBinding/services/reconcileResourceBindings';
+import { reconcileCapturedBindings } from '#/modules/resourceBinding/services/applyBindingReconciliation';
+import { captureBindingsBeforeChange } from '#/modules/resourceBinding/services/captureBindingSnapshot';
+import { filterUnsuppressedArtifactIds } from '#/modules/resourceBinding/services/reconcileScope';
 
 export const registerArtifactTreeHook = () => {
   registerDbHook(
@@ -31,7 +30,9 @@ export const registerArtifactTreeHook = () => {
       });
 
       const affectedIds =
-        artifactIds.length > 0 ? [...(await fetchDescendantIds(uniq(artifactIds)))] : [];
+        artifactIds.length > 0
+          ? filterUnsuppressedArtifactIds([...(await fetchDescendantIds(uniq(artifactIds)))])
+          : [];
       const snapshot = await captureBindingsBeforeChange(affectedIds);
 
       const reparentedIds = isDelete

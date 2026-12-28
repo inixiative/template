@@ -6,7 +6,7 @@
  */
 import { LogScope, log } from '@template/shared/logger';
 import { makeSingletonJob } from '#/jobs/makeSingletonJob';
-import { reconcileExpiredArtifactBindings as runReconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileResourceBindings';
+import { reconcileExpiredArtifactBindings as runReconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileExpiredArtifactBindings';
 
 export const reconcileExpiredArtifactBindings = makeSingletonJob(async () => {
   const { preserved, dropped } = await runReconcileExpiredArtifactBindings();
