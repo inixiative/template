@@ -31,13 +31,16 @@ type HydratedEffectivePermission = {
 export const artifactMinimumReadableVersion = (
   permix: Permix,
   hydrated: HydratedRecord,
+  bridgeData?: Record<string, Record<string, unknown>[]>,
 ): number | null => {
   const grants = (
     Array.isArray(hydrated.artifactEffectivePermissions)
       ? hydrated.artifactEffectivePermissions
       : []
   ) as HydratedEffectivePermission[];
-  if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: [] }, 'read')) {
+  if (
+    check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: [] }, 'read', bridgeData)
+  ) {
     return 1;
   }
   const candidateVersions = uniq(
@@ -51,7 +54,15 @@ export const artifactMinimumReadableVersion = (
         typeof grant.artifactPermission?.fromVersion === 'number' &&
         grant.artifactPermission.fromVersion <= candidateVersion,
     );
-    if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: allowed }, 'read')) {
+    if (
+      check(
+        permix,
+        'artifact',
+        { ...hydrated, artifactEffectivePermissions: allowed },
+        'read',
+        bridgeData,
+      )
+    ) {
       return candidateVersion;
     }
   }

@@ -83,5 +83,18 @@ export const cronJobSeeds: SeedFile<CronJob> = {
       maxAttempts: 3,
       backoffMs: 5000,
     },
+    {
+      id: '01900000-0000-7000-8000-000000000006',
+      name: 'reconcileExpiredArtifactBindings',
+      jobId: 'reconcileExpiredArtifactBindings',
+      description:
+        'Reconciles active ResourceBindings whose backing ArtifactPermission has expired (copy-on-revoke or soft-delete).',
+      pattern: '*/5 * * * *',
+      enabled: true,
+      handler: 'reconcileExpiredArtifactBindings',
+      payload: null,
+      maxAttempts: 3,
+      backoffMs: 5000,
+    },
   ],
 };

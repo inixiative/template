@@ -15,6 +15,7 @@ import {
   type PublicFileVersion,
   withLockedFileArtifact,
 } from '#/modules/fileVersion/services/fileVersionUtils';
+import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileResourceBindings';
 
 export const revertFileVersion = async (
   permix: Permix,
@@ -26,6 +27,7 @@ export const revertFileVersion = async (
     if (target.status !== FileVersionStatus.active) {
       throw makeError({ status: 422, message: 'Only active file versions can be reverted to' });
     }
+    await reconcileExpiredArtifactBindings({ artifactIds: [locked.id] });
     return db.fileVersion.create({
       data: {
         artifactId: locked.id,
@@ -34,6 +36,7 @@ export const revertFileVersion = async (
         size: target.size,
         sha256: target.sha256,
         status: FileVersionStatus.active,
+        confirmedAt: new Date(),
         revertedFrom: target.version,
         description: input.description || null,
       },

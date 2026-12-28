@@ -13,6 +13,7 @@ model FileVersion {
   size         Int
   sha256       String?           @db.VarChar(64)
   status       FileVersionStatus @default(pending)
+  confirmedAt  DateTime?
   revertedFrom Int?
   description  String?
 

@@ -6,6 +6,7 @@
  */
 import { check } from '@inixiative/json-rules';
 import { db } from '@template/db';
+import type { Artifact } from '@template/db/generated/client/client';
 import { ArtifactKind, FileVersionStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { normalizedContentType } from '@template/shared/artifact';
@@ -19,7 +20,7 @@ export const validateResourceBindingArtifact = async (
   permix: Permix,
   sourceArtifactId: string,
   type?: ResourceBindingType,
-): Promise<void> => {
+): Promise<Artifact> => {
   const artifact = await db.artifact.findUnique({ where: { id: sourceArtifactId } });
   if (!artifact) {
     throw makeError({ status: 404, message: 'Artifact not found' });
@@ -43,10 +44,12 @@ export const validateResourceBindingArtifact = async (
     }
   }
 
-  if (!type) return;
-  const result = check(boundArtifactRules(type), {
-    ...artifact,
-    contentType: latestVersion ? normalizedContentType(latestVersion.contentType) : null,
-  });
-  if (result !== true) throw makeError({ status: 422, message: String(result) });
+  if (type) {
+    const result = check(boundArtifactRules(type), {
+      ...artifact,
+      contentType: latestVersion ? normalizedContentType(latestVersion.contentType) : null,
+    });
+    if (result !== true) throw makeError({ status: 422, message: String(result) });
+  }
+  return artifact;
 };

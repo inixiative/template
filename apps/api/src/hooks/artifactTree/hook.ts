@@ -5,10 +5,16 @@
  * @uses infrastructure:prisma
  */
 import { type HookOptions, HookTiming, registerDbHook } from '@template/db';
+import { uniq } from 'es-toolkit';
+import { fetchDescendantIds } from '#/hooks/artifactTree/fetchArtifactTreeAround';
 import { reparentOrphanedArtifacts } from '#/hooks/artifactTree/reparentOrphanedArtifacts';
 import { syncArtifactAncestors } from '#/hooks/artifactTree/syncArtifactAncestors';
 import { syncPermissionDescendants } from '#/hooks/artifactTree/syncPermissionDescendants';
 import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
+import {
+  captureBindingsBeforeChange,
+  reconcileCapturedBindings,
+} from '#/modules/resourceBinding/services/reconcileResourceBindings';
 
 export const registerArtifactTreeHook = () => {
   registerDbHook(
@@ -24,11 +30,17 @@ export const registerArtifactTreeHook = () => {
         return typeof id === 'string' ? [id] : [];
       });
 
+      const affectedIds =
+        artifactIds.length > 0 ? [...(await fetchDescendantIds(uniq(artifactIds)))] : [];
+      const snapshot = await captureBindingsBeforeChange(affectedIds);
+
       const reparentedIds = isDelete
         ? await reparentOrphanedArtifacts(artifactIds)
         : new Set<string>();
       const remainingIds = artifactIds.filter((id) => !reparentedIds.has(id));
       await syncArtifactAncestors(remainingIds);
+
+      await reconcileCapturedBindings(snapshot);
     },
   );
 

@@ -25,6 +25,7 @@ import {
   type PublicFileVersion,
   withLockedFileArtifact,
 } from '#/modules/fileVersion/services/fileVersionUtils';
+import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileResourceBindings';
 
 const CONFIRM_LOCK = { ttlMs: 30_000, heartbeatMs: 10_000 };
 const CONFIRM_LOCK_WAIT_MS = 15_000;
@@ -144,11 +145,14 @@ export const confirmFileVersion = async (
           return { fileVersion: current, promoted: false };
         }
         await validatePendingConfirmTransition(permix, current);
+        // why: cut any bindings whose grant already expired before activating a new version so v2+ never leaks.
+        await reconcileExpiredArtifactBindings({ artifactIds: [locked.id] });
 
         const updated = await db.fileVersion.update({
           where: { id: current.id },
           data: {
             status: FileVersionStatus.active,
+            confirmedAt: new Date(),
             key: targetKey,
             sha256,
           },

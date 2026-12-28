@@ -22,6 +22,8 @@ const NOOP_FIELDS_BASE: FieldRegistry = {
   EmailComponent: ['missingComponentSlugs'],
   // Materialized from same-owner placements by artifactTree; syncArtifactAncestors clears caches directly.
   Artifact: ['effectiveReadAccess', 'effectiveOperateAccess'],
+  // Stamped when a same-owner source artifact is soft-deleted or restored; ignored by no-op update checks.
+  ResourceBinding: ['sourceDeletedAt'],
 };
 
 // Semantically-meaningless change fields: a mutation touching only these is not worth recording or

@@ -80,6 +80,8 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
   },
   ResourceBinding: {
     ...polymorphismImmutableFields.ResourceBinding,
+    // why: copy-on-revoke shifts sourceArtifactId in place to the preserved copy while PATCH schemas forbid changing it.
+    exclude: ['sourceArtifactId'],
     refuse: uniq([
       ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
       ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
@@ -88,7 +90,7 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
       ]) ?? []),
       'url',
       'bindingType',
-    ]),
+    ]).filter((field) => field !== 'sourceArtifactId'),
   },
   WebhookSubscription: {
     ...polymorphismImmutableFields.WebhookSubscription,

@@ -31,6 +31,7 @@ export const resourceBindingCreateBodySchema = ResourceBindingScalarInputSchema.
   userId: true,
   organizationId: true,
   spaceId: true,
+  sourceDeletedAt: true,
   isUnique: true,
 }).extend({
   sourceArtifactId: z.string().min(1).nullable().optional(),

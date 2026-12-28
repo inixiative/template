@@ -26,6 +26,10 @@ import { writePlacement } from '#/modules/artifact/services/artifactPlacementUti
 import { copyArtifactInto } from '#/modules/artifact/services/copyArtifact';
 import type { Inquiry, InquiryService } from '#/modules/inquiry/services/types';
 import { openInquiryWhere } from '#/modules/inquiry/validations/validateInquiryStatus';
+import {
+  captureBindingsBeforeChange,
+  reconcileCapturedBindings,
+} from '#/modules/resourceBinding/services/reconcileResourceBindings';
 
 const PARTIES = [
   InquiryResourceModel.User,
@@ -74,15 +78,7 @@ const validateTransferableArtifact = (
   return artifact;
 };
 
-const grantSourceRead = async (artifactId: string, source: Party, owner: OwnedArtifact) => {
-  await db.artifactPermission.create({
-    data: {
-      artifactId,
-      granteeModel: source.model,
-      role: 'viewer',
-      [requiredPolymorphicKeyColumn('ArtifactPermission', 'granteeModel', source.model)]: source.id,
-    },
-  });
+const ensureTrackingBinding = async (artifactId: string, owner: OwnedArtifact) => {
   const existingBinding = await db.resourceBinding.findFirst({
     where: {
       ...owner,
@@ -160,10 +156,23 @@ export const transferArtifactService: InquiryService<
         const sourceRoot = await fetchOwnerRootArtifact(sourceOwner);
         await copyArtifactInto(artifact, sourceRoot, { includeHistory: true });
       }
+      // Capture pre-transfer binding state before wiping permissions/placements and switching owner.
+      const bindingSnapshot = await captureBindingsBeforeChange([artifact.id]);
       await db.artifactPermission.updateManyAndReturn({
         where: { artifactId: artifact.id },
         data: { deletedAt: new Date() },
       });
+      if (tracked) {
+        await db.artifactPermission.create({
+          data: {
+            artifactId: artifact.id,
+            granteeModel: source.model,
+            role: 'viewer',
+            [requiredPolymorphicKeyColumn('ArtifactPermission', 'granteeModel', source.model)]:
+              source.id,
+          },
+        });
+      }
       // why: switch owner and place at target root before deleting old placements so orphan-reparenting stays idle.
       const transferred = await db.artifact.update({
         where: { id: artifact.id },
@@ -193,7 +202,8 @@ export const transferArtifactService: InquiryService<
           containerArtifact: { OR: [sourceOwner, targetOwner] },
         },
       });
-      if (tracked) await grantSourceRead(artifact.id, source, sourceOwner);
+      await reconcileCapturedBindings(bindingSnapshot);
+      if (tracked) await ensureTrackingBinding(artifact.id, sourceOwner);
     });
   },
 };

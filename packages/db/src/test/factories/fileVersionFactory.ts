@@ -20,6 +20,7 @@ const fileVersionFactory = registerFactory('FileVersion', {
     size: faker.number.int({ min: 1_000, max: 5_000_000 }),
     sha256: faker.string.hexadecimal({ length: 64, casing: 'lower', prefix: '' }),
     status: FileVersionStatus.active,
+    confirmedAt: new Date(),
   }),
   dependencies: {
     artifact: { modelName: 'Artifact', foreignKey: { id: 'artifactId' } },
