@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind config
- * @partOf feature:inquiry
+ * @partOf feature:inquiry, feature:email
  * @uses none
  */
 import type { NavItem } from '@template/ui/components';
@@ -14,6 +14,15 @@ export const communicationsItem: NavItem = {
   access: (permissions, context) =>
     permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
   items: [
+    {
+      label: 'Emails',
+      path: '/emails',
+      items: [
+        { label: 'Outbox', path: '/outbox' },
+        { label: 'Templates', path: '/templates' },
+        { label: 'Components', path: '/components' },
+      ],
+    },
     {
       label: 'Inquiries',
       path: '/inquiries',
