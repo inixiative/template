@@ -4,10 +4,21 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import type { LensNarrowing, ModelNarrowing } from '@inixiative/json-rules';
-import { ResourceBindingScalarInputSchema } from '@template/db';
+import type { LensNarrowing } from '@inixiative/json-rules';
+import {
+  ArtifactScalarSchema,
+  OrganizationScalarSchema,
+  ResourceBindingScalarInputSchema,
+  ResourceBindingScalarSchema,
+  SpaceScalarSchema,
+  UserScalarSchema,
+} from '@template/db';
 import { labelledId, lensFor } from '@template/db/lens';
 import { z } from 'zod';
+import {
+  selectResourceBindingSourceArtifact,
+  selectResourceBindingTarget,
+} from '#/modules/resourceBinding/queries/resourceBindingIncludes';
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
@@ -43,18 +54,22 @@ export const resourceBindingUpdateBodySchema = resourceBindingCreateBodySchema
   })
   .partial();
 
-// why: anyone may list a public binding, and a name the lens shows can be guessed through the filter.
-const pickableByName: ModelNarrowing = { ...labelledId(), picks: ['id'] };
+export const resourceBindingResponseSchema = ResourceBindingScalarSchema.extend({
+  sourceArtifact: ArtifactScalarSchema.pick(selectResourceBindingSourceArtifact).nullable(),
+  targetUser: UserScalarSchema.pick(selectResourceBindingTarget).nullable(),
+  targetOrganization: OrganizationScalarSchema.pick(selectResourceBindingTarget).nullable(),
+  targetSpace: SpaceScalarSchema.pick(selectResourceBindingTarget).nullable(),
+});
 
 export const resourceBindingListFilterLens: LensNarrowing = {
   parent: lensFor('ResourceBinding'),
   root: {
     picks: ['bindingType', 'sourceModel', 'targetModel', 'preserveOnRevoke', 'readAccess'],
     relations: {
-      sourceArtifact: pickableByName,
-      targetUser: pickableByName,
-      targetOrganization: pickableByName,
-      targetSpace: pickableByName,
+      sourceArtifact: labelledId(),
+      targetUser: labelledId(),
+      targetOrganization: labelledId(),
+      targetSpace: labelledId(),
     },
   },
 };

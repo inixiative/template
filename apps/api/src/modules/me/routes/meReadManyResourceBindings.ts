@@ -4,11 +4,13 @@
  * @partOf feature:users, feature:files
  * @uses primitive:routeTemplates
  */
-import { ResourceBindingScalarSchema } from '@template/db';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
-import { resourceBindingListFilterLens } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
+import {
+  resourceBindingListFilterLens,
+  resourceBindingResponseSchema,
+} from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 
 export const meReadManyResourceBindingsRoute = readRoute({
   model: Modules.me,
@@ -18,7 +20,7 @@ export const meReadManyResourceBindingsRoute = readRoute({
   paginate: true,
   skipId: true,
   filterLens: resourceBindingListFilterLens,
-  responseSchema: ResourceBindingScalarSchema,
+  responseSchema: resourceBindingResponseSchema,
   tags: [OpenApiTags.me, OpenApiTags.resourceBinding],
   description: 'Lists ResourceBindings owned by the current user.',
 });

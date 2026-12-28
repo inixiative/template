@@ -10,7 +10,7 @@ import { partyIsOneOf } from '@template/db/registries/partyConditions';
 import { ActorModel, schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
-import { fieldIs } from '@template/shared/rules';
+import { fieldIs, roleIs } from '@template/shared/rules';
 
 export const privilegedRoles = ['owner', 'admin'];
 export const unprivilegedRoles = roleHierarchy.filter((role) => !privilegedRoles.includes(role));
@@ -94,9 +94,9 @@ export const actorManagesRecordUser = (at = ''): ActionRule => ({
 
 export const roleHeldVia = (heldAt: (action: string) => ActionRule): ActionRule => ({
   any: [
-    { all: [rowIsThereAnd('id', fieldIs('role', null)), heldAt('read')] },
+    { all: [rowIsThereAnd('id', roleIs(null)), heldAt('read')] },
     ...roleHierarchy.map((role) => ({
-      all: [{ rule: fieldIs('role', role) }, heldAt(roleToStandardAction(role))],
+      all: [{ rule: roleIs(role) }, heldAt(roleToStandardAction(role))],
     })),
   ],
 });

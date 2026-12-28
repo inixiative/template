@@ -9,6 +9,7 @@ import type { Artifact } from '@template/db/generated/client/client';
 import { artifactEffectiveRole, artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac';
+import { omit } from 'es-toolkit';
 import type { Context } from 'hono';
 import { includeArtifactDetail } from '#/modules/artifact/queries/artifactIncludes';
 import { sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
@@ -58,9 +59,13 @@ export const readArtifactDetail = async (c: Context<AppEnv>, artifact: Artifact)
     ...rawContents.map(({ artifact: _child, ...placement }) => placement),
   ];
 
+  const bindingRows = rawBindings.map((binding) =>
+    omit(binding, ['sourceArtifact', 'targetUser', 'targetOrganization', 'targetSpace']),
+  );
+
   const [hydratedPlacements, hydratedBindings] = await Promise.all([
     hydrateMany('artifactPlacement', placementRows),
-    hydrateMany('resourceBinding', rawBindings),
+    hydrateMany('resourceBinding', bindingRows),
   ]);
   const visibleBindings = rawBindings.filter((_, index) =>
     check(permix, 'resourceBinding', hydratedBindings[index]!, 'read'),

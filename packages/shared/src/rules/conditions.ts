@@ -40,3 +40,26 @@ export const fieldIsNotEmpty = (field: string): Rule => ({
 
 export const deleted: Condition = { field: 'deletedAt', operator: Operator.exists };
 export const notDeleted: Condition = { field: 'deletedAt', operator: Operator.notExists };
+
+const columnIs =
+  (column: string) =>
+  (value: FieldValue, at = ''): Rule =>
+    fieldIs(`${at}${column}`, value);
+
+const columnIn =
+  (column: string) =>
+  (values: readonly FieldValue[], at = ''): Rule =>
+    fieldIsOneOf(`${at}${column}`, values);
+
+export const statusIs = columnIs('status');
+export const statusIn = columnIn('status');
+export const typeIs = columnIs('type');
+export const typeIn = columnIn('type');
+export const kindIs = columnIs('kind');
+export const kindIn = columnIn('kind');
+export const roleIs = columnIs('role');
+export const roleIn = columnIn('role');
+export const readAccessIs = columnIs('readAccess');
+export const readAccessIn = columnIn('readAccess');
+export const operateAccessIs = columnIs('operateAccess');
+export const operateAccessIn = columnIn('operateAccess');

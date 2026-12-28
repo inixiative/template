@@ -13,7 +13,6 @@ import {
   ArtifactPlacementScalarSchema,
   ArtifactScalarInputSchema,
   ArtifactScalarSchema,
-  ResourceBindingScalarSchema,
 } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
@@ -24,6 +23,7 @@ import {
   ownerTargetFields,
 } from '#/modules/artifact/schemas/artifactPlacementSchemas';
 import { fileVersionReadResponseSchema } from '#/modules/fileVersion/schemas/fileVersionSchemas';
+import { resourceBindingResponseSchema } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 
 export const artifactCreateBodySchema = ArtifactScalarInputSchema.pick({ name: true })
   .extend({ kind: z.enum(creatableArtifactKinds) })
@@ -61,7 +61,7 @@ export const artifactDetailResponseSchema = ArtifactScalarSchema.extend({
   artifactPlacementsAsContainer: z.array(artifactPlacementAsContainerSchema),
   artifactPermissions: z.array(ArtifactPermissionScalarSchema),
   artifactEffectivePermissions: z.array(artifactEffectivePermissionWithGrantSchema),
-  resourceBindings: z.array(ResourceBindingScalarSchema),
+  resourceBindings: z.array(resourceBindingResponseSchema),
   fileVersions: z.array(fileVersionReadResponseSchema),
 });
 

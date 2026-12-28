@@ -10,13 +10,7 @@ import {
   type ResourceBindingType,
   resourceBindingTypeEntries,
 } from '@template/shared/resourceBinding';
-import {
-  fieldIs,
-  fieldIsEmpty,
-  fieldIsNot,
-  fieldIsNotEmpty,
-  fieldIsOneOf,
-} from '@template/shared/rules';
+import { fieldIs, fieldIsEmpty, fieldIsNot, fieldIsNotEmpty, kindIn } from '@template/shared/rules';
 
 const isNotUnique = fieldIsNot('isUnique', true);
 const isNotPublic = fieldIsNot('readAccess', 'public');
@@ -80,7 +74,7 @@ export const resourceBindingRules: Condition = {
 /** Checked against the artifact with its latest `contentType`: a row rule sees only the binding. */
 export const boundArtifactRules = ({ artifact }: ResourceBindingType): Condition => ({
   all: [
-    fieldIsOneOf('kind', artifact.kinds),
+    kindIn(artifact.kinds),
     ...(artifact.contentTypePrefix
       ? [
           {

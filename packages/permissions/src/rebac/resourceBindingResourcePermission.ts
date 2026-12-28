@@ -11,7 +11,7 @@ import {
   rowIsThereAnd,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
-import { fieldIs } from '@template/shared/rules';
+import { fieldIs, readAccessIs } from '@template/shared/rules';
 
 const actorMayReadSource: ActionRule = kindRules.ruleForEachKind(
   'db:ResourceBinding',
@@ -76,7 +76,7 @@ export const resourceBindingResourcePermission: ResourcePermission = {
     manage: { all: [integrationAdministering.manage, actorMayActOnTarget()] },
     delete: { all: [integrationAdministering.delete, actorMayActOnTarget(true)] },
     read: {
-      any: ['manage', { rule: fieldIs('readAccess', 'public') }, actorMayReadTarget],
+      any: ['manage', { rule: readAccessIs('public') }, actorMayReadTarget],
     },
   },
 };

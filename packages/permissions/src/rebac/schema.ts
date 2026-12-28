@@ -38,7 +38,7 @@ import {
 import { resourceBindingResourcePermission } from '@template/permissions/rebac/resourceBindingResourcePermission';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
 import type { ActionRule, ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
-import { fieldIs, fieldIsOneOf } from '@template/shared/rules';
+import { fieldIs, fieldIsOneOf, readAccessIn, statusIn } from '@template/shared/rules';
 import { omit } from 'es-toolkit';
 
 // Default rows are readable by every authenticated actor (tenants see and override them);
@@ -181,7 +181,7 @@ export const schemaMap: SchemaMap = {
             'read',
             {
               any: [
-                { rule: fieldIsOneOf('readAccess', ['private', 'tenant']) },
+                { rule: readAccessIn(['private', 'tenant']) },
                 'operate',
                 ...ownerPrivateReadBranches(),
                 ownerTenant('read'),
@@ -227,10 +227,10 @@ export const schemaMap: SchemaMap = {
             },
             { rel: 'integrationResource', action: 'operate' },
             {
-              rule: fieldIsOneOf('integrationResource.status', [
-                IntegrationResourceStatus.tracked,
-                IntegrationResourceStatus.missing,
-              ]),
+              rule: statusIn(
+                [IntegrationResourceStatus.tracked, IntegrationResourceStatus.missing],
+                'integrationResource.',
+              ),
             },
           ],
         },

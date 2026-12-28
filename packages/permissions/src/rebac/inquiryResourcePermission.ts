@@ -18,12 +18,10 @@ import {
 } from '@template/permissions/rebac/inquiryTypes';
 import { rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
-import { fieldIs } from '@template/shared/rules';
+import { fieldIs, typeIs } from '@template/shared/rules';
 
 export type InquiryParty = PolymorphicPartyOf<'Inquiry'>;
 type Verb = 'send' | 'resolve';
-
-const isType = (type: InquiryType): ActionRule => ({ rule: fieldIs('type', type) });
 
 // The party's relation on the inquiry is named for its party role and model: sourceOrganization,
 // targetUser, sourceSpaceUser. An action is asked on it; a rule is used as written.
@@ -54,7 +52,7 @@ const perType = (
   rulesFor: (parties: InquiryTypeParties) => ActionRule[],
 ): ActionRule => ({
   any: (Object.entries(types) as [InquiryType, InquiryTypeParties][]).map(([type, parties]) => ({
-    all: [isType(type), { any: rulesFor(parties) }],
+    all: [{ rule: typeIs(type) }, { any: rulesFor(parties) }],
   })),
 });
 

@@ -276,8 +276,14 @@ describe('ResourceBinding routes and invariants', () => {
       expect(tracked.data.bindingType).toBeNull();
       expect(tracked.data.preserveOnRevoke).toBe(PreserveOnRevoke.none);
 
-      // Anonymous & stranger list routes see public logo only, never targetless bindings
-      const anonOrganizationList = await parseSuccessBody<ResourceBinding[]>(
+      // Anonymous & stranger list routes see public logo with identifying source/target summaries, never targetless bindings
+      const anonOrganizationList = await parseSuccessBody<
+        (ResourceBinding & {
+          sourceArtifact: { id: string; name: string; kind: string } | null;
+          targetOrganization: { id: string; name: string } | null;
+          targetUser: { id: string; name: string | null } | null;
+        })[]
+      >(
         await anonFetch(
           get(
             `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType]=logo`,
@@ -285,25 +291,41 @@ describe('ResourceBinding routes and invariants', () => {
         ),
       );
       expect(anonOrganizationList.data.map((row) => row.id)).toEqual([createdLogo.data.id]);
+      expect(anonOrganizationList.data[0]?.sourceArtifact).toEqual({
+        id: organizationLogo.id,
+        name: 'organization-logo.png',
+        kind: 'file',
+      });
+      expect(anonOrganizationList.data[0]?.targetOrganization).toEqual({
+        id: organization.id,
+        name: organization.name,
+      });
 
-      // A related row is filtered by its id; its name and the foreign key are never filterable
+      const anonLogoRead = await parseSuccessBody<
+        ResourceBinding & {
+          sourceArtifact: { id: string; name: string; kind: string } | null;
+          targetOrganization: { id: string; name: string } | null;
+        }
+      >(await anonFetch(get(`/api/v1/resourceBinding/${createdLogo.data.id}`)));
+      expect(anonLogoRead.data.sourceArtifact?.name).toBe('organization-logo.png');
+      expect(anonLogoRead.data.targetOrganization?.name).toBe(organization.name);
+
+      // Related rows filter by id and name (labelledId); raw foreign keys are refused
       const listUrl = `/api/v1/organization/${organization.id}/resourceBindings`;
       for (const relatedRow of [
         `searchFields[sourceArtifact][id]=${organizationLogo.id}`,
         `searchFields[targetOrganization][id]=${organization.id}`,
+        'searchFields[sourceArtifact][name][startsWith]=organization-logo',
       ]) {
         const related = await parseSuccessBody<ResourceBinding[]>(
           await anonFetch(get(`${listUrl}?${relatedRow}`)),
         );
         expect(related.data.map((row) => row.id)).toEqual([createdLogo.data.id]);
       }
-      for (const refusedFilter of [
-        `searchFields[sourceArtifactId]=${organizationLogo.id}`,
-        'searchFields[sourceArtifact][name][startsWith]=o',
-        'searchFields[targetOrganization][name][startsWith]=a',
-      ]) {
-        expect((await anonFetch(get(`${listUrl}?${refusedFilter}`))).status).toBe(400);
-      }
+      expect(
+        (await anonFetch(get(`${listUrl}?searchFields[sourceArtifactId]=${organizationLogo.id}`)))
+          .status,
+      ).toBe(400);
       const otherSource = await parseSuccessBody<ResourceBinding[]>(
         await anonFetch(get(`${listUrl}?searchFields[sourceArtifact][id]=${tracked.data.id}`)),
       );

@@ -5,7 +5,19 @@ export {
   fieldIsNot,
   fieldIsNotEmpty,
   fieldIsOneOf,
+  kindIn,
+  kindIs,
   notDeleted,
+  operateAccessIn,
+  operateAccessIs,
+  readAccessIn,
+  readAccessIs,
+  roleIn,
+  roleIs,
+  statusIn,
+  statusIs,
+  typeIn,
+  typeIs,
 } from './conditions';
 export { RuleDegradedError, RuleEvaluationError } from './errors';
 export { type LensField, lensFields } from './lensFields';

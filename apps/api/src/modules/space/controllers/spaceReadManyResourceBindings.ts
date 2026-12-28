@@ -10,6 +10,7 @@ import { paginate } from '#/lib/paginate';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
+import { includeResourceBinding } from '#/modules/resourceBinding/queries/resourceBindingIncludes';
 import { spaceReadManyResourceBindingsRoute } from '#/modules/space/routes/spaceReadManyResourceBindings';
 
 export const spaceReadManyResourceBindingsController = makeController(
@@ -22,6 +23,7 @@ export const spaceReadManyResourceBindingsController = makeController(
           OR: [submodelOwnerWhere(c), { targetModel: 'Space', targetSpaceId: space.id }],
         },
       }),
+      include: includeResourceBinding,
     });
     return respond.ok(data, { pagination });
   },

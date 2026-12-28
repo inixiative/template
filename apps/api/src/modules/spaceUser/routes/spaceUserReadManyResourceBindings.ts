@@ -4,10 +4,12 @@
  * @partOf feature:tenancy, feature:files
  * @uses primitive:routeTemplates
  */
-import { ResourceBindingScalarSchema } from '@template/db';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
-import { resourceBindingListFilterLens } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
+import {
+  resourceBindingListFilterLens,
+  resourceBindingResponseSchema,
+} from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 
 export const spaceUserReadManyResourceBindingsRoute = readRoute({
   model: Modules.spaceUser,
@@ -16,6 +18,6 @@ export const spaceUserReadManyResourceBindingsRoute = readRoute({
   selfAuthorized: 'spaceUserReadManyResourceBindings',
   paginate: true,
   filterLens: resourceBindingListFilterLens,
-  responseSchema: ResourceBindingScalarSchema,
+  responseSchema: resourceBindingResponseSchema,
   description: 'Lists ResourceBindings owned by this space member seat that the caller may read.',
 });
