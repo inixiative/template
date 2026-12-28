@@ -6,7 +6,7 @@
 import {
   ATTRIBUTE_MODELS,
   type ModelName,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphismConfigForModel,
   toModelName,
 } from '@template/db';
@@ -84,7 +84,7 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
       ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
       ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
         axis.field,
-        ...partyKeyColumns(axis),
+        ...partyFkColumns(axis),
       ]) ?? []),
       'url',
       'bindingType',

@@ -7,9 +7,9 @@
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import {
   applyWriteDataOverPreviousRow,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphicAxis,
-  polymorphicKeyColumns,
+  polymorphicFkColumns,
 } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
@@ -27,7 +27,7 @@ const familySelect: Record<string, true> = {
   key: true,
   ownerModel: true,
   ...recordFromKeys(
-    partyKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')),
+    partyFkColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')),
     () => true as const,
   ),
 };
@@ -41,7 +41,7 @@ const notAmongOwnersFamilies = (integrationFamilyId: string) =>
 const validateMember = (row: IntegrationFamilyMemberRow, family: IntegrationFamily) => {
   const sameOwner =
     row.ownerModel === family.ownerModel &&
-    polymorphicKeyColumns('IntegrationFamily', 'ownerModel', family.ownerModel).every(
+    polymorphicFkColumns('IntegrationFamily', 'ownerModel', family.ownerModel).every(
       (column) => row[column as keyof Integration] === family[column as keyof IntegrationFamily],
     );
   if (!sameOwner) throw notAmongOwnersFamilies(family.id);

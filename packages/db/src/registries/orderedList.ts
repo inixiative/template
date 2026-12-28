@@ -4,17 +4,17 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { partyKeyColumns, polymorphicAxis } from '@template/db/registries/falsePolymorphism';
+import { partyFkColumns, polymorphicAxis } from '@template/db/registries/falsePolymorphism';
 import { mapValues } from 'es-toolkit';
 
 export type OrderedListConfig = Record<string, string[]>;
 export type OrderedListRegistry = Record<string, OrderedListConfig>;
 
-const contactOwnerFields = partyKeyColumns(polymorphicAxis('Contact', 'ownerModel'));
+const contactOwnerFields = partyFkColumns(polymorphicAxis('Contact', 'ownerModel'));
 
 const resourceBindingScopeFields = [
-  ...partyKeyColumns(polymorphicAxis('ResourceBinding', 'ownerModel')),
-  ...partyKeyColumns(polymorphicAxis('ResourceBinding', 'targetModel')),
+  ...partyFkColumns(polymorphicAxis('ResourceBinding', 'ownerModel')),
+  ...partyFkColumns(polymorphicAxis('ResourceBinding', 'targetModel')),
 ];
 
 export const orderedListRegistry: OrderedListRegistry = {

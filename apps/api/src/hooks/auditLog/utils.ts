@@ -9,8 +9,8 @@ import {
   NOOP_FIELDS,
   omitRegisteredFields,
   Prisma,
-  polymorphicArmKeys,
-  polymorphicKeyColumns,
+  polymorphicArmColumnValues,
+  polymorphicFkColumns,
 } from '@template/db';
 import type { AuditActor } from '@template/db/lib/auditActorContext';
 
@@ -49,15 +49,15 @@ export const buildContextFkFields = (
   };
 };
 
-/** The subject columns of an audit entry: its dual id always, its typed keys unless the subject is gone. */
+/** The subject columns of an audit entry: its dual id always, its typed FK columns unless the subject is gone. */
 export const buildSubjectColumns = (
   model: string,
   record: Record<string, unknown>,
-  { withKeys }: { withKeys: boolean } = { withKeys: true },
+  { withFkColumns }: { withFkColumns: boolean } = { withFkColumns: true },
 ): Record<string, unknown> => ({
   subjectId: typeof record.id === 'string' ? record.id : null,
-  ...(withKeys && polymorphicKeyColumns('AuditLog', 'subjectModel', model).length
-    ? polymorphicArmKeys('AuditLog', 'subjectModel', model, record)
+  ...(withFkColumns && polymorphicFkColumns('AuditLog', 'subjectModel', model).length
+    ? polymorphicArmColumnValues('AuditLog', 'subjectModel', model, record)
     : {}),
 });
 

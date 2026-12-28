@@ -11,7 +11,7 @@ import {
   fetchThroughCache,
   type HydratedRecord,
   hydrate,
-  polymorphicArmKeys,
+  polymorphicArmColumnValues,
 } from '@template/db';
 import type { Setting } from '@template/db/generated/client/client';
 import type { SettingResourceModel } from '@template/db/generated/client/enums';
@@ -37,7 +37,7 @@ export const readResourceSettings = async (
   const permix = c.get('permix');
   const resource = c.get('resource') as Record<string, unknown>;
   const resourceId = resource.id as string;
-  const targetFks = polymorphicArmKeys('Setting', 'resourceModel', resourceModel, resource);
+  const targetFks = polymorphicArmColumnValues('Setting', 'resourceModel', resourceModel, resource);
 
   const definitions = settingsIn(
     SETTING_TREES[resourceModel],

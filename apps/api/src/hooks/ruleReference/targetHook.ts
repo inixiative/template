@@ -11,7 +11,7 @@ import {
   type HookOptions,
   HookTiming,
   type ModelName,
-  polymorphicKeyColumns,
+  polymorphicFkColumns,
   polymorphismConfigForModel,
   registerDbHook,
 } from '@template/db';
@@ -41,7 +41,7 @@ const deletedAtStamp = (row: HookRow): number | null =>
   (row.deletedAt as Date | null)?.getTime() ?? null;
 
 const stampEdges = async (edge: NamingEdge, model: string, flipped: HookRow[]) => {
-  const columns = polymorphicKeyColumns(edge.model, edge.axis, model);
+  const columns = polymorphicFkColumns(edge.model, edge.axis, model);
   if (!columns.length) return;
   for (const [stamp, rows] of Map.groupBy(flipped, deletedAtStamp)) {
     await db.delegate(edge.model).updateManyAndReturn({

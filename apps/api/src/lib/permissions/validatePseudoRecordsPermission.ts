@@ -8,7 +8,7 @@ import {
   type AccessorName,
   type AncestorOwnerLookup,
   fetchCachedRecordWithTargetEntitlements,
-  injectAncestorOwnerKeys,
+  injectAncestorOwnerColumns,
   toAccessor,
   toModelName,
 } from '@template/db';
@@ -38,7 +38,7 @@ export const validatePseudoRecordsPermission = async (
   const ownerLookup = makeAncestorOwnerLookupForContext(c);
   const preparedRecords = pseudoRecords.map((record) => ({ ...record }));
   await Promise.all(
-    preparedRecords.map((record) => injectAncestorOwnerKeys(modelName, record, ownerLookup)),
+    preparedRecords.map((record) => injectAncestorOwnerColumns(modelName, record, ownerLookup)),
   );
   await validateRecordsPermission(c.get('permix'), model, preparedRecords, action);
 };

@@ -1,9 +1,9 @@
-export * from './ancestorOwnerKeys';
+export * from './ancestorOwnerColumns';
 export * from './auditEnabledModels';
 export * from './discriminatorDefaults';
 export * from './dualPolymorphismIds';
 export {
-  emptyPartyKeyColumns,
+  emptyPartyFkColumns,
   type FalsePolymorphismRef,
   type FlexibleRef,
   isFalsePolymorphismRef,
@@ -12,7 +12,7 @@ export {
   type PolymorphicPartyOf,
   type PolymorphicValue,
   PolymorphismRegistry,
-  partyKeyColumns,
+  partyFkColumns,
   polymorphicAxis,
   polymorphicPartiesOf,
   polymorphismConfigForModel,

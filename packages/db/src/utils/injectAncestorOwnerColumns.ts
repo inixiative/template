@@ -6,17 +6,17 @@
  */
 import { db } from '@template/db/client';
 import {
-  ancestorOwnerKeyMappings,
-  axisInjectsAncestorOwnerKeys,
-  keysHeldOnAxis,
+  ancestorOwnerColumnMappings,
+  axisInjectsAncestorOwnerColumns,
+  fkColumnsHeldOnAxis,
   ownerAxisField,
-} from '@template/db/registries/ancestorOwnerKeys';
+} from '@template/db/registries/ancestorOwnerColumns';
 import {
   type PolymorphicValue,
   polymorphicAxis,
   polymorphismConfigForModel,
 } from '@template/db/registries/falsePolymorphism';
-import { polymorphicKeyColumn } from '@template/db/registries/polymorphicAxisPointsAt';
+import { polymorphicFkColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 
 type Row = Record<string, unknown>;
@@ -27,7 +27,7 @@ export type AncestorOwnerLookup = (
   column: string,
 ) => Row | null | Promise<Row | null>;
 
-// A tombstone still owns the keys of a persisted row.
+// A tombstone still owns the columns of a persisted row.
 const storedOwner: AncestorOwnerLookup = (model, id) =>
   id
     ? (db.withDeleted(() =>
@@ -35,22 +35,22 @@ const storedOwner: AncestorOwnerLookup = (model, id) =>
       ) as Promise<Row | null>)
     : null;
 
-export const injectAncestorOwnerKeys = async (
+export const injectAncestorOwnerColumns = async (
   model: ModelName,
   row: Row,
   lookup: AncestorOwnerLookup = storedOwner,
 ): Promise<void> => {
   for (const axis of polymorphismConfigForModel(model)?.axes ?? []) {
     const value = row[axis.field] as PolymorphicValue;
-    if (!axisInjectsAncestorOwnerKeys(axis, value)) continue;
-    const idColumn = polymorphicKeyColumn(model, axis.field, value);
+    if (!axisInjectsAncestorOwnerColumns(axis, value)) continue;
+    const idColumn = polymorphicFkColumn(model, axis.field, value);
     const ancestorId = idColumn ? row[idColumn] : null;
     const ancestorRow =
       idColumn && typeof ancestorId === 'string' ? await lookup(value, ancestorId, idColumn) : null;
     const held = ancestorRow
-      ? keysHeldOnAxis(value, polymorphicAxis(value, ownerAxisField), ancestorRow.ownerModel)
+      ? fkColumnsHeldOnAxis(value, polymorphicAxis(value, ownerAxisField), ancestorRow.ownerModel)
       : [];
-    for (const { fromColumn, toColumn } of ancestorOwnerKeyMappings(model, axis, value))
+    for (const { fromColumn, toColumn } of ancestorOwnerColumnMappings(model, axis, value))
       row[toColumn] = ancestorRow && held.includes(fromColumn) ? ancestorRow[fromColumn] : null;
   }
 };

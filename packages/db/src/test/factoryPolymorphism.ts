@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import { keysHeldOnAxis } from '@template/db/registries/ancestorOwnerKeys';
+import { fkColumnsHeldOnAxis } from '@template/db/registries/ancestorOwnerColumns';
 import {
   discriminatorDefault,
   discriminatorRequiresValue,
@@ -51,9 +51,10 @@ export const assertSelectedForeignKeys = (
       throw new Error(
         `${modelName} ${axis.field}=${String(value)} needs ${missing.join(', ')} — pass the ${String(value)}`,
       );
-    const heldKeys = keysHeldOnAxis(modelName, axis, value);
+    const heldFkColumns = fkColumnsHeldOnAxis(modelName, axis, value);
     const stray = [...new Set(Object.values(foreignKeysByValue).flat())].filter(
-      (foreignKey) => foreignKey && !heldKeys.includes(foreignKey) && fields[foreignKey] != null,
+      (foreignKey) =>
+        foreignKey && !heldFkColumns.includes(foreignKey) && fields[foreignKey] != null,
     );
     if (stray.length)
       throw new Error(

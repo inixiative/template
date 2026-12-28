@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { db, type OwnerKeys, wherePolymorphicPartyIsOneOf } from '@template/db';
+import { db, type OwnerIdsByModel, wherePolymorphicPartyIsOneOf } from '@template/db';
 import type { Prisma } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -16,7 +16,7 @@ import { mapKeys, upperFirst } from 'es-toolkit';
 const sides = ['source', 'target'] as const;
 const other = { source: 'target', target: 'source' } as const;
 
-describe('an inquiry receives the ancestor owner keys of the record each side names (Aron, 2026-11-16)', () => {
+describe('an inquiry receives the ancestor owner columns of the record each side names (Aron, 2026-11-16)', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
@@ -127,7 +127,7 @@ describe('an inquiry receives the ancestor owner keys of the record each side na
         ids[name] = (await inquiryOn(side, party)).id;
 
       const organizationId = w.organization.id;
-      const views: Record<string, { owner: OwnerKeys; holds: string[] }> = {
+      const views: Record<string, { owner: OwnerIdsByModel; holds: string[] }> = {
         organization: {
           owner: { Organization: organizationId, Space: null, User: null },
           holds: ['organization', 'organizationIntegration', 'organizationToken', 'project'],
@@ -161,7 +161,7 @@ describe('an inquiry receives the ancestor owner keys of the record each side na
 
       for (const [view, { owner, holds }] of Object.entries(views)) {
         const listedNames = await listed(
-          wherePolymorphicPartyIsOneOf('Inquiry', `${side}Model`, [{ ownerKeys: owner }]),
+          wherePolymorphicPartyIsOneOf('Inquiry', `${side}Model`, [{ ownerIdsByModel: owner }]),
         );
         expect({ view, listedNames }).toEqual({ view, listedNames: [...holds].sort() });
       }

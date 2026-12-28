@@ -33,9 +33,9 @@ export const ownerInverseCascadeWhere = (
   });
   if (!tiers.length) return null;
 
-  const ownerKeys = omitBy(ownerTierWhere(model, row), isNil);
+  const ownerColumns = omitBy(ownerTierWhere(model, row), isNil);
   return {
-    ...ownerKeys,
+    ...ownerColumns,
     ownerModel: { in: tiers },
   };
 };

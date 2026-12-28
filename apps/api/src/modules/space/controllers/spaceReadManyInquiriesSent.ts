@@ -18,7 +18,7 @@ export const spaceReadManyInquiriesSentController = makeController(
       where: {
         ...wherePolymorphicPartyIsOneOf('Inquiry', 'sourceModel', [
           {
-            ownerKeys: {
+            ownerIdsByModel: {
               Organization: space.organizationId,
               Space: space.id,
               User: null,

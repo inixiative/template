@@ -1,11 +1,11 @@
 import type { Condition } from '@inixiative/json-rules';
 import {
-  keysHeldOnAxis,
+  fkColumnsHeldOnAxis,
   type ModelName,
   type PolymorphicAxis,
   type PolymorphicValue,
   PolymorphismRegistry,
-  partyKeyColumns,
+  partyFkColumns,
   toModelName,
 } from '@template/db';
 import { fieldIs, fieldIsEmpty, fieldIsNotEmpty } from '@template/shared/rules';
@@ -28,12 +28,12 @@ const requiredForeignKey = (
 };
 
 const buildAxisRule = (model: ModelName, axis: PolymorphicAxis): Condition => {
-  const allFks = partyKeyColumns(axis);
+  const allFks = partyFkColumns(axis);
   const typeValues = Object.keys(axis.fkMap) as PolymorphicValue[];
 
   const branches = typeValues.map((typeValue) => {
     const requiredFks = axis.fkMap[typeValue] ?? [];
-    const heldFks = keysHeldOnAxis(model, axis, typeValue);
+    const heldFks = fkColumnsHeldOnAxis(model, axis, typeValue);
     const forbiddenFks = allFks.filter((fk: string) => !heldFks.includes(fk));
 
     const conditions: Condition[] = [
