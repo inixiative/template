@@ -5,7 +5,11 @@ import {
   buildToken,
   buildUser,
 } from '@template/db/test/factories';
-import { nextFactorySequenceNumber, resetSequence } from '@template/db/test/factory';
+import {
+  nextFactorySequenceNumber,
+  registeredDependencies,
+  resetSequence,
+} from '@template/db/test/factory';
 
 beforeEach(() => {
   resetSequence();
@@ -63,6 +67,14 @@ describe('registerFactory', () => {
       expect(token.organizationId).toBe(context.organizationUser!.organizationId);
       expect(context.user).toBeDefined();
       expect(context.organization).toBeDefined();
+    });
+
+    it('Session - creating its User leaves the User factory registered as it was', async () => {
+      const userDependencies = registeredDependencies('User');
+
+      await buildSession();
+
+      expect(registeredDependencies('User')).toBe(userDependencies);
     });
   });
 
