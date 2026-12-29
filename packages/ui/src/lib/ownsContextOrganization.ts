@@ -5,12 +5,12 @@
  * @uses primitive:authz
  */
 import type { NavItem } from '@template/ui/components/layout/navigationTypes';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
+import { tenantContextToPermissionCheckTarget } from '@template/ui/lib/tenantContextToPermissionCheckTarget';
 
 export const ownsContextOrganization: NonNullable<NavItem['access']> = (permissions, context) =>
   !!context.organization &&
   permissions.check(
-    ...permissionCheckTargetForTenantContext({
+    ...tenantContextToPermissionCheckTarget({
       type: 'organization',
       organization: context.organization,
     }),

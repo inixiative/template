@@ -27,7 +27,7 @@ import type {
   SettingExplicitTarget,
   SettingListQueryParams,
 } from '@template/ui/lib/settingContextQueries';
-import { settingTargetRecordForTenantContext } from '@template/ui/lib/settingTargetRecordForTenantContext';
+import { tenantContextToSettingTargetRecord } from '@template/ui/lib/tenantContextToSettingTargetRecord';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { lowerFirst, omit } from 'es-toolkit';
@@ -78,7 +78,7 @@ export const SettingTreeFields = ({
 
   const hydratedTarget = useMemo(() => {
     const record = context
-      ? settingTargetRecordForTenantContext(queries.resourceModel, context, auth)
+      ? tenantContextToSettingTargetRecord(queries.resourceModel, context, auth)
       : target?.record;
     return (
       record &&

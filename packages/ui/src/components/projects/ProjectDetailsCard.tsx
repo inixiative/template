@@ -19,8 +19,8 @@ import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/u
 import { describeError } from '@template/ui/lib/describeError';
 import {
   type ProjectRecord,
-  projectListQueryKeysForProject,
   projectReadQueryOptions,
+  projectToListQueryKeys,
   projectUpdateMutationFn,
 } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
@@ -51,7 +51,7 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
     mutationOptions: {
       onSuccess: () => {
         if (!project) return;
-        for (const queryKey of projectListQueryKeysForProject(project, auth))
+        for (const queryKey of projectToListQueryKeys(project, auth))
           void queryClient.invalidateQueries({ queryKey });
       },
     },

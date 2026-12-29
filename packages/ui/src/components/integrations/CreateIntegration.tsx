@@ -14,13 +14,13 @@ import {
   createOptimisticListTarget,
   useOptimisticMutation,
 } from '@template/ui/hooks/useOptimisticMutation';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import {
   type IntegrationProvider,
   integrationProviderEntry,
 } from '@template/ui/lib/integrationProviders';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type OwnerIntegrationFamily,
   ownerIntegrationFamiliesQueryOptions,
@@ -34,21 +34,21 @@ import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
 type CreateIntegrationProps = {
   context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+  ownerModel?: OwnerModel;
   provider: IntegrationProvider | null;
   onClose: () => void;
 };
 
 export const CreateIntegration = ({
   context,
-  ownership,
+  ownerModel,
   provider,
   onClose,
 }: CreateIntegrationProps) => {
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
-  const integrationQueries = integrationContextQueries(context, ownership);
+  const integrationQueries = integrationContextQueries(context, { ownerModel });
   const createMutation = useOptimisticMutation({
     mutationFn: integrationQueries.create.mutationFn,
     targets: [
@@ -77,7 +77,7 @@ export const CreateIntegration = ({
 
   return (
     <Skeleton
-      query={ownerIntegrationFamiliesQueryOptions(context, ownership)}
+      query={ownerIntegrationFamiliesQueryOptions(context, { ownerModel })}
       errorMessage="Integration families could not be loaded."
     >
       {(integrationFamilies) => {

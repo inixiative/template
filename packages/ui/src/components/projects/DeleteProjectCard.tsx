@@ -18,8 +18,8 @@ import { describeError } from '@template/ui/lib/describeError';
 import {
   type ProjectRecord,
   projectDeleteMutationFn,
-  projectListQueryKeysForProject,
   projectReadQueryOptions,
+  projectToListQueryKeys,
 } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
 
@@ -32,7 +32,7 @@ export const DeleteProjectCard = ({ project, onDeleted }: DeleteProjectCardProps
   const deleteMutation = useMutation({
     mutationFn: () => projectDeleteMutationFn({ path: { id: project.id } }),
     onSuccess: () => {
-      for (const queryKey of projectListQueryKeysForProject(project, auth))
+      for (const queryKey of projectToListQueryKeys(project, auth))
         void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({
         queryKey: [{ _id: 'integrationReadManyProjectIntegrations' }],

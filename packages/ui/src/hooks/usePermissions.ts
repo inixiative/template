@@ -5,48 +5,40 @@
  * @uses primitive:store, primitive:authz
  */
 import type { AccessorName } from '@template/db';
-import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
+import { polymorphicAxis, polymorphicPartyKey } from '@template/db/registries/falsePolymorphism';
+import { toModelName } from '@template/db/utils/modelNames';
 import {
-  isOwnedBy,
-  type OwnedRecordKeys,
-  ownerForTenantContext,
-  tenantOwnerScopeKey,
-} from '@template/ui/lib/tenantOwner';
+  authenticatedContextToOwnerColumns,
+  type OwnerColumns,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
+import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useCallback, useMemo } from 'react';
 
 export const usePermissions = (
   model: AccessorName,
-  record?: OwnedRecordKeys | null,
-  ownership?: MyMembershipOwnership,
+  record?: OwnerColumns<string> | null,
+  ownerModel?: OwnerModel,
 ) => {
   const auth = useAppStore((state) => state.auth);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const permissions = useAppStore((state) => state.permissions);
   const authUserId = auth.user?.id ?? null;
-  const ownedByMyMembership = ownership?.ownedByMyMembership;
+
+  const ownerAxis = useMemo(() => polymorphicAxis(toModelName(model), 'ownerModel'), [model]);
 
   const owner = useMemo(
-    () =>
-      ownerForTenantContext(
-        context,
-        authUserId,
-        ownedByMyMembership ? { ownedByMyMembership: true } : undefined,
-      ),
-    [context, authUserId, ownedByMyMembership],
+    () => authenticatedContextToOwnerColumns(context, authUserId, ownerModel),
+    [context, authUserId, ownerModel],
   );
 
-  const scopeKey = useMemo(
-    () =>
-      tenantOwnerScopeKey(
-        context,
-        authUserId,
-        ownedByMyMembership ? { ownedByMyMembership: true } : undefined,
-      ),
-    [context, authUserId, ownedByMyMembership],
-  );
+  const ownerKey = useMemo(() => {
+    const key = polymorphicPartyKey(ownerAxis, owner);
+    if (!key) throw new Error(`Missing ownerKey for ${model}`);
+    return key;
+  }, [model, ownerAxis, owner]);
 
   const canCreate = permissions.check(
     model,
@@ -54,13 +46,16 @@ export const usePermissions = (
     'create',
   );
 
-  const isOwnedRecord = useCallback((row: OwnedRecordKeys) => isOwnedBy(row, owner), [owner]);
+  const isOwnedRecord = useCallback(
+    (row: OwnerColumns<string>) => polymorphicPartyKey(ownerAxis, row) === ownerKey,
+    [ownerAxis, ownerKey],
+  );
 
   const canManageRecord = useCallback(
-    (row: OwnedRecordKeys) =>
-      isOwnedBy(row, owner) &&
+    (row: OwnerColumns<string>) =>
+      isOwnedRecord(row) &&
       permissions.check(model, hydrateOwnedRecordForPermissions(row, auth, context), 'manage'),
-    [model, owner, auth, context, permissions],
+    [model, isOwnedRecord, auth, context, permissions],
   );
 
   const isOwned = record ? isOwnedRecord(record) : false;
@@ -69,7 +64,7 @@ export const usePermissions = (
   return {
     context,
     owner,
-    scopeKey,
+    ownerKey,
     canCreate,
     isOwned,
     canManage,

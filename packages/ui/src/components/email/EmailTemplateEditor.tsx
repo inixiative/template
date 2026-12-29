@@ -69,7 +69,7 @@ export const EmailTemplateEditor = ({
   onDeleted,
   onCancelDraft,
 }: EmailTemplateEditorProps) => {
-  const { context, owner, scopeKey, isOwned, canCreate, canManage } = usePermissions(
+  const { context, owner, ownerKey, isOwned, canCreate, canManage } = usePermissions(
     'emailTemplate',
     template,
   );
@@ -77,8 +77,8 @@ export const EmailTemplateEditor = ({
 
   const isNew = !template;
   const key = useMemo<EditorKeyOf<'emailTemplate'>>(
-    () => ({ ownerId: scopeKey, id: template?.id ?? EDITOR_DRAFT }),
-    [scopeKey, template?.id],
+    () => ({ ownerId: ownerKey, id: template?.id ?? EDITOR_DRAFT }),
+    [ownerKey, template?.id],
   );
   const baseline = useMemo(() => toDraft(template), [template]);
   const editor = useEditor('emailTemplate', key, baseline);

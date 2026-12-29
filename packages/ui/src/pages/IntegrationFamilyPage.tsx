@@ -23,6 +23,11 @@ import {
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useLoadedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import {
+  authenticatedContextToMembershipOwnerModel,
+  authenticatedContextToTenantOwnerModel,
+  isMembershipOwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { describeError } from '@template/ui/lib/describeError';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
@@ -31,8 +36,6 @@ import type { IntegrationProvider } from '@template/ui/lib/integrationProviders'
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
-
-const membershipOwnerModels: string[] = ['OrganizationUser', 'SpaceUser'];
 
 type NewIntegration = Pick<
   MeCreateIntegrationData['body'],
@@ -48,9 +51,10 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const [addingProvider, setAddingProvider] = useState<IntegrationProvider | null>(null);
 
-  const memberQueries = integrationContextQueries(context, {
-    ownedByMyMembership: membershipOwnerModels.includes(integrationFamily.ownerModel),
-  });
+  const ownerModel = isMembershipOwnerModel(integrationFamily.ownerModel)
+    ? (authenticatedContextToMembershipOwnerModel(context) ?? undefined)
+    : authenticatedContextToTenantOwnerModel(context);
+  const memberQueries = integrationContextQueries(context, { ownerModel });
   const memberListQuery: IntegrationListQuery = {
     pageSize: 1000,
     searchFields: { integrationFamily: { id: { equals: integrationFamily.id } } },

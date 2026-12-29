@@ -545,7 +545,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Declarative Navigation System** - Navigation config files organized by context (user/org/space/public) and feature (dashboard/settings/communications). Each nav item declares path, label, icon, and required permissions. Menu items automatically filtered based on user permissions and current context. Config reusable across web/admin/superadmin apps with context-specific overrides
 
-- ✅ **Context-Aware Routing** - Routes automatically include current context params (`?org=`, `?space=`). Navigate to organization settings and URL becomes `/settings?org=orgId`. Switch organizations and all links update automatically. `permissionCheckTargetForTenantContext()` generates params for any route based on current state
+- ✅ **Context-Aware Routing** - Routes automatically include current context params (`?org=`, `?space=`). Navigate to organization settings and URL becomes `/settings?org=orgId`. Switch organizations and all links update automatically. `tenantContextToPermissionCheckTarget()` generates params for any route based on current state
 
 - ✅ **Zustand State Management** - Modular store slices manage distinct concerns: **auth** (user/JWT/spoof), **tenant** (org/space context), **permissions** (`@inixiative/permissions` client cache), **navigation** (breadcrumbs/menu/flow state), **ui** (theme/modals/toasts), **editors** (typed editor registry reconciling in-flight saves with secret guard), and **queryClientAndWebsocket** (TanStack Query client, error guidance routing, and WebSocket lifecycle). Slice factories enable isolated testing without circular dependencies
 

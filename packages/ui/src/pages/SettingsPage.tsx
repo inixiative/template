@@ -7,6 +7,7 @@
 import { Page } from '@template/ui/components';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useHasTenantMembership } from '@template/ui/hooks';
+import { authenticatedContextToMembershipOwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
@@ -16,15 +17,16 @@ const membershipTitle = (context: AuthenticatedContext) =>
 export const SettingsPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const hasMembership = useHasTenantMembership(context);
+  const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context);
 
   return (
     <Page title="Settings" description="Settings for where you are">
       <div className="max-w-2xl space-y-6">
         <SettingTreeView context={context} hideWhenEmpty={false} />
-        {hasMembership ? (
+        {hasMembership && membershipOwnerModel ? (
           <SettingTreeView
             context={context}
-            ownership={{ ownedByMyMembership: true }}
+            ownerModel={membershipOwnerModel}
             title={membershipTitle(context)}
             description="Your own settings as a member here."
           />

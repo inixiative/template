@@ -13,7 +13,7 @@ import {
   type EmailTemplatePreviewBody,
   emailTemplateQueries,
 } from '@template/ui/lib/email/emailTemplateQueries';
-import { hasAuthenticatedContext } from '@template/ui/lib/tenantOwner';
+import { isAuthenticatedTenantContext } from '@template/ui/lib/tenantContext';
 import { useAppStore } from '@template/ui/store';
 import { useMemo } from 'react';
 
@@ -115,7 +115,7 @@ export const EmailPreview = ({ draft }: EmailPreviewProps) => {
   );
   const debouncedDraft = useDebounce(normalizedDraft, 300);
 
-  const previewSlot = hasAuthenticatedContext(context, authUserId)
+  const previewSlot = isAuthenticatedTenantContext(context, authUserId)
     ? emailTemplateQueries(context).preview(debouncedDraft)
     : null;
 

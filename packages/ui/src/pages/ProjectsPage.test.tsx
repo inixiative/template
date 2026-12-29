@@ -29,9 +29,9 @@ import { organizationReadManyProjectsQueryKey } from '@template/sdk';
 import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import type { SettingCatalog } from '@template/shared/settings';
 import {
-  connectableIntegrationScopesForProject,
   type ProjectRecord,
   projectReadQueryOptions,
+  projectToConnectableIntegrationScopes,
 } from '@template/ui/lib/projectContextQueries';
 import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
@@ -438,7 +438,7 @@ test('only personal projects belonging to the actor offer their integrations', a
     spaceUsers: null,
   };
   const scopes = async (userId: string) =>
-    connectableIntegrationScopesForProject(
+    projectToConnectableIntegrationScopes(
       await buildProjectRecord('Personal', { ownerModel: 'User', userId }),
       auth,
     ).map((scope) => scope.ownerModel);

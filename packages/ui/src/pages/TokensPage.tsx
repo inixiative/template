@@ -30,8 +30,11 @@ import {
   usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
+import {
+  authenticatedContextToMembershipOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { tokenContextQueries } from '@template/ui/lib/tokenContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -42,7 +45,7 @@ type CreatedToken = Token & { key: string };
 
 type TokenSectionProps = {
   context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+  ownerModel?: OwnerModel;
   title?: string;
   description?: string;
   sectionKey: string;
@@ -50,7 +53,7 @@ type TokenSectionProps = {
 
 const TokenSection = ({
   context,
-  ownership,
+  ownerModel,
   title,
   description,
   sectionKey,
@@ -60,7 +63,7 @@ const TokenSection = ({
   );
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
-  const tokenQueries = tokenContextQueries(context, ownership);
+  const tokenQueries = tokenContextQueries(context, { ownerModel });
   const paginatedTokens = usePaginatedData(tokenQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
@@ -227,15 +230,16 @@ export const TokensPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
   const hasMembership = useHasTenantMembership(context);
+  const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context);
 
   return (
     <Page title="API tokens" description="Create and manage API tokens for programmatic access">
       {tenant ? (
         <div className="space-y-6">
-          {hasMembership ? (
+          {hasMembership && membershipOwnerModel ? (
             <TokenSection
               context={context}
-              ownership={{ ownedByMyMembership: true }}
+              ownerModel={membershipOwnerModel}
               sectionKey="member"
               title={`Yours in ${tenant.name}`}
               description={`Tokens that act as you within ${tenant.name}. Only you and its owners see them.`}

@@ -9,7 +9,7 @@ import { hydrateSpaceForPermissions } from '@template/ui/lib/hydrateRecordForPer
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 
-export const permissionCheckTargetForTenantContext = (
+export const tenantContextToPermissionCheckTarget = (
   context: TenantContext,
 ): readonly [AccessorName, HydratedRecord] => {
   const { auth } = useAppStore.getState();

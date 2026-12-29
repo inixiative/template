@@ -19,9 +19,13 @@ import {
 } from '@template/ui/components/primitives';
 import { CreateProjectModal } from '@template/ui/components/projects/CreateProjectModal';
 import { useHasTenantMembership, usePaginatedData } from '@template/ui/hooks';
+import {
+  authenticatedContextToMembershipOwnerModel,
+  authenticatedContextToOwnerColumns,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type ProjectCreateBody,
   type ProjectRecord,
@@ -33,7 +37,7 @@ import { useMemo, useState } from 'react';
 
 type ProjectOwnerSectionProps = {
   context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+  ownerModel?: OwnerModel;
   sectionKey: string;
   title: string;
   description: string;
@@ -42,7 +46,7 @@ type ProjectOwnerSectionProps = {
 
 const ProjectOwnerSection = ({
   context,
-  ownership,
+  ownerModel,
   sectionKey,
   title,
   description,
@@ -54,24 +58,16 @@ const ProjectOwnerSection = ({
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const queries = useMemo(() => projectContextQueries(context, ownership), [context, ownership]);
+  const queries = useMemo(
+    () => projectContextQueries(context, { ownerModel }),
+    [context, ownerModel],
+  );
   const paginatedProjects = usePaginatedData(queries.readMany);
 
   const canCreate = useMemo(() => {
-    const ownerModel = queries.owner.ownerModel;
-    const syntheticCandidate: Record<string, unknown> = {
+    const syntheticCandidate = {
       id: '',
-      ownerModel,
-      userId:
-        ownerModel === 'User' || ownerModel === 'OrganizationUser' || ownerModel === 'SpaceUser'
-          ? (auth.user?.id ?? null)
-          : null,
-      organizationId:
-        ownerModel === 'User'
-          ? null
-          : (context.organization?.id ?? context.space?.organizationId ?? null),
-      spaceId:
-        ownerModel === 'Space' || ownerModel === 'SpaceUser' ? (context.space?.id ?? null) : null,
+      ...authenticatedContextToOwnerColumns(context, auth.user?.id ?? null, ownerModel),
     };
     const hydrated = hydrateSettingTargetForPermissions(
       'Project',
@@ -80,7 +76,7 @@ const ProjectOwnerSection = ({
       context,
     );
     return permissions.check('project', hydrated, 'create');
-  }, [queries.owner.ownerModel, auth, context, permissions]);
+  }, [ownerModel, auth, context, permissions]);
 
   const createMutation = useMutation({
     mutationFn: (body: ProjectCreateBody) => queries.create.mutationFn({ body }),
@@ -158,8 +154,6 @@ const ProjectOwnerSection = ({
   );
 };
 
-const memberOwnership: MyMembershipOwnership = { ownedByMyMembership: true };
-
 export type ProjectsPageProps = {
   onOpenProject?: (project: ProjectRecord) => void;
 };
@@ -178,6 +172,7 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
   );
   const tenant = context.space ?? context.organization;
   const hasMembership = useHasTenantMembership(context);
+  const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context) ?? undefined;
 
   const handleOpenProject = (project: ProjectRecord) => {
     if (onOpenProject) {
@@ -211,7 +206,7 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
             <ProjectOwnerSection
               key={tenant.id}
               context={context}
-              ownership={memberOwnership}
+              ownerModel={membershipOwnerModel}
               sectionKey="member"
               title={`Yours in ${tenant.name}`}
               description={`Projects owned by you within ${tenant.name}.`}

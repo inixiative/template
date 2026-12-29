@@ -19,12 +19,12 @@ import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
 import { usePermissions } from '@template/ui/hooks/usePermissions';
 import { emailComponentQueries } from '@template/ui/lib/email/emailComponentQueries';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
-import { hasAuthenticatedContext, tenantOwnerScopeKey } from '@template/ui/lib/tenantOwner';
+import { isAuthenticatedTenantContext, tenantContextToKey } from '@template/ui/lib/tenantContext';
 import { EDITOR_DRAFT, editorKey, useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
 const EmailComponentsWorkspace = () => {
-  const { context, scopeKey, canCreate, isOwnedRecord, canManageRecord } =
+  const { context, ownerKey, canCreate, isOwnedRecord, canManageRecord } =
     usePermissions('emailComponent');
   const editorRecords = useAppStore((state) => state.editors.emailComponent.records);
   const queries = emailComponentQueries(context);
@@ -32,7 +32,7 @@ const EmailComponentsWorkspace = () => {
   const [selectedId, setSelectedId] = useState<string>();
   const [isCreating, setIsCreating] = useState(false);
 
-  const draftKey = editorKey({ ownerId: scopeKey, id: EDITOR_DRAFT });
+  const draftKey = editorKey({ ownerId: ownerKey, id: EDITOR_DRAFT });
   const hasNewDraft = Boolean(editorRecords[draftKey]?.isDirty);
   const creating = isCreating && canCreate;
   const showNewDraftItem = canCreate && (creating || hasNewDraft);
@@ -129,7 +129,7 @@ const EmailComponentsWorkspace = () => {
                       ? component.locale
                       : `${component.locale} · Inherited (${ownerLabel})`;
                     const isDirty = Boolean(
-                      editorRecords[editorKey({ ownerId: scopeKey, id: component.id })]?.isDirty,
+                      editorRecords[editorKey({ ownerId: ownerKey, id: component.id })]?.isDirty,
                     );
                     return (
                       <Button
@@ -174,7 +174,7 @@ export const EmailComponentsPage = () => {
   const context = useAppStore((state) => state.tenant.context);
   const authUserId = useAppStore((state) => state.auth.user?.id ?? null);
 
-  if (!hasAuthenticatedContext(context, authUserId)) {
+  if (!isAuthenticatedTenantContext(context, authUserId)) {
     return (
       <Page title="Email components" className="max-w-screen-2xl">
         <Card>
@@ -188,9 +188,5 @@ export const EmailComponentsPage = () => {
     );
   }
 
-  return (
-    <EmailComponentsWorkspace
-      key={`${tenantOwnerScopeKey(context, authUserId)}:${authUserId ?? ''}`}
-    />
-  );
+  return <EmailComponentsWorkspace key={tenantContextToKey(context, authUserId)} />;
 };

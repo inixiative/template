@@ -41,14 +41,14 @@ import {
 import type { SettingResourceModelName, SettingUpsertDraftItem } from '@template/shared/settings';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import {
+  contextTypeToOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
-import {
-  type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
-} from '@template/ui/lib/myMembership';
+import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 
 export type SettingListQueryParams = NonNullable<MeReadManySettingsData['query']>;
 type ReadManyOptions = Parameters<typeof meReadManySettings>[0];
@@ -84,9 +84,10 @@ const buildSettingQueries = (
 export type ResourceSettingQueries = ReturnType<typeof buildSettingQueries>;
 
 /** Tenant-context setting queries for User (me), Organization, OrganizationUser, Space, and SpaceUser. */
-export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()({
-  user: () =>
-    buildSettingQueries(
+export const settingContextQueries = makeContextQueries<{ ownerModel?: OwnerModel }>()({
+  user: (_args, options) => {
+    contextTypeToOwnerModel('user', options?.ownerModel);
+    return buildSettingQueries(
       'User',
       (query) => meReadManySettingsQueryKey({ query }),
       (opts) => meReadManySettings({ ...opts, throwOnError: true }),
@@ -96,9 +97,10 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
           body: opts.body as UpdateManySdkBody,
           throwOnError: true,
         }),
-    ),
-  organization: ({ organization }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+    );
+  },
+  organization: ({ organization }, options) => {
+    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
       const path = { id: organization.id };
       return buildSettingQueries(
         'Organization',
@@ -127,8 +129,8 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
         }),
     );
   },
-  space: ({ space }, ownership) => {
-    if (!ownership?.ownedByMyMembership) {
+  space: ({ space }, options) => {
+    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
       const path = { id: space.id };
       return buildSettingQueries(
         'Space',
@@ -160,7 +162,7 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
 });
 
 /** Explicit-target setting queries for Project, Integration, ProjectIntegration, and IntegrationFamily. */
-export const settingQueriesForTarget = (target: SettingExplicitTarget): ResourceSettingQueries => {
+export const settingTargetToQueries = (target: SettingExplicitTarget): ResourceSettingQueries => {
   const path = { id: target.id };
   switch (target.model) {
     case 'Project':

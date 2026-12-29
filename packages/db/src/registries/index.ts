@@ -15,6 +15,7 @@ export {
   partyFkColumns,
   polymorphicAxis,
   polymorphicPartiesOf,
+  polymorphicPartyKey,
   polymorphismConfigForModel,
 } from './falsePolymorphism';
 export * from './fieldRegistry';
