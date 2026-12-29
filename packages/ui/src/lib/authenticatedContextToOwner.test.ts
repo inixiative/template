@@ -2,12 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import {
   authenticatedContextToMembershipOwnerModel,
   authenticatedContextToOwnerColumns,
-  authenticatedContextToOwnerModels,
   authenticatedContextToTenantOwnerModel,
   contextTypeToOwnerModel,
   isMembershipOwnerModel,
-  isOwnedBy,
-  isTenantOwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 
@@ -23,17 +20,7 @@ const space = {
 } as Space;
 
 describe('authenticatedContextToOwner', () => {
-  it('maps owner models and classifies tenant vs membership owner models', () => {
-    expect(authenticatedContextToOwnerModels({ type: 'user' })).toEqual(['User']);
-    expect(authenticatedContextToOwnerModels({ type: 'organization', organization })).toEqual([
-      'Organization',
-      'OrganizationUser',
-    ]);
-    expect(authenticatedContextToOwnerModels({ type: 'space', organization, space })).toEqual([
-      'Space',
-      'SpaceUser',
-    ]);
-
+  it('maps owner models and classifies membership owner models', () => {
     expect(authenticatedContextToTenantOwnerModel({ type: 'user' })).toBe('User');
     expect(authenticatedContextToTenantOwnerModel({ type: 'organization', organization })).toBe(
       'Organization',
@@ -55,13 +42,6 @@ describe('authenticatedContextToOwner', () => {
     expect(contextTypeToOwnerModel('organization', 'OrganizationUser')).toBe('OrganizationUser');
     expect(contextTypeToOwnerModel('space')).toBe('Space');
     expect(contextTypeToOwnerModel('space', 'SpaceUser')).toBe('SpaceUser');
-
-    expect(isTenantOwnerModel('User')).toBe(true);
-    expect(isTenantOwnerModel('Organization')).toBe(true);
-    expect(isTenantOwnerModel('Space')).toBe(true);
-    expect(isTenantOwnerModel('OrganizationUser')).toBe(false);
-    expect(isTenantOwnerModel('SpaceUser')).toBe(false);
-    expect(isTenantOwnerModel(undefined)).toBe(false);
 
     expect(isMembershipOwnerModel('OrganizationUser')).toBe(true);
     expect(isMembershipOwnerModel('SpaceUser')).toBe(true);
@@ -140,56 +120,5 @@ describe('authenticatedContextToOwner', () => {
         'Organization',
       ),
     ).toThrow("Owner model 'Organization' is not valid for tenant context 'space'");
-  });
-
-  it('matches ownership across ownerModel and all foreign keys', () => {
-    const orgOwner = authenticatedContextToOwnerColumns(
-      { type: 'organization', organization },
-      'user-1',
-    );
-    expect(isOwnedBy({ ownerModel: 'Organization', organizationId: 'org-1' }, orgOwner)).toBe(true);
-    expect(isOwnedBy({ ownerModel: 'Organization', organizationId: 'org-2' }, orgOwner)).toBe(
-      false,
-    );
-    expect(
-      isOwnedBy(
-        { ownerModel: 'default', organizationId: null, spaceId: null, userId: null },
-        orgOwner,
-      ),
-    ).toBe(false);
-    expect(
-      isOwnedBy(
-        { ownerModel: 'Organization', organizationId: 'org-1', spaceId: null, userId: null },
-        { ownerModel: 'Organization', organizationId: 'org-1' },
-      ),
-    ).toBe(true);
-
-    const spaceMemberOwner = authenticatedContextToOwnerColumns(
-      { type: 'space', organization, space },
-      'user-1',
-      'SpaceUser',
-    );
-    expect(
-      isOwnedBy(
-        {
-          ownerModel: 'SpaceUser',
-          organizationId: 'org-1',
-          spaceId: 'space-1',
-          userId: 'user-1',
-        },
-        spaceMemberOwner,
-      ),
-    ).toBe(true);
-    expect(
-      isOwnedBy(
-        {
-          ownerModel: 'SpaceUser',
-          organizationId: 'org-1',
-          spaceId: 'space-1',
-          userId: 'user-2',
-        },
-        spaceMemberOwner,
-      ),
-    ).toBe(false);
   });
 });

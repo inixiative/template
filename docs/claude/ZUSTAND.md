@@ -433,14 +433,14 @@ Every entry is addressed by a deterministic composite `EditorKey`:
 import { EDITOR_DRAFT, editorKey } from '@template/ui/store';
 
 // Existing record
-const existingKey = { ownerId: organization.id, id: template.id };
+const existingKey = { ownerKey, id: template.id };
 
 // New unsaved draft scoped to its owner (and typed polymorphic/junction party)
-const draftKey = { ownerId: organization.id, id: EDITOR_DRAFT };
-const inquirySourceKey = { ownerId: organization.id, id: inquiry.id, party: 'source' };
+const draftKey = { ownerKey, id: EDITOR_DRAFT };
+const inquirySourceKey = { ownerKey, id: inquiry.id, party: 'source' };
 ```
 
-`editorKey(key)` serializes `[kind, ownerId, recordId, party]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and parties without colliding with UUIDv7 record IDs. When an editor's model is registered in `PolymorphismRegistry`, `party` narrows automatically to `PolymorphicPartyOf<Model>` (e.g., `'source' | 'target'` on `Inquiry`).
+`editorKey(key)` serializes `[kind, ownerKey, recordId, party]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and parties without colliding with UUIDv7 record IDs. When an editor's model is registered in `PolymorphismRegistry`, `party` narrows automatically to `PolymorphicPartyOf<Model>` (e.g., `'source' | 'target'` on `Inquiry`).
 
 ### Single-Source Registry & Secret Rejection
 

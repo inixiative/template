@@ -32,8 +32,8 @@ const toDraft = (component?: EmailComponentRecord): ComponentDraft =>
 
 export type EmailComponentEditorProps = {
   component?: EmailComponentRecord;
-  onCreated?: (id: string) => void;
-  onDeleted?: () => void;
+  onCreated?: (record: EmailComponentRecord) => void;
+  onDeleted?: (id: string) => void;
   onCancelDraft?: () => void;
 };
 
@@ -43,14 +43,12 @@ export const EmailComponentEditor = ({
   onDeleted,
   onCancelDraft,
 }: EmailComponentEditorProps) => {
-  const { owner, ownerKey, isOwned, canCreate, canManage } = usePermissions(
-    'emailComponent',
-    component,
-  );
+  const permissions = usePermissions('emailComponent', component);
+  const { owner, ownerKey, isOwned, canCreate, canManage } = permissions;
 
   const isNew = !component;
   const key = useMemo<EditorKeyOf<'emailComponent'>>(
-    () => ({ ownerId: ownerKey, id: component?.id ?? EDITOR_DRAFT }),
+    () => ({ ownerKey, id: component?.id ?? EDITOR_DRAFT }),
     [ownerKey, component?.id],
   );
   const baseline = useMemo(() => toDraft(component), [component]);
@@ -82,12 +80,14 @@ export const EmailComponentEditor = ({
               model="emailComponent"
               record={component}
               editor={editor}
-              isCustomizing={isCustomizing}
+              permissions={permissions}
+              isOverride={isOverride}
+              isEditing={isEditing}
               onCustomize={() => setIsCustomizing(true)}
               onCancel={isOverride ? () => setIsCustomizing(false) : onCancelDraft}
-              onCreated={(id) => {
+              onCreated={(created) => {
                 setIsCustomizing(false);
-                onCreated?.(id);
+                onCreated?.(created);
               }}
               onDeleted={onDeleted}
               onError={setError}

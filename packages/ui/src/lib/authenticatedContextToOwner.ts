@@ -20,7 +20,7 @@ export type OwnerColumns<M extends string = OwnerModel> = {
   spaceId?: string | null;
 };
 
-export const OWNER_MODELS_BY_TENANT_CONTEXT = {
+const OWNER_MODELS_BY_TENANT_CONTEXT = {
   user: { tenant: 'User', membership: null },
   organization: { tenant: 'Organization', membership: 'OrganizationUser' },
   space: { tenant: 'Space', membership: 'SpaceUser' },
@@ -30,26 +30,10 @@ type ContextTypeToOwnerModel<T extends AuthenticatedContext['type']> = NonNullab
   (typeof OWNER_MODELS_BY_TENANT_CONTEXT)[T]['tenant' | 'membership']
 >;
 
-export const isTenantOwnerModel = (ownerModel?: string | null): ownerModel is TenantOwnerModel =>
-  ownerModel === 'User' || ownerModel === 'Organization' || ownerModel === 'Space';
-
 export const isMembershipOwnerModel = (
   ownerModel?: string | null,
 ): ownerModel is MembershipOwnerModel =>
   ownerModel === 'OrganizationUser' || ownerModel === 'SpaceUser';
-
-export const isOwnedBy = (record: OwnerColumns<string>, owner: OwnerColumns): boolean =>
-  record.ownerModel === owner.ownerModel &&
-  (record.organizationId ?? null) === (owner.organizationId ?? null) &&
-  (record.spaceId ?? null) === (owner.spaceId ?? null) &&
-  (record.userId ?? null) === (owner.userId ?? null);
-
-export const authenticatedContextToOwnerModels = (
-  context: AuthenticatedContext,
-): readonly OwnerModel[] => {
-  const entry = OWNER_MODELS_BY_TENANT_CONTEXT[context.type];
-  return compact([entry.tenant, entry.membership]);
-};
 
 export const authenticatedContextToTenantOwnerModel = (
   context: AuthenticatedContext,

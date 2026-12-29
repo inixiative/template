@@ -58,8 +58,8 @@ const toDraft = (template?: EmailTemplateRecord): TemplateDraft =>
 
 export type EmailTemplateEditorProps = {
   template?: EmailTemplateRecord;
-  onCreated?: (id: string) => void;
-  onDeleted?: () => void;
+  onCreated?: (record: EmailTemplateRecord) => void;
+  onDeleted?: (id: string) => void;
   onCancelDraft?: () => void;
 };
 
@@ -69,15 +69,13 @@ export const EmailTemplateEditor = ({
   onDeleted,
   onCancelDraft,
 }: EmailTemplateEditorProps) => {
-  const { context, owner, ownerKey, isOwned, canCreate, canManage } = usePermissions(
-    'emailTemplate',
-    template,
-  );
+  const permissions = usePermissions('emailTemplate', template);
+  const { context, owner, ownerKey, isOwned, canCreate, canManage } = permissions;
   const queries = emailTemplateQueries(context);
 
   const isNew = !template;
   const key = useMemo<EditorKeyOf<'emailTemplate'>>(
-    () => ({ ownerId: ownerKey, id: template?.id ?? EDITOR_DRAFT }),
+    () => ({ ownerKey, id: template?.id ?? EDITOR_DRAFT }),
     [ownerKey, template?.id],
   );
   const baseline = useMemo(() => toDraft(template), [template]);
@@ -149,12 +147,14 @@ export const EmailTemplateEditor = ({
               model="emailTemplate"
               record={template}
               editor={editor}
-              isCustomizing={isCustomizing}
+              permissions={permissions}
+              isOverride={isOverride}
+              isEditing={isEditing}
               onCustomize={() => setIsCustomizing(true)}
               onCancel={isOverride ? () => setIsCustomizing(false) : onCancelDraft}
-              onCreated={(id) => {
+              onCreated={(created) => {
                 setIsCustomizing(false);
-                onCreated?.(id);
+                onCreated?.(created);
               }}
               onDeleted={onDeleted}
               onError={setError}

@@ -468,7 +468,7 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
     store
       .getState()
       .editors.emailTemplate.update(
-        { ownerId: 'org-1', id: EDITOR_DRAFT },
+        { ownerKey: 'owner:Organization:organizationId:org-1', id: EDITOR_DRAFT },
         { subject: 'Draft' },
         { baseline: { slug: 'welcome', name: 'Welcome', subject: '', mjml: '' } },
       );

@@ -70,11 +70,11 @@ export const useEditor = <K extends EditorName>(
 
   const stableKey = useMemo<EditorKeyOf<K>>(
     () => ({
-      ownerId: key.ownerId,
+      ownerKey: key.ownerKey,
       id: key.id,
       ...(key.party !== undefined ? { party: key.party } : {}),
     }),
-    [key.ownerId, key.id, key.party],
+    [key.ownerKey, key.id, key.party],
   );
   const serializedKey = useMemo(() => editorKey(stableKey), [stableKey]);
   const entry = useAppStore(
