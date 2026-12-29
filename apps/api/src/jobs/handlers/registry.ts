@@ -17,6 +17,7 @@ import {
   reconcileCustomerRelationshipSegments,
 } from '#/jobs/handlers/reconcileCustomerRelationshipSegments';
 import { reconcileEveryHealthyDynamicSegment } from '#/jobs/handlers/reconcileEveryHealthyDynamicSegment';
+import { reconcileExpiredArtifactBindings } from '#/jobs/handlers/reconcileExpiredArtifactBindings';
 import { type ReconcileSegmentPayload, reconcileSegment } from '#/jobs/handlers/reconcileSegment';
 import {
   type RefreshRollingCachePayload,
@@ -39,6 +40,7 @@ export const JobHandlerName = {
   reconcileSegment: 'reconcileSegment',
   reconcileCustomerRelationshipSegments: 'reconcileCustomerRelationshipSegments',
   reconcileEveryHealthyDynamicSegment: 'reconcileEveryHealthyDynamicSegment',
+  reconcileExpiredArtifactBindings: 'reconcileExpiredArtifactBindings',
   recomputeEmailDependents: 'recomputeEmailDependents',
   coordinateRollingCaches: 'coordinateRollingCaches',
   refreshRollingCache: 'refreshRollingCache',
@@ -56,6 +58,7 @@ export type JobPayloads = {
   reconcileSegment: ReconcileSegmentPayload;
   reconcileCustomerRelationshipSegments: ReconcileCustomerRelationshipSegmentsPayload;
   reconcileEveryHealthyDynamicSegment: undefined;
+  reconcileExpiredArtifactBindings: undefined;
   recomputeEmailDependents: RecomputeEmailDependentsPayload;
   coordinateRollingCaches: undefined;
   refreshRollingCache: RefreshRollingCachePayload;
@@ -75,6 +78,7 @@ export const jobHandlers: JobHandlers = {
   reconcileSegment,
   reconcileCustomerRelationshipSegments,
   reconcileEveryHealthyDynamicSegment,
+  reconcileExpiredArtifactBindings,
   recomputeEmailDependents,
   coordinateRollingCaches,
   refreshRollingCache,

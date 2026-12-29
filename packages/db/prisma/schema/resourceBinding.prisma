@@ -16,10 +16,11 @@ model ResourceBinding {
   space            Space?            @relation("ResourceBindingOwnerSpace", fields: [organizationId, spaceId], references: [organizationId, id], onDelete: Cascade)
   spaceUser        SpaceUser?        @relation("ResourceBindingOwnerSpaceUser", fields: [organizationId, spaceId, userId], references: [organizationId, spaceId, userId], onDelete: Cascade)
 
-  // Source (required, immutable)
+  // Source (required; sourceModel/url immutable; sourceArtifactId shifts in place on copy-on-revoke)
   sourceModel      ResourceBindingSourceModel
   sourceArtifactId String?                    @db.VarChar(36)
   sourceArtifact   Artifact?                  @relation(fields: [sourceArtifactId], references: [id])
+  sourceDeletedAt  DateTime?
   url              String?
 
   // Target (nullable, immutable) — null represents a targetless tracking / retention binding without a slot

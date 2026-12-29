@@ -4,10 +4,12 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, mutex, primitive:authz
  */
-import { db } from '@template/db';
-import type { Artifact } from '@template/db/generated/client/client';
+import { db, type HydratedRecord, hydrateMany } from '@template/db';
+import type { Artifact, Prisma } from '@template/db/generated/client/client';
 import { ArtifactKind, FileVersionStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
+import { artifactMinimumReadableVersion } from '@template/permissions/rebac/artifactAccess';
+import { ARTIFACT_MAX_DEPTH, isContainerKind } from '@template/shared/artifact';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
   artifactPseudoRecord,
@@ -24,10 +26,48 @@ type CopyArtifactInput =
   | { source: Artifact; targetContainerArtifactId: string; name?: string; includeHistory?: boolean }
   | { source: Artifact; owner: OwnerRef; name?: string; includeHistory?: boolean };
 
+export type CopyArtifactIntoOptions = {
+  name?: string;
+  minimumReadableVersion?: number;
+  maxVersion?: number;
+  confirmedAtLte?: Date;
+  includeHistory?: boolean;
+  recursive?: {
+    permix: Permix;
+    bridgeData?: Record<string, Record<string, unknown>[]>;
+    hydratedById?: Map<string, HydratedRecord>;
+    depth?: number;
+    visitedIds?: Set<string>;
+  };
+};
+
+const readableFileVersionWhere = (
+  artifactId: string,
+  options?: CopyArtifactIntoOptions,
+): Prisma.FileVersionWhereInput => {
+  const minimumReadableVersion = options?.minimumReadableVersion ?? 1;
+  return {
+    artifactId,
+    status: FileVersionStatus.active,
+    version: {
+      gte: minimumReadableVersion,
+      ...(options?.maxVersion !== undefined ? { lte: options.maxVersion } : {}),
+    },
+    ...(options?.confirmedAtLte
+      ? {
+          OR: [
+            { confirmedAt: { lte: options.confirmedAtLte } },
+            { confirmedAt: null, createdAt: { lte: options.confirmedAtLte } },
+          ],
+        }
+      : {}),
+  };
+};
+
 export const copyArtifactInto = async (
   source: Artifact,
   targetContainer: Artifact,
-  options?: { name?: string; minimumReadableVersion?: number; includeHistory?: boolean },
+  options?: CopyArtifactIntoOptions,
 ): Promise<Artifact> => {
   const copy = await insertArtifact(
     { ...ownerColumns(targetContainer), kind: source.kind, name: options?.name ?? source.name },
@@ -35,15 +75,10 @@ export const copyArtifactInto = async (
   );
   if (source.kind === ArtifactKind.file) {
     const minimumReadableVersion = options?.minimumReadableVersion ?? 1;
+    const where = readableFileVersionWhere(source.id, options);
+    const now = new Date();
     if (options?.includeHistory) {
-      const versions = await db.fileVersion.findMany({
-        where: {
-          artifactId: source.id,
-          status: FileVersionStatus.active,
-          version: { gte: minimumReadableVersion },
-        },
-        orderBy: { version: 'asc' },
-      });
+      const versions = await db.fileVersion.findMany({ where, orderBy: { version: 'asc' } });
       if (versions.length > 0) {
         await db.fileVersion.createManyAndReturn({
           data: versions.map((v) => ({
@@ -54,6 +89,7 @@ export const copyArtifactInto = async (
             size: v.size,
             sha256: v.sha256,
             status: FileVersionStatus.active,
+            confirmedAt: v.confirmedAt ?? now,
             revertedFrom:
               v.revertedFrom !== null && v.revertedFrom >= minimumReadableVersion
                 ? v.revertedFrom
@@ -63,14 +99,7 @@ export const copyArtifactInto = async (
         });
       }
     } else {
-      const latest = await db.fileVersion.findFirst({
-        where: {
-          artifactId: source.id,
-          status: FileVersionStatus.active,
-          version: { gte: minimumReadableVersion },
-        },
-        orderBy: { version: 'desc' },
-      });
+      const latest = await db.fileVersion.findFirst({ where, orderBy: { version: 'desc' } });
       if (latest) {
         await db.fileVersion.create({
           data: {
@@ -80,10 +109,68 @@ export const copyArtifactInto = async (
             size: latest.size,
             sha256: latest.sha256,
             status: FileVersionStatus.active,
+            confirmedAt: latest.confirmedAt ?? now,
             revertedFrom: null,
             description: latest.description,
           },
         });
+      }
+    }
+  } else if (isContainerKind(source.kind) && options?.recursive) {
+    const {
+      permix,
+      bridgeData,
+      hydratedById,
+      depth = 0,
+      visitedIds = new Set<string>(),
+    } = options.recursive;
+    if (depth < ARTIFACT_MAX_DEPTH && !visitedIds.has(source.id)) {
+      const nextVisited = new Set(visitedIds);
+      nextVisited.add(source.id);
+      const placements = await db.artifactPlacement.findMany({
+        where: { containerArtifactId: source.id },
+        include: { artifact: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      const children = placements
+        .map((placement) => placement.artifact)
+        .filter((child) => child.deletedAt === null && !nextVisited.has(child.id));
+      if (children.length > 0) {
+        const missing = children.filter((child) => !hydratedById?.has(child.id));
+        const newlyHydrated = missing.length > 0 ? await hydrateMany('artifact', missing) : [];
+        const hydratedMissingById = new Map<string, HydratedRecord>();
+        for (let i = 0; i < missing.length; i++) {
+          const record = newlyHydrated[i];
+          if (record) hydratedMissingById.set(missing[i]!.id, record);
+        }
+        for (const child of children) {
+          const hydratedChild = hydratedById?.get(child.id) ?? hydratedMissingById.get(child.id);
+          if (!hydratedChild) continue;
+          const childFloor = artifactMinimumReadableVersion(permix, hydratedChild, bridgeData);
+          if (childFloor === null) continue;
+          if (child.kind === ArtifactKind.file) {
+            const hasEligibleVersion = await db.fileVersion.findFirst({
+              where: readableFileVersionWhere(child.id, {
+                minimumReadableVersion: childFloor,
+                confirmedAtLte: options.confirmedAtLte,
+              }),
+              select: { id: true },
+            });
+            if (!hasEligibleVersion) continue;
+          }
+          await copyArtifactInto(child, copy, {
+            minimumReadableVersion: childFloor,
+            confirmedAtLte: options.confirmedAtLte,
+            includeHistory: options.includeHistory,
+            recursive: {
+              permix,
+              bridgeData,
+              hydratedById,
+              depth: depth + 1,
+              visitedIds: nextVisited,
+            },
+          });
+        }
       }
     }
   }

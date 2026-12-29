@@ -42,6 +42,7 @@ model ArtifactPermission {
   @@index([granteeModel, granteeOrganizationId])
   @@index([granteeModel, granteeSpaceId])
   @@index([granteeModel, granteeCustomerRelationshipId])
+  @@index([expiresAt])
 }
 
 enum ArtifactPermissionGranteeModel {

@@ -22,6 +22,7 @@ import { registerPreventHardDeleteHook } from '#/hooks/preventHardDelete/hook';
 import { registerProjectIntegrationOwnerHook } from '#/hooks/projectIntegrationOwner/hook';
 import { registerProjectIntegrationResourceHook } from '#/hooks/projectIntegrationResource/hook';
 import { registerPublicUrlHook } from '#/hooks/publicUrl/hook';
+import { registerResourceBindingReconcileHook } from '#/hooks/resourceBindingReconcile/hook';
 import { registerRuleReferenceHook } from '#/hooks/ruleReference/hook';
 import { registerRuleReferenceTargetHook } from '#/hooks/ruleReference/targetHook';
 import { registerRulesHook } from '#/hooks/rules/hook';
@@ -62,6 +63,8 @@ export const registerHooks = () => {
   registerRuleReferenceTargetHook();
   registerSegmentConditionsHook();
   registerValidateSegmentMemberIsCustomerOfSegmentOwnerHook();
+  // why: resourceBindingReconcile must precede softDeleteCascade so deleted artifacts and removed member seats still have their effective permissions / placements intact while cross-owner bindings copy-on-revoke.
+  registerResourceBindingReconcileHook();
   // why: softDeleteCascade must precede ownerRootArtifact so revived owners restore their original root artifacts before repair runs.
   registerSoftDeleteCascadeHook();
   registerOwnerRootArtifactHook();

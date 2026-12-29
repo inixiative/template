@@ -15,12 +15,15 @@ import {
   type PublicFileVersion,
   withLockedFileArtifact,
 } from '#/modules/fileVersion/services/fileVersionUtils';
+import { reconcileExpiredArtifactBindings } from '#/modules/resourceBinding/services/reconcileExpiredArtifactBindings';
 
 export const revertFileVersion = async (
   permix: Permix,
   fileVersion: FileVersion,
   input: { description?: string | null },
 ): Promise<PublicFileVersion> => {
+  // why: reconcile expired bindings before taking Postgres row locks so Redis locks strictly precede DB locks.
+  await reconcileExpiredArtifactBindings({ artifactIds: [fileVersion.artifactId] });
   const created = await withLockedFileArtifact(fileVersion.artifactId, async (locked) => {
     const target = await fetchReadableFileVersionById(permix, locked, fileVersion.id);
     if (target.status !== FileVersionStatus.active) {
@@ -34,6 +37,7 @@ export const revertFileVersion = async (
         size: target.size,
         sha256: target.sha256,
         status: FileVersionStatus.active,
+        confirmedAt: new Date(),
         revertedFrom: target.version,
         description: input.description || null,
       },

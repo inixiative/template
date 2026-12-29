@@ -4,8 +4,11 @@
  * @partOf mutex
  * @uses infrastructure:redis
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, makeLock } from '@template/db';
 import { makeError } from '#/lib/errors';
+
+const heldOwnerLocks = new AsyncLocalStorage<Set<string>>();
 
 // One scope per owner-wide invariant that row locks cannot protect. `rules` is the first: an
 // owner's rule graph, where segment A may name segment B and B may name A, and a save of either
@@ -45,6 +48,14 @@ export const withOwnerLock = async <T>(
   fn: () => Promise<T>,
   waitMs: number = OWNER_LOCK_WAIT_MS,
 ): Promise<T> => {
+  const heldKey = `${scope}:${ownerModel}:${ownerId}`;
+  const currentHeld = heldOwnerLocks.getStore();
+  if (currentHeld?.has(heldKey)) return fn();
+
+  const nextHeld = new Set(currentHeld);
+  nextHeld.add(heldKey);
+  const runHeld = () => heldOwnerLocks.run(nextHeld, fn);
+
   const lockOptions = {
     ...OWNER_LOCK,
     service: `owner:${scope}`,
@@ -59,12 +70,12 @@ export const withOwnerLock = async <T>(
       }),
   };
 
-  if (db.isInTxn()) return db.withLockUntilSettled(lockOptions, fn, acquireOptions);
+  if (db.isInTxn()) return db.withLockUntilSettled(lockOptions, runHeld, acquireOptions);
 
   const lock = makeLock(lockOptions);
   await lock.acquire(acquireOptions);
   try {
-    return await fn();
+    return await runHeld();
   } finally {
     await lock.release();
   }

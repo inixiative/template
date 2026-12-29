@@ -881,19 +881,18 @@ describe('ResourceBinding routes and invariants', () => {
         await adminFetch(post(organizationPath, adminPrivateBinding)),
       );
 
-      // Artifact endpoint stays gated on db:Artifact.read; download through the binding uses db:ResourceBinding.read
+      // Binding admin's personal file onto the organization auto-grants viewer to the organization
+      // so the tenant has explicit backing for copy-on-revoke; outsiders remain 403.
       const boundPath = `/api/v1/resourceBinding/${bound.data.id}`;
       expect((await memberFetch(get(boundPath))).status).toBe(200);
-      expect((await memberFetch(get(`/api/v1/artifact/${adminPrivate.id}`))).status).toBe(403);
-      expect((await memberFetch(get(`/api/v1/artifact/${adminPrivate.id}/download`))).status).toBe(
-        403,
-      );
+      expect((await memberFetch(get(`/api/v1/artifact/${adminPrivate.id}`))).status).toBe(200);
       const memberBindingDownload = await parseSuccessBody<{ url: string; contentType: string }>(
         await memberFetch(get(`${boundPath}/download`)),
       );
       expect(memberBindingDownload.data.url).toContain('objects/test-');
       expect(memberBindingDownload.data.contentType).toBe('application/pdf');
       expect((await anonFetch(get(`${boundPath}/download`))).status).toBe(403);
+      expect((await strangerFetch(get(`/api/v1/artifact/${adminPrivate.id}`))).status).toBe(403);
 
       // 4. A url binding cannot name an artifact, so it says nothing about one the caller cannot read
       expect(
@@ -1069,11 +1068,35 @@ describe('ResourceBinding routes and invariants', () => {
           .status,
       ).toBe(404);
 
+      // Cross-owner delete preserves a frozen copy in place so the public logo keeps serving (200);
+      // same-owner delete stamps sourceDeletedAt and returns 404 on /download until restored.
       await db.artifact.update({
         where: { id: artistPrivateLogo.id },
         data: { deletedAt: new Date() },
       });
-      expect((await anonFetch(get(`${logoPath}/download`))).status).toBe(404);
+      expect((await anonFetch(get(`${logoPath}/download`))).status).toBe(200);
+
+      const ownFile = await createFile(
+        adminFetch,
+        `/api/v1/organization/${organization.id}/artifacts`,
+        'own-logo.png',
+        { readAccess: 'private', contentType: 'image/png' },
+      );
+      const ownBinding = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: ownFile.id,
+          }),
+        ),
+      );
+      await db.artifact.update({
+        where: { id: ownFile.id },
+        data: { deletedAt: new Date() },
+      });
+      expect(
+        (await adminFetch(get(`/api/v1/resourceBinding/${ownBinding.data.id}/download`))).status,
+      ).toBe(404);
 
       // fromVersion gate: a grantee with fromVersion: 2 cannot bind a v1-only file to leak v1
       const versionGatedFile = await createFile(

@@ -172,10 +172,11 @@ describe('SETTING_TREES', () => {
         ).not.toThrow();
   });
 
-  it('ships timezone and display language where they belong, with options', () => {
+  it('ships timezone, display language, and artifact retention where they belong, with options', () => {
     expect(settingsIn(SETTING_TREES.User, {}).map(({ key }) => key)).toEqual([
       'general.defaultTimezone',
       'general.displayLocale',
+      'artifacts.preserveOnRevoke',
     ]);
     expect(settingsIn(SETTING_TREES.Project, {}).map(({ key }) => key)).toEqual([
       'general.defaultTimezone',
@@ -183,6 +184,9 @@ describe('SETTING_TREES', () => {
     expect(settingAt(SETTING_TREES.OrganizationUser, 'general.displayLocale', {})).toMatchObject({
       read: 'operate',
       manage: 'operate',
+    });
+    expect(settingAt(SETTING_TREES.Organization, 'artifacts.preserveOnRevoke', {})).toMatchObject({
+      defaultValue: 'preserve',
     });
     expect(settingAt(SETTING_TREES.User, 'general.displayLocale', {})?.options).toContainEqual({
       value: 'en',
