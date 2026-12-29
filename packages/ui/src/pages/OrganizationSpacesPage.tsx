@@ -5,14 +5,10 @@
  * @uses primitive:sdk
  */
 
-import {
-  type OrganizationReadManySpacesResponse,
-  organizationReadManySpaces,
-  organizationReadManySpacesQueryKey,
-} from '@template/sdk';
+import { type OrganizationReadManySpacesResponse, sdk } from '@template/sdk';
 import { Button, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { useAppStore } from '@template/ui/store';
 
@@ -26,12 +22,11 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
   const tenant = useAppStore((state) => state.tenant);
   const authSpaceUsers = useAppStore((state) => state.auth.spaceUsers);
 
-  const paginatedSpaces = usePaginatedData({
-    queryKey: organizationReadManySpacesQueryKey({ path: { id: organizationId } }),
-    queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManySpaces>[0]) =>
-      organizationReadManySpaces({ ...requestOptions, path: { id: organizationId } }),
-    ),
-  });
+  const paginatedSpaces = usePaginatedData(
+    apiQueryOptions(sdk.organization.space.readMany, {
+      path: { id: organizationId },
+    }),
+  );
 
   const openSpace = (space: Space) => tenant.switchToSpaceContext(space.id);
   const columns = [

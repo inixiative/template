@@ -5,7 +5,7 @@
  * @uses primitive:sdk, primitive:batch
  */
 import { type Query, useQueries } from '@tanstack/react-query';
-import { customerRelationshipRead } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import {
   type CustomerRelationshipParty,
   customerRelationshipOption,
@@ -20,7 +20,7 @@ export const useCustomerRelationshipOptionsById = (
   ids: string[],
 ) => {
   const queries = ids.map((id) => ({
-    ...apiBatchQuery(customerRelationshipRead<true>, { path: { id } }),
+    ...apiBatchQuery(sdk.customerRelationship.read, { path: { id } }),
     meta: { skipErrorToast: true },
     enabled: shouldReadAgain,
   }));

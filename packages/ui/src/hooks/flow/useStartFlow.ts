@@ -5,7 +5,7 @@
  * @uses primitive:sdk
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type Flow, type MeCreateFlowData, meCreateFlow } from '@template/sdk';
+import { type Flow, type MeCreateFlowData, sdk } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { flowReadQueryKeyFor } from '@template/ui/lib/flows/flowReadQueryOptions';
 import { useAppStore } from '@template/ui/store';
@@ -16,9 +16,7 @@ export const useStartFlow = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: MeCreateFlowData['body']): Promise<StartedFlow> => {
-      const create = apiMutation((opts: Parameters<typeof meCreateFlow<true>>[0]) =>
-        meCreateFlow<true>(opts),
-      );
+      const create = apiMutation(sdk.me.flow.create);
       const { data: flow } = await create({ body });
       const step = flow.steps[flow.currentStep];
       if (!step) return { started: false, flow };

@@ -12,22 +12,21 @@ import { fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import { telemetryFetch } from '@template/ui/lib/browserTelemetry';
 import { toRoutePattern } from '@template/ui/lib/toRoutePattern';
 
-export type ExtractSuccess<T> = T extends { data: infer _D; error?: never }
+export type ExtractSuccess<T> = [Extract<T, { error?: undefined }>] extends [never]
   ? T
-  : T extends { data: unknown } | { error: unknown }
-    ? Extract<T, { data: unknown }>
-    : T;
+  : Extract<T, { error?: undefined }>;
 
-type UnwrapResponse<T> =
-  ExtractSuccess<T> extends { data: infer DataObj }
-    ? DataObj extends { data: infer InnerData }
-      ? Omit<ExtractSuccess<T>, 'data'> & { data: InnerData } & (DataObj extends {
-            pagination: infer P;
-          }
-            ? { pagination: P }
-            : unknown)
-      : ExtractSuccess<T>
-    : ExtractSuccess<T>;
+type UnwrapSuccess<S> = S extends { data: infer DataObj }
+  ? DataObj extends { data: infer InnerData }
+    ? Omit<S, 'data'> & { data: InnerData } & (DataObj extends {
+          pagination: infer P;
+        }
+          ? { pagination: P }
+          : unknown)
+    : S
+  : S;
+
+type UnwrapResponse<T> = UnwrapSuccess<ExtractSuccess<T>>;
 
 interface ApiFetchFunction<T, TVariables> {
   // For React Query queries

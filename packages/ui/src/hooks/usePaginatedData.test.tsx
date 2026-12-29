@@ -5,15 +5,11 @@
  * @uses primitive:sdk
  */
 import { expect, it } from 'bun:test';
-import {
-  type OrganizationReadManyUsersResponse,
-  organizationReadManyUsers,
-  organizationReadManyUsersQueryKey,
-} from '@template/sdk';
+import { type OrganizationReadManyUsersResponse, sdk } from '@template/sdk';
 import { Pagination } from '@template/ui/components/primitives/Pagination';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
 import { answerConfirmation } from '@template/ui/test/answerConfirmation';
@@ -32,12 +28,7 @@ const otherOrganizationId = 'other-organization';
 
 const SearchableMembers = ({ organizationId }: { organizationId: string }) => {
   const { query, pagination, search, setSearch } = usePaginatedData(
-    {
-      queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
-      queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
-        organizationReadManyUsers(requestOptions),
-      ),
-    },
+    apiQueryOptions(sdk.organization.user.readMany, { path: { id: organizationId } }),
     { config: queryCapabilitiesFromOpenApi('organizationReadManyUsers') },
   );
   return (

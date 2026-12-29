@@ -5,7 +5,7 @@
  * @uses primitive:sdk
  */
 import { expect, test } from 'bun:test';
-import { organizationUserDelete } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import { Toaster } from '@template/ui/components/utility/Toaster';
 import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -30,7 +30,7 @@ test('wrong membership ID fails even if the component handles the rejected reque
   await expect(
     withPage(<p>Test page</p>, options, async () => {
       await screen.findByText('Test page');
-      await apiMutation(organizationUserDelete<true>)({ path: { id: member.id } }).catch(
+      await apiMutation(sdk.organizationUser.delete)({ path: { id: member.id } }).catch(
         () => undefined,
       );
     }),

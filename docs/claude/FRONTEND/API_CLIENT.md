@@ -31,7 +31,7 @@ How the apps call apps/api: the generated SDK, the fetch wrappers, optimistic mu
 
 ## Generated SDK
 
-The API client is a standalone package, `@template/sdk`, generated from the OpenAPI spec by hey-api (`@hey-api/openapi-ts`). It emits `sdk.gen.ts` (operations), `types.gen.ts`, `schemas.gen.ts`, and TanStack Query helpers (`@tanstack/react-query.gen.ts`, e.g. `organizationReadQueryKey`), all re-exported from `@template/sdk`.
+The API client is a standalone package, `@template/sdk`, generated from the OpenAPI spec by hey-api (`@hey-api/openapi-ts`) plus `packages/sdk/scripts/generateSdkTree.ts`. It emits `sdk.gen.ts` (flat operation functions), `types.gen.ts`, `schemas.gen.ts`, TanStack Query helpers (`@tanstack/react-query.gen.ts`, e.g. `organizationReadQueryKey`), and `sdkTree.gen.ts` (the versioned module-rooted `sdk` tree built from the `x-version`, `x-module`, `x-submodel`, `x-operation`, `x-many`, `x-admin`, and `x-internal` OpenAPI extensions stamped by `toOpenApi`, where `sdk.v1.*` addresses v1 explicitly and top-level `sdk.*` resolves directly to the latest version), all re-exported from `@template/sdk`.
 
 ```bash
 bun run --cwd packages/sdk generate:sdk  # regenerate from openapi.gen.json
@@ -54,33 +54,27 @@ Both wrap an SDK call in `makeAuthenticatedApiFetch`, which:
 - throws on error responses by default;
 - unwraps the API envelope: `{ data: { data, pagination } }` → `{ data, pagination }`.
 
-`apiQuery(fn)` returns a `queryFn`. It reads the request options from `queryKey[0]`, so pair it with the SDK's generated query key:
+`apiQueryOptions(op, options?)` pairs an `sdk` GET leaf (`{ fn, queryKey }`) into `{ queryKey, queryFn }` with a single call:
 
 ```typescript
-import { organizationRead, organizationReadQueryKey } from '@template/sdk';
-import { queryOptions } from '@tanstack/react-query';
-import { apiQuery } from '@template/ui/lib';
+import { sdk } from '@template/sdk';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 
-const organizationQuery = queryOptions({
-  queryKey: organizationReadQueryKey({ path: { id } }),
-  queryFn: apiQuery((opts: Parameters<typeof organizationRead>[0]) => organizationRead(opts)),
-});
+const organizationQuery = apiQueryOptions(sdk.organization.read, { path: { id } });
 
 <Skeleton query={organizationQuery}>{(organization) => …}</Skeleton>
 ```
 
-Pages and components read through `Skeleton`, which handles loading and failure ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)); hooks may call `useQuery`.
+Pages and components read through `Skeleton`, which handles loading and failure ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)); hooks may call `useQuery`. Use `apiQuery(op)` directly only when building a custom query wrapper around `op.queryKey`.
 
-`apiMutation(fn)` returns a `mutationFn` that takes the request options as its variables:
+`apiMutation(op, boundOptions?)` returns a `mutationFn` that takes the request options as its variables (with optional `boundOptions` merged underneath):
 
 ```typescript
-import { organizationCreate } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 
 const mutation = useMutation({
-  mutationFn: apiMutation((opts: Parameters<typeof organizationCreate>[0]) =>
-    organizationCreate(opts),
-  ),
+  mutationFn: apiMutation(sdk.organization.create),
 });
 
 await mutation.mutateAsync({ body: { name, slug } });
@@ -88,23 +82,27 @@ await mutation.mutateAsync({ body: { name, slug } });
 
 ### Context Queries
 
-A page that shows the same list in user, organization and space contexts maps each context to its query once with `makeContextQueries` (`packages/ui/src/lib/makeContextQueries.ts`):
+A page that shows the same list in user, organization, and space contexts resolves the owner once with `ownerOperationTarget` (`packages/ui/src/lib/ownerOperationTarget.ts`) and indexes into the generated `sdk` tree (`sdk[module][submodel][operation]`):
 
 ```typescript
-export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>()({
-  user: (_args, params) =>
-    query({
-      queryKey: meSentManyInquiriesQueryKey({ query: params?.query }),
-      queryFn: apiQuery((opts: Parameters<typeof meSentManyInquiries>[0]) => meSentManyInquiries(opts)),
-    }),
-  organization: ({ organization }, params) => query({ /* organizationSentManyInquiries */ }),
-  space: ({ space }, params) => query({ /* spaceSentManyInquiries */ }),
-});
+import { sdk } from '@template/sdk';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+
+export const sentInquiryContextQueries = (context: TenantContext, params?: InquiryQueryParams) => {
+  const { module, path } = ownerOperationTarget(context);
+  return inquiryQuery(
+    apiQueryOptions(
+      sdk[module].inquiry.sentMany,
+      path ? { path, query: params?.query } : { query: params?.query },
+    ),
+  );
+};
 
 const slot = sentInquiryContextQueries(tenant.context, { query });
 ```
 
-A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment,customerRelationship}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`.
+A context with no matching owner throws. Existing maps: `lib/{token,webhook,integration,segment,customerRelationship,project,setting}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`, `packages/ui/src/lib/email/*Queries.ts`.
 
 ## Optimistic Mutations
 
@@ -120,7 +118,7 @@ For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticE
 
 ```typescript
 const deleteMutation = useOptimisticMutation({
-  mutationFn: apiMutation((opts: Parameters<typeof organizationDelete>[0]) => organizationDelete(opts)),
+  mutationFn: apiMutation(sdk.organization.delete),
   targets: [createOptimisticListTarget({ queryKey: listQueryKey, operation: 'delete' })],
 });
 
@@ -206,14 +204,11 @@ const paginatedWebhooks = usePaginatedData(webhookContextQueries(context).readMa
 Search, filters and sorting go into the same query. `config` says which fields the search covers:
 
 ```typescript
-const organizations = usePaginatedData(
-  { queryKey: adminOrganizationReadManyQueryKey(), queryFn: apiQuery(adminOrganizationReadMany) },
-  {
-    config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
-    sectionId: 'orgs',    // scroll restore + section hash
-    shareableUrl: true,   // ?page=3&search=acme in URL
-  },
-);
+const organizations = usePaginatedData(apiQueryOptions(sdk.admin.organization.readMany), {
+  config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
+  sectionId: 'orgs',    // scroll restore + section hash
+  shareableUrl: true,   // ?page=3&search=acme in URL
+});
 const searchFor = useDebouncedCallback(organizations.setSearch, 300);
 
 <Input defaultValue={organizations.search} onChange={(event) => searchFor(event.target.value)} />
@@ -384,14 +379,14 @@ const { isAvailable, isChecking } = useValidateUniqueness('organization', 'slug'
 A page that needs several reads at once prefetches them as one `POST /api/v1/batch/execute` (`strategy: 'allowFailures'`), and each read still owns its own React Query cache entry, invalidation and fallback fetch (R-2026-11-18-10). The batch only prefetches: React Query does the rest.
 
 ```ts
-const integrations = apiBatchQuery(meReadManyIntegrations, { query: { pageSize: 1000 } });
+const integrations = apiBatchQuery(sdk.me.integration.readMany, { query: { pageSize: 1000 } });
 
 usePrefetchBatchQueries([integrations, signets, pools]);
 
 <Skeleton query={integrations}>{(data) => …}</Skeleton>
 ```
 
-- **`apiBatchQuery(sdkFunction, options)`** returns `{ path, queryKey, queryFn }`: the path and key from the SDK's `batchQuery`, and `queryFn: apiQuery(sdkFunction)`, so the batched path, the key and the fallback fetch all come from one SDK function. Put `meta`, `staleTime` and `gcTime` beside it on the same object; the batch and `useQuery` both read them from there.
+- **`apiBatchQuery(op, options?)`** returns `{ path, queryKey, queryFn }`: the path and key from the SDK's `batchQuery(op.fn, options)`, and `queryFn: apiQuery(op)`, so the batched path, the key and the fallback fetch all come from one `sdk` GET leaf. Put `meta`, `staleTime` and `gcTime` beside it on the same object; the batch and `useQuery` both read them from there.
 - **`batchQuery(sdkFunction, options)`** (SDK) runs the SDK function against a recording client, so the path (path parameters, `bracketQueryString` query) is built as a real call builds it, and returns `{ path, headers?, queryKey }`. Every string in the path and query is passed through `escapeBatchReferencesInUrlValue` first, so user text shaped like `<<0.0.body.data.id>>` reaches the route as that text and never as a reference to another answer, and any other `<<` or `>>` reaches it unchanged (BATCH.md § References in SDK-built paths). Request headers ride along on the batch entry, built with hey-api's `mergeHeaders` as a real call builds them and escaped with `escapeBatchInterpolation`, since the server reads header values raw. The key is the SDK function's own generated `<operationId>QueryKey(options)` (the spec's `operationId` for the recorded URL), so it is always the key a `useQuery` over the same function and options would use. It throws for a non-GET function before any request, and for an operation with no generated query key.
 - **`prefetchBatchQueries(queryClient, queries)`** runs `prefetchQuery` for every query, with its own `meta`, `staleTime` and `gcTime`, and React Query decides which of them fetch: a fresh entry does not, one already fetching shares that fetch, and nothing runs while the browser is offline. The queries whose fetch React Query actually starts join one batch, sent on the next timer tick, so fetches resumed together (back online) share it too; only the queries passed in can join. A second prefetch of a query already in flight waits on that fetch. Each entry is answered by what the batch said for it: a 2xx `{ data: object | array }` seeds the cache, a 4xx becomes that query's error (it is the route's own answer, the same one a lone request would get; the client's `retry` then retries it on its own exactly as it would a lone query), and a missing entry, a 5xx or a failed batch falls back to the query's own `queryFn`. A fetch React Query has cancelled (a clear, a logout, an invalidate) stops there and sends nothing. A hook that mounts while the batch is in flight joins that fetch through React Query's own dedupe; after the batch settles, every later run of that query (a refetch, an invalidate, a retry) uses its own `queryFn`. Never throws. A query with no `staleTime` of its own takes the client's default; one with `staleTime: 0` is refreshed by the batch every time the batch runs.
 - **`fetchBatchResults(requests)`** sends `POST /api/v1/batch/execute` through `apiMutation`, so the batch carries the same JWT and spoof header as every other request and the API applies them to each inner request. Past `batchLimits.requestsPerRound` (`@template/shared/utils`, the limit the route enforces) it sends one batch per 50 in parallel; a batch that fails leaves only its own entries unanswered.
@@ -412,7 +407,7 @@ Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `quer
 ## Key Files
 
 - `packages/sdk/src/` — generated client
-- `packages/ui/src/lib/{apiQuery,apiMutation,makeAuthenticatedApiFetch,makeContextQueries,queryCapabilitiesFromOpenApi}.ts`
+- `packages/ui/src/lib/{apiQuery,apiQueryOptions,apiMutation,makeAuthenticatedApiFetch,ownerOperationTarget,queryCapabilitiesFromOpenApi}.ts`
 - `packages/sdk/src/batch/batchQuery.ts`
 - `packages/ui/src/lib/batch/{apiBatchQuery,fetchBatchResults,prefetchBatchQueries,usePrefetchBatchQueries}.ts`
 - `packages/ui/src/lib/masterData/{registry,useMasterData}.ts`

@@ -9,12 +9,9 @@ import { Icon } from '@iconify/react';
 import type { HydratedRecord } from '@template/db';
 import {
   type MeReadManyOrganizationsResponse,
-  meReadManyOrganizations,
-  meReadManyOrganizationsQueryKey,
   type OrganizationCreateData,
   type OrganizationDeleteData,
-  organizationCreate,
-  organizationDelete,
+  sdk,
 } from '@template/sdk';
 import {
   ActionButtonsSkeleton,
@@ -33,7 +30,7 @@ import {
   usePaginatedData,
 } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { useAppStore } from '@template/ui/store';
@@ -56,20 +53,13 @@ export const OrganizationsPage = () => {
     [spaces],
   );
 
-  const paginatedOrganizations = usePaginatedData({
-    queryKey: meReadManyOrganizationsQueryKey(),
-    queryFn: apiQuery((requestOptions: Parameters<typeof meReadManyOrganizations>[0]) =>
-      meReadManyOrganizations(requestOptions),
-    ),
-  });
+  const paginatedOrganizations = usePaginatedData(apiQueryOptions(sdk.me.organization.readMany));
 
   const deleteMutation = useOptimisticMutation({
-    mutationFn: apiMutation((requestOptions: Parameters<typeof organizationDelete>[0]) =>
-      organizationDelete(requestOptions),
-    ),
+    mutationFn: apiMutation(sdk.organization.delete),
     targets: [
       createOptimisticListTarget<Organization, Omit<OrganizationDeleteData, 'url'>>({
-        queryKey: meReadManyOrganizationsQueryKey(),
+        queryKey: sdk.me.organization.readMany.queryKey(),
         operation: 'delete',
       }),
     ],
@@ -79,12 +69,10 @@ export const OrganizationsPage = () => {
   });
 
   const createMutation = useOptimisticMutation({
-    mutationFn: apiMutation((requestOptions: Parameters<typeof organizationCreate>[0]) =>
-      organizationCreate(requestOptions),
-    ),
+    mutationFn: apiMutation(sdk.organization.create),
     targets: [
       createOptimisticListTarget<Organization, Omit<OrganizationCreateData, 'url'>>({
-        queryKey: meReadManyOrganizationsQueryKey(),
+        queryKey: sdk.me.organization.readMany.queryKey(),
         operation: 'create',
         optimisticExtras: {
           organizationUser: { role: 'owner' } as Organization['organizationUser'],

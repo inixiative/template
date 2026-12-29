@@ -4,13 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import {
-  contactInfo,
-  inquiryInfo,
-  segmentInfo,
-  settingInfo,
-  webhookSubscriptionInfo,
-} from '@template/sdk';
+import { sdk } from '@template/sdk';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 
 const staticPublicCatalog = {
@@ -20,12 +14,12 @@ const staticPublicCatalog = {
 };
 
 export const MASTER_DATA_QUERIES = {
-  contact: { ...apiBatchQuery(contactInfo, {}), ...staticPublicCatalog },
-  inquiry: { ...apiBatchQuery(inquiryInfo, {}), ...staticPublicCatalog },
-  segment: { ...apiBatchQuery(segmentInfo, {}), ...staticPublicCatalog },
-  setting: { ...apiBatchQuery(settingInfo, {}), ...staticPublicCatalog },
+  contact: { ...apiBatchQuery(sdk.contact.info), ...staticPublicCatalog },
+  inquiry: { ...apiBatchQuery(sdk.inquiry.info), ...staticPublicCatalog },
+  segment: { ...apiBatchQuery(sdk.segment.info), ...staticPublicCatalog },
+  setting: { ...apiBatchQuery(sdk.setting.info), ...staticPublicCatalog },
   webhookSubscription: {
-    ...apiBatchQuery(webhookSubscriptionInfo, {}),
+    ...apiBatchQuery(sdk.webhookSubscription.info),
     ...staticPublicCatalog,
   },
   // ==========================================================================

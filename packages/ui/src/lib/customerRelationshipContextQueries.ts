@@ -4,18 +4,11 @@
  * @partOf primitive:ui
  * @uses primitive:sdk, primitive:batch
  */
-import {
-  type CustomerRelationshipReadResponse,
-  meReadManyCustomers,
-  meReadManyProviders,
-  organizationReadManyCustomers,
-  organizationReadManyProviders,
-  type PaginateResponse,
-  spaceReadManyCustomers,
-  spaceReadManyProviders,
-} from '@template/sdk';
+import { type CustomerRelationshipReadResponse, type PaginateResponse, sdk } from '@template/sdk';
+import type { QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
-import { makeContextQueries, type QuerySlot } from '@template/ui/lib/makeContextQueries';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 
 type CompleteCustomerRelationship = CustomerRelationshipReadResponse['data'];
 
@@ -32,25 +25,14 @@ type CustomerRelationshipLists = Record<
   QuerySlot<CustomerRelationshipPage>
 >;
 
-export const customerRelationshipContextQueries = makeContextQueries<{
-  search?: string;
-}>()<CustomerRelationshipLists>({
-  user: (_args, query) => ({
-    customers: apiBatchQuery(meReadManyCustomers<true>, { query }),
-    providers: apiBatchQuery(meReadManyProviders<true>, { query }),
-  }),
-  organization: ({ organization }, query) => {
-    const path = { id: organization.id };
-    return {
-      customers: apiBatchQuery(organizationReadManyCustomers<true>, { path, query }),
-      providers: apiBatchQuery(organizationReadManyProviders<true>, { path, query }),
-    };
-  },
-  space: ({ space }, query) => {
-    const path = { id: space.id };
-    return {
-      customers: apiBatchQuery(spaceReadManyCustomers<true>, { path, query }),
-      providers: apiBatchQuery(spaceReadManyProviders<true>, { path, query }),
-    };
-  },
-});
+export const customerRelationshipContextQueries = (
+  context: TenantContext,
+  query?: { search?: string },
+): CustomerRelationshipLists => {
+  const { module, path } = ownerOperationTarget(context);
+  const options = path ? { path, query } : { query };
+  return {
+    customers: apiBatchQuery(sdk[module].customer.readMany, options),
+    providers: apiBatchQuery(sdk[module].provider.readMany, options),
+  };
+};

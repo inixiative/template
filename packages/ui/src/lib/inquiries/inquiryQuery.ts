@@ -7,7 +7,7 @@
  */
 import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
 import type { InquiryItem } from '@template/sdk';
-import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
+import type { QuerySlot } from '@template/ui/lib/apiQueryOptions';
 
 export const inquiryQuery = <T extends { data: InquiryItem[] }>(
   slot: QuerySlot<T>,

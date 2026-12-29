@@ -7,30 +7,19 @@
 import {
   type EmailComponentDeleteImpactResponse,
   type EmailComponentReadResponse,
-  emailComponentDelete,
-  emailComponentDeleteImpact,
-  emailComponentUpdate,
+  type EmailComponentUpdateData,
   type MeCreateEmailComponentData,
   type MeReadManyEmailComponentsResponse,
-  meCreateEmailComponent,
-  meReadManyEmailComponents,
-  meReadManyEmailComponentsQueryKey,
-  organizationCreateEmailComponent,
-  organizationReadManyEmailComponents,
-  organizationReadManyEmailComponentsQueryKey,
-  spaceCreateEmailComponent,
-  spaceReadManyEmailComponents,
-  spaceReadManyEmailComponentsQueryKey,
+  sdk,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
-import { makeContextQueries, type QuerySlot } from '@template/ui/lib/makeContextQueries';
+import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 
 export type EmailComponentRecord = EmailComponentReadResponse['data'];
 export type EmailComponentCreateBody = MeCreateEmailComponentData['body'];
-export type EmailComponentUpdateBody = NonNullable<
-  Parameters<typeof emailComponentUpdate>[0]
->['body'];
+export type EmailComponentUpdateBody = EmailComponentUpdateData['body'];
 
 export type EmailComponentQueries = {
   list: QuerySlot<MeReadManyEmailComponentsResponse>;
@@ -42,45 +31,21 @@ export type EmailComponentQueries = {
 
 const sharedMutations = {
   update: async (id: string, body: EmailComponentUpdateBody) =>
-    (await apiMutation(emailComponentUpdate<true>)({ path: { id }, body })).data,
+    (await apiMutation(sdk.emailComponent.update)({ path: { id }, body })).data,
   delete: async (id: string) => {
-    await apiMutation(emailComponentDelete<true>)({ path: { id } });
+    await apiMutation(sdk.emailComponent.delete)({ path: { id } });
   },
   deleteImpact: async (id: string) =>
-    (await apiMutation(emailComponentDeleteImpact<true>)({ path: { id } })).data,
+    (await apiMutation(sdk.emailComponent.deleteImpact)({ path: { id } })).data,
 };
 
-export const emailComponentQueries = makeContextQueries()<EmailComponentQueries>({
-  user: () => ({
-    list: {
-      queryKey: meReadManyEmailComponentsQueryKey(),
-      queryFn: apiQuery(meReadManyEmailComponents<true>),
-    },
-    create: async (body) => (await apiMutation(meCreateEmailComponent<true>)({ body })).data,
+export const emailComponentQueries = (context: TenantContext): EmailComponentQueries => {
+  const { module, path } = ownerOperationTarget(context);
+  const boundPath = path ? { path } : undefined;
+  const createComponent = apiMutation(sdk[module].emailComponent.create, boundPath);
+  return {
+    list: apiQueryOptions(sdk[module].emailComponent.readMany, boundPath),
+    create: async (body) => (await createComponent({ body })).data,
     ...sharedMutations,
-  }),
-  organization: ({ organization }) => {
-    const path = { id: organization.id };
-    return {
-      list: {
-        queryKey: organizationReadManyEmailComponentsQueryKey({ path }),
-        queryFn: apiQuery(organizationReadManyEmailComponents<true>),
-      },
-      create: async (body) =>
-        (await apiMutation(organizationCreateEmailComponent<true>)({ path, body })).data,
-      ...sharedMutations,
-    };
-  },
-  space: ({ space }) => {
-    const path = { id: space.id };
-    return {
-      list: {
-        queryKey: spaceReadManyEmailComponentsQueryKey({ path }),
-        queryFn: apiQuery(spaceReadManyEmailComponents<true>),
-      },
-      create: async (body) =>
-        (await apiMutation(spaceCreateEmailComponent<true>)({ path, body })).data,
-      ...sharedMutations,
-    };
-  },
-});
+  };
+};

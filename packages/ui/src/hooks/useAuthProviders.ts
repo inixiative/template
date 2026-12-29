@@ -8,11 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearch } from '@tanstack/react-router';
 import {
   type AuthProviderReadManyResponses,
-  authProviderReadMany,
   type OrganizationReadAuthProviderResponses,
-  organizationReadAuthProvider,
+  sdk,
 } from '@template/sdk';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 
 type PlatformProvider = AuthProviderReadManyResponses[200]['data'][number];
 type OrgProvider = OrganizationReadAuthProviderResponses[200]['data']['organization'][number];
@@ -23,22 +22,17 @@ export const useAuthProviders = () => {
   const organizationId = search.org;
 
   const platformQuery = useQuery({
-    queryKey: ['authProviders', 'platform'],
-    queryFn: apiQuery((opts: Parameters<typeof authProviderReadMany>[0]) =>
-      authProviderReadMany(opts),
-    ),
+    ...apiQueryOptions(sdk.authProvider.readMany),
     enabled: !organizationId,
     meta: { public: true },
     retry: 2,
   });
 
   const organizationQuery = useQuery({
-    queryKey: ['authProviders', 'org', organizationId ?? ''],
-    queryFn: apiQuery((opts: Parameters<typeof organizationReadAuthProvider>[0]) =>
-      organizationReadAuthProvider({ ...opts, path: { id: organizationId! } }),
-    ),
+    ...apiQueryOptions(sdk.organization.authProvider.read, {
+      path: { id: organizationId ?? '' },
+    }),
     enabled: !!organizationId,
-    meta: { public: true },
     retry: 2,
   });
 

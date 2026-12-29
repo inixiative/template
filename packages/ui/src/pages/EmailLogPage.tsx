@@ -5,11 +5,7 @@
  * @uses primitive:sdk
  */
 import { CommunicationStatus } from '@template/db/generated/client/enums';
-import {
-  type AdminCommunicationLogReadManyResponses,
-  adminCommunicationLogReadMany,
-  adminCommunicationLogReadManyQueryKey,
-} from '@template/sdk';
+import { type AdminCommunicationLogReadManyResponses, sdk } from '@template/sdk';
 import {
   Badge,
   type BadgeTone,
@@ -22,7 +18,7 @@ import {
 } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { enumToSelectOptions, formatEnumLabel } from '@template/ui/lib/enumOptions';
 import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { useState } from 'react';
@@ -89,12 +85,10 @@ const communicationLogColumns = [
 export const EmailLogPage = () => {
   const [status, setStatus] = useState<CommunicationStatus | ''>('');
   const { query, pagination, search, setSearch } = usePaginatedData(
-    {
-      queryKey: adminCommunicationLogReadManyQueryKey(
-        status ? { query: { searchFields: { status } } } : undefined,
-      ),
-      queryFn: apiQuery(adminCommunicationLogReadMany<true>),
-    },
+    apiQueryOptions(
+      sdk.admin.communicationLog.readMany,
+      status ? { query: { searchFields: { status } } } : undefined,
+    ),
     { config: queryCapabilitiesFromOpenApi('adminCommunicationLogReadMany') },
   );
   const searchFor = useDebouncedCallback(setSearch);

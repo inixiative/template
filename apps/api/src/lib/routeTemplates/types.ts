@@ -68,6 +68,7 @@ export type RouteArgs = Omit<
   paginate?: boolean | 'cursor';
   admin?: boolean;
   internal?: boolean;
+  version?: `v${number}`;
   filterLens?: LensNarrowing;
   includeDeleted?: boolean;
   forbid?: RouteForbid;

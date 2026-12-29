@@ -1,0 +1,252 @@
+#!/usr/bin/env bun
+/**
+ * Generates `packages/sdk/src/generated/sdkTree.gen.ts` from `openapi.gen.json`,
+ * organizing every stamped route into a versioned module-rooted `sdk` tree:
+ *   - `sdk.v1[module][op]` / `sdk.v1[module][submodel][op]` (explicit version)
+ *   - `sdk[module][op]` / `sdk[module][submodel][op]` (resolves directly to latest version)
+ *   - `sdk.admin[module][op]` / `sdk.internal[module][op]` (unversioned namespaces)
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
+
+type OpenApiOperation = {
+  operationId?: string;
+  'x-module'?: string;
+  'x-submodel'?: string;
+  'x-operation'?: string;
+  'x-many'?: boolean;
+  'x-admin'?: boolean;
+  'x-internal'?: boolean;
+  'x-version'?: string;
+};
+
+type OpenApiSpec = {
+  paths?: Record<string, Partial<Record<HttpMethod, OpenApiOperation>>>;
+};
+
+type TreeLeaf = {
+  kind: 'leaf';
+  operationId: string;
+  queryKeyName?: string;
+};
+
+type TreeBranch = {
+  kind: 'branch';
+  children: Map<string, TreeNode>;
+};
+
+type TreeNode = TreeLeaf | TreeBranch;
+
+const HTTP_METHODS: readonly HttpMethod[] = [
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
+  'head',
+  'options',
+];
+
+const RESERVED_TOP_LEVEL_KEYS = new Set(['admin', 'internal']);
+const RESERVED_LEAF_KEYS = new Set(['fn', 'queryKey']);
+const VERSION_KEY_PATTERN = /^v(\d+)$/;
+const VALID_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+const sdkDir = join(import.meta.dir, '..');
+const openApiPath = join(sdkDir, 'openapi.gen.json');
+const outputPath = join(sdkDir, 'src/generated/sdkTree.gen.ts');
+
+const spec = JSON.parse(readFileSync(openApiPath, 'utf8')) as OpenApiSpec;
+
+const versionTrees = new Map<string, TreeBranch>();
+const namespaceTrees = new Map<string, TreeBranch>();
+const sdkImports = new Set<string>();
+const queryKeyImports = new Set<string>();
+
+const getOrCreateBranch = (map: Map<string, TreeBranch>, key: string): TreeBranch => {
+  let branch = map.get(key);
+  if (!branch) {
+    branch = { kind: 'branch', children: new Map() };
+    map.set(key, branch);
+  }
+  return branch;
+};
+
+const insertLeaf = (
+  targetRoot: TreeBranch,
+  segments: readonly string[],
+  leaf: TreeLeaf,
+  allowOverwrite = false,
+) => {
+  let cursor = targetRoot;
+  for (let i = 0; i < segments.length - 1; i++) {
+    const seg = segments[i];
+    const existing = cursor.children.get(seg);
+    if (!existing) {
+      const branch: TreeBranch = { kind: 'branch', children: new Map() };
+      cursor.children.set(seg, branch);
+      cursor = branch;
+    } else if (existing.kind === 'leaf') {
+      throw new Error(
+        `SDK tree clash at '${segments.slice(0, i + 1).join('.')}': already a leaf (${existing.operationId}), cannot nest ${leaf.operationId}`,
+      );
+    } else {
+      cursor = existing;
+    }
+  }
+
+  const finalSeg = segments[segments.length - 1];
+  const existing = cursor.children.get(finalSeg);
+  if (existing && !(allowOverwrite && existing.kind === 'leaf')) {
+    const detail =
+      existing.kind === 'leaf' ? `duplicate leaf (${existing.operationId})` : 'already a branch';
+    throw new Error(
+      `SDK tree clash at '${segments.join('.')}': ${detail}, cannot add ${leaf.operationId}`,
+    );
+  }
+  cursor.children.set(finalSeg, leaf);
+};
+
+const mergeBranchInto = (source: TreeBranch, target: TreeBranch, prefix: string[] = []) => {
+  for (const [key, node] of source.children.entries()) {
+    if (node.kind === 'leaf') {
+      insertLeaf(target, [...prefix, key], node, true);
+    } else {
+      mergeBranchInto(node, target, [...prefix, key]);
+    }
+  }
+};
+
+for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
+  for (const method of HTTP_METHODS) {
+    const op = pathItem[method];
+    if (!op?.operationId) continue;
+
+    const { operationId } = op;
+    const xModule = op['x-module'];
+    const xOperation = op['x-operation'];
+    const xSubmodel = op['x-submodel'];
+    const xMany = op['x-many'] === true;
+    const xAdmin = op['x-admin'] === true;
+    const xInternal = op['x-internal'] === true;
+    const xVersion = op['x-version'];
+
+    if (!xModule || !xOperation) {
+      throw new Error(
+        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) is missing x-module or x-operation stamp`,
+      );
+    }
+    if (RESERVED_TOP_LEVEL_KEYS.has(xModule) || VERSION_KEY_PATTERN.test(xModule)) {
+      throw new Error(
+        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses reserved module name '${xModule}'`,
+      );
+    }
+    if (xAdmin && xInternal) {
+      throw new Error(
+        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) cannot be both x-admin and x-internal`,
+      );
+    }
+
+    const opKey = xMany ? `${xOperation}Many` : xOperation;
+    const segments = xSubmodel ? [xModule, xSubmodel, opKey] : [xModule, opKey];
+
+    for (const seg of segments) {
+      if (RESERVED_LEAF_KEYS.has(seg)) {
+        throw new Error(
+          `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses reserved leaf key '${seg}'`,
+        );
+      }
+      if (!VALID_IDENTIFIER.test(seg)) {
+        throw new Error(
+          `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) produces invalid sdk identifier '${seg}'`,
+        );
+      }
+    }
+
+    let queryKeyName: string | undefined;
+    if (method === 'get') {
+      queryKeyName = `${operationId}QueryKey`;
+      queryKeyImports.add(queryKeyName);
+    }
+
+    sdkImports.add(operationId);
+    const leaf: TreeLeaf = { kind: 'leaf', operationId, queryKeyName };
+
+    if (xAdmin) {
+      insertLeaf(getOrCreateBranch(namespaceTrees, 'admin'), segments, leaf);
+    } else if (xInternal) {
+      insertLeaf(getOrCreateBranch(namespaceTrees, 'internal'), segments, leaf);
+    } else {
+      if (!xVersion || !VERSION_KEY_PATTERN.test(xVersion)) {
+        throw new Error(
+          `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) is missing a valid x-version stamp`,
+        );
+      }
+      insertLeaf(getOrCreateBranch(versionTrees, xVersion), segments, leaf);
+    }
+  }
+}
+
+const renderBranch = (branch: TreeBranch, indent: string): string => {
+  const entries = [...branch.children.entries()].sort(([a], [b]) => a.localeCompare(b));
+  return entries
+    .map(([key, node]) => {
+      if (node.kind === 'leaf') {
+        return node.queryKeyName
+          ? `${indent}${key}: { fn: ${node.operationId}, queryKey: ${node.queryKeyName} },`
+          : `${indent}${key}: { fn: ${node.operationId} },`;
+      }
+      return `${indent}${key}: {\n${renderBranch(node, `${indent}  `)}\n${indent}},`;
+    })
+    .join('\n');
+};
+
+const sortedVersions = [...versionTrees.keys()].sort((a, b) => {
+  const aNum = Number(a.match(VERSION_KEY_PATTERN)?.[1] ?? 0);
+  const bNum = Number(b.match(VERSION_KEY_PATTERN)?.[1] ?? 0);
+  return aNum - bNum;
+});
+
+const sortedNamespaces = [...namespaceTrees.keys()].sort((a, b) => a.localeCompare(b));
+const sortedQueryKeyImports = [...queryKeyImports].sort((a, b) => a.localeCompare(b));
+const sortedSdkImports = [...sdkImports].sort((a, b) => a.localeCompare(b));
+
+const versionDecls = sortedVersions.map(
+  (version) =>
+    `const ${version} = {\n${renderBranch(versionTrees.get(version)!, '  ')}\n} as const;\n`,
+);
+
+const sdkEntries: string[] = [];
+if (sortedVersions.length === 1) {
+  sdkEntries.push(`  ...${sortedVersions[0]},`);
+} else if (sortedVersions.length > 1) {
+  const latestTree: TreeBranch = { kind: 'branch', children: new Map() };
+  for (const version of sortedVersions) {
+    mergeBranchInto(versionTrees.get(version)!, latestTree);
+  }
+  sdkEntries.push(renderBranch(latestTree, '  '));
+}
+
+for (const version of sortedVersions) {
+  sdkEntries.push(`  ${version},`);
+}
+for (const ns of sortedNamespaces) {
+  sdkEntries.push(`  ${ns}: {\n${renderBranch(namespaceTrees.get(ns)!, '    ')}\n  },`);
+}
+
+const content = [
+  '// This file is auto-generated by scripts/generateSdkTree.ts',
+  '',
+  `import { ${sortedQueryKeyImports.join(', ')} } from './@tanstack/react-query.gen';`,
+  `import { ${sortedSdkImports.join(', ')} } from './sdk.gen';`,
+  '',
+  ...versionDecls,
+  'export const sdk = {',
+  ...sdkEntries,
+  '} as const;',
+  '',
+].join('\n');
+
+writeFileSync(outputPath, content);

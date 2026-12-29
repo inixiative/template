@@ -460,11 +460,31 @@ describe('makeController', () => {
       expect('rateLimits' in openApiRoute).toBe(false);
       expect('public' in openApiRoute).toBe(false);
       expect((openApiRoute as Record<string, unknown>)['x-public']).toBe(true);
+      expect((openApiRoute as Record<string, unknown>)['x-module']).toBe(Modules.user);
+      expect((openApiRoute as Record<string, unknown>)['x-operation']).toBe('probe');
+      expect((openApiRoute as Record<string, unknown>)['x-version']).toBe('v1');
+      expect('x-submodel' in openApiRoute).toBe(false);
+      expect('x-many' in openApiRoute).toBe(false);
+      expect('x-admin' in openApiRoute).toBe(false);
+      expect('x-internal' in openApiRoute).toBe(false);
       expect('x-require-recent-two-factor' in openApiRoute).toBe(false);
+
+      const adminRoute = actionRoute({
+        model: Modules.user,
+        action: 'probeAdmin',
+        admin: true,
+        skipId: true,
+        responseSchema: ranResponse,
+      });
+      const openApiAdminRoute = toOpenApi(adminRoute);
+      expect((openApiAdminRoute as Record<string, unknown>)['x-admin']).toBe(true);
+      expect('x-version' in openApiAdminRoute).toBe(false);
 
       const twoFactorRoute = actionRoute({
         model: Modules.user,
-        action: 'probeTwoFactor',
+        submodel: Modules.token,
+        action: 'probe/twoFactor',
+        many: true,
         skipId: true,
         forbid: { tokens: true },
         permission: 'manage',
@@ -476,6 +496,12 @@ describe('makeController', () => {
       expect(
         (openApiTwoFactorRoute as Record<string, unknown>)['x-require-recent-two-factor'],
       ).toBe(true);
+      expect((openApiTwoFactorRoute as Record<string, unknown>)['x-module']).toBe(Modules.user);
+      expect((openApiTwoFactorRoute as Record<string, unknown>)['x-submodel']).toBe(Modules.token);
+      expect((openApiTwoFactorRoute as Record<string, unknown>)['x-operation']).toBe(
+        'probeTwoFactor',
+      );
+      expect((openApiTwoFactorRoute as Record<string, unknown>)['x-many']).toBe(true);
     });
 
     it('preserves passthrough and strict catchall behavior in sanitizeRequestSchema', () => {

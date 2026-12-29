@@ -9,9 +9,8 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import type { HydratedRecord } from '@template/db';
 import {
   type IntegrationFamilyReadResponse,
-  integrationFamilyRead,
-  integrationFamilyReadQueryKey,
   type MeCreateIntegrationData,
+  sdk,
 } from '@template/sdk';
 import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { Button, CardSkeleton, Page, Skeleton } from '@template/ui/components';
@@ -22,7 +21,7 @@ import {
 } from '@template/ui/components/settings/IntegrationFamilyProducts';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useLoadedData } from '@template/ui/hooks';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import {
   authenticatedContextToMembershipOwnerModel,
   authenticatedContextToTenantOwnerModel,
@@ -124,12 +123,7 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
     (state) => state.navigation.navigateKeepingSearchParams,
   );
   const path = { id: integrationFamilyId };
-  const familyQuery = queryOptions({
-    queryKey: integrationFamilyReadQueryKey({ path }),
-    queryFn: apiQuery((opts: Parameters<typeof integrationFamilyRead>[0]) =>
-      integrationFamilyRead({ ...opts, path, throwOnError: true }),
-    ),
-  });
+  const familyQuery = apiQueryOptions(sdk.integrationFamily.read, { path });
   const integrationFamily = useLoadedData(familyQuery)?.data;
 
   return (

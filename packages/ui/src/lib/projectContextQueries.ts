@@ -5,213 +5,92 @@
  * @uses primitive:sdk
  */
 import type { QueryKey } from '@tanstack/react-query';
-import type { IntegrationOwnerModel, ProjectOwnerModel } from '@template/db';
+import type { IntegrationOwnerModel } from '@template/db';
 import {
-  type IntegrationCreateManyProjectIntegrationsData,
-  integrationCreateManyProjectIntegrations,
-  integrationReadManyIntegrationResources,
-  integrationReadManyIntegrationResourcesQueryKey,
-  integrationReadManyProjectIntegrations,
   type MeCreateProjectData,
   type MeReadManyIntegrationsResponses,
   type MeReadManyProjectsResponses,
-  meCreateProject,
-  meReadManyProjects,
-  meReadManyProjectsQueryKey,
-  organizationCreateProject,
-  organizationReadManyProjects,
-  organizationReadManyProjectsQueryKey,
-  organizationUserCreateProject,
-  organizationUserReadManyProjects,
-  organizationUserReadManyProjectsQueryKey,
-  type ProjectCreateProjectIntegrationData,
   type ProjectReadManyProjectIntegrationsResponses,
-  type ProjectUpdateData,
-  projectCreateProjectIntegration,
-  projectDelete,
-  projectIntegrationDelete,
-  projectIntegrationResourceDelete,
-  projectRead,
-  projectReadManyProjectIntegrations,
-  projectReadManyProjectIntegrationsQueryKey,
-  projectReadQueryKey,
-  projectUpdate,
-  spaceCreateProject,
-  spaceReadManyProjects,
-  spaceReadManyProjectsQueryKey,
-  spaceUserCreateProject,
-  spaceUserReadManyProjects,
-  spaceUserReadManyProjectsQueryKey,
+  sdk,
 } from '@template/sdk';
 import { isAnyProviderOnePer } from '@template/shared/integrations/integrationOnePer';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
-import {
-  contextTypeToOwnerModel,
-  type OwnerModel,
-} from '@template/ui/lib/authenticatedContextToOwner';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import { integrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
-import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
-import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
-import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 import { ownerIntegrationsQueryOptions } from '@template/ui/lib/ownerIntegrationsQueryOptions';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
 import type { AuthSlice } from '@template/ui/store/types/auth';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 
 export type ProjectRecord = MeReadManyProjectsResponses[200]['data'][number];
 export type ProjectIntegrationRecord =
   ProjectReadManyProjectIntegrationsResponses[200]['data'][number];
 export type IntegrationSummaryRecord = MeReadManyIntegrationsResponses[200]['data'][number];
 
-type ReadManyProjectsOptions = Parameters<typeof meReadManyProjects>[0];
-type CreateProjectOptions = Parameters<typeof meCreateProject>[0];
+export const projectDeleteMutationFn = apiMutation(sdk.project.delete);
 
-type ProjectUpdateVariables = Pick<ProjectUpdateData, 'path' | 'body'>;
-type ProjectCreateIntegrationVariables = Pick<ProjectCreateProjectIntegrationData, 'path' | 'body'>;
-
-export const projectDeleteMutationFn = apiMutation((opts: Parameters<typeof projectDelete>[0]) =>
-  projectDelete({ ...opts, throwOnError: true }),
-);
-
-const deleteProject = mutation({
+const deleteProject = {
   mutationFn: projectDeleteMutationFn,
-});
-
-const buildProjectOwnerQueries = (
-  ownerModel: ProjectOwnerModel,
-  queryKey: QueryKey,
-  readMany: (opts: ReadManyProjectsOptions) => ReturnType<typeof meReadManyProjects<true>>,
-  create: (opts: CreateProjectOptions) => ReturnType<typeof meCreateProject<true>>,
-) => ({
-  owner: { ownerModel },
-  readMany: query({ queryKey, queryFn: apiQuery(readMany) }),
-  create: mutation({ mutationFn: apiMutation(create) }),
-  delete: deleteProject,
-});
-
-export type ProjectOwnerQueries = ReturnType<typeof buildProjectOwnerQueries>;
+};
 
 /** Tenant-context project queries for User (me), Organization, OrganizationUser, Space, and SpaceUser. */
-export const projectContextQueries = makeContextQueries<{ ownerModel?: OwnerModel }>()({
-  user: (_args, options) => {
-    contextTypeToOwnerModel('user', options?.ownerModel);
-    return buildProjectOwnerQueries(
-      'User',
-      meReadManyProjectsQueryKey(),
-      (opts) => meReadManyProjects({ ...opts, throwOnError: true }),
-      (opts) => meCreateProject({ ...opts, throwOnError: true }),
-    );
-  },
-  organization: ({ organization }, options) => {
-    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
-      const path = { id: organization.id };
-      return buildProjectOwnerQueries(
-        'Organization',
-        organizationReadManyProjectsQueryKey({ path }),
-        (opts) => organizationReadManyProjects({ ...opts, path, throwOnError: true }),
-        (opts) => organizationCreateProject({ ...opts, path, throwOnError: true }),
-      );
-    }
-    const path = { id: myOrganizationUser(organization.id).id };
-    return buildProjectOwnerQueries(
-      'OrganizationUser',
-      organizationUserReadManyProjectsQueryKey({ path }),
-      (opts) => organizationUserReadManyProjects({ ...opts, path, throwOnError: true }),
-      (opts) => organizationUserCreateProject({ ...opts, path, throwOnError: true }),
-    );
-  },
-  space: ({ space }, options) => {
-    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
-      const path = { id: space.id };
-      return buildProjectOwnerQueries(
-        'Space',
-        spaceReadManyProjectsQueryKey({ path }),
-        (opts) => spaceReadManyProjects({ ...opts, path, throwOnError: true }),
-        (opts) => spaceCreateProject({ ...opts, path, throwOnError: true }),
-      );
-    }
-    const path = { id: mySpaceUser(space.id).id };
-    return buildProjectOwnerQueries(
-      'SpaceUser',
-      spaceUserReadManyProjectsQueryKey({ path }),
-      (opts) => spaceUserReadManyProjects({ ...opts, path, throwOnError: true }),
-      (opts) => spaceUserCreateProject({ ...opts, path, throwOnError: true }),
-    );
-  },
-});
+export const projectContextQueries = (
+  context: TenantContext,
+  options?: { ownerModel?: OwnerModel },
+) => {
+  const { module, ownerModel, path } = ownerOperationTarget(context, options?.ownerModel);
+  const boundPath = path ? { path } : undefined;
+  return {
+    owner: { ownerModel },
+    readMany: apiQueryOptions(sdk[module].project.readMany, boundPath),
+    create: { mutationFn: apiMutation(sdk[module].project.create, boundPath) },
+    delete: deleteProject,
+  };
+};
+
+export type ProjectOwnerQueries = ReturnType<typeof projectContextQueries>;
 
 const everyRow = { query: { pageSize: 1000 } };
 
 export type ProjectCreateBody = MeCreateProjectData['body'];
 
-export const projectReadQueryOptions = (projectId: string) => ({
-  queryKey: projectReadQueryKey({ path: { id: projectId } }),
-  queryFn: apiQuery((opts: Parameters<typeof projectRead>[0]) =>
-    projectRead({ ...opts, path: { id: projectId }, throwOnError: true }),
-  ),
-});
+export const projectReadQueryOptions = (projectId: string) =>
+  apiQueryOptions(sdk.project.read, { path: { id: projectId } });
 
-export const projectUpdateMutationFn = apiMutation(
-  (opts: ProjectUpdateVariables & ClientInjectedOptions) =>
-    projectUpdate({ ...opts, throwOnError: true }),
-);
+export const projectUpdateMutationFn = apiMutation(sdk.project.update);
 
-export const projectReadManyProjectIntegrationsQueryOptions = (projectId: string) => ({
-  queryKey: projectReadManyProjectIntegrationsQueryKey({
+export const projectReadManyProjectIntegrationsQueryOptions = (projectId: string) =>
+  apiQueryOptions(sdk.project.projectIntegration.readMany, {
     path: { id: projectId },
     ...everyRow,
-  }),
-  queryFn: apiQuery((opts: Parameters<typeof projectReadManyProjectIntegrations>[0]) =>
-    projectReadManyProjectIntegrations({
-      ...opts,
-      path: { id: projectId },
-      ...everyRow,
-      throwOnError: true,
-    }),
-  ),
-});
+  });
 
 export const projectCreateProjectIntegrationMutationFn = apiMutation(
-  (opts: ProjectCreateIntegrationVariables & ClientInjectedOptions) =>
-    projectCreateProjectIntegration({ ...opts, throwOnError: true }),
+  sdk.project.projectIntegration.create,
 );
 
-export const projectIntegrationDeleteMutationFn = apiMutation(
-  (opts: Parameters<typeof projectIntegrationDelete>[0]) =>
-    projectIntegrationDelete({ ...opts, throwOnError: true }),
-);
+export const projectIntegrationDeleteMutationFn = apiMutation(sdk.projectIntegration.delete);
 
-export const integrationReadManyIntegrationResourcesQueryOptions = (integrationId: string) => ({
-  queryKey: integrationReadManyIntegrationResourcesQueryKey({
+export const integrationReadManyIntegrationResourcesQueryOptions = (integrationId: string) =>
+  apiQueryOptions(sdk.integration.integrationResource.readMany, {
     path: { id: integrationId },
     ...everyRow,
-  }),
-  queryFn: apiQuery((opts: Parameters<typeof integrationReadManyIntegrationResources>[0]) =>
-    integrationReadManyIntegrationResources({
-      ...opts,
-      path: { id: integrationId },
-      ...everyRow,
-      throwOnError: true,
-    }),
-  ),
-});
+  });
 
 export const integrationReadManyProjectIntegrationsQueryOptions = (integrationId: string) =>
-  apiBatchQuery(integrationReadManyProjectIntegrations<true>, {
+  apiBatchQuery(sdk.integration.projectIntegration.readMany, {
     path: { id: integrationId },
     ...everyRow,
   });
 
 export const integrationCreateManyProjectIntegrationsMutationFn = apiMutation(
-  (
-    opts: Pick<IntegrationCreateManyProjectIntegrationsData, 'path' | 'body'> &
-      ClientInjectedOptions,
-  ) => integrationCreateManyProjectIntegrations({ ...opts, throwOnError: true }),
+  sdk.integration.projectIntegration.createMany,
 );
 
 export const projectIntegrationResourceDeleteMutationFn = apiMutation(
-  (opts: Parameters<typeof projectIntegrationResourceDelete>[0]) =>
-    projectIntegrationResourceDelete({ ...opts, throwOnError: true }),
+  sdk.projectIntegrationResource.delete,
 );
 
 type IntegrationScopeAuth = Pick<
@@ -229,24 +108,26 @@ export const projectToListQueryKeys = (
 ): QueryKey[] => {
   switch (project.ownerModel) {
     case 'User':
-      return [meReadManyProjectsQueryKey()];
+      return [sdk.me.project.readMany.queryKey()];
     case 'Organization':
       return project.organizationId
-        ? [organizationReadManyProjectsQueryKey({ path: { id: project.organizationId } })]
+        ? [sdk.organization.project.readMany.queryKey({ path: { id: project.organizationId } })]
         : [];
     case 'OrganizationUser': {
       const member = project.organizationId
         ? auth.organizationUsers?.[project.organizationId]
         : undefined;
-      return member ? [organizationUserReadManyProjectsQueryKey({ path: { id: member.id } })] : [];
+      return member
+        ? [sdk.organizationUser.project.readMany.queryKey({ path: { id: member.id } })]
+        : [];
     }
     case 'Space':
       return project.spaceId
-        ? [spaceReadManyProjectsQueryKey({ path: { id: project.spaceId } })]
+        ? [sdk.space.project.readMany.queryKey({ path: { id: project.spaceId } })]
         : [];
     case 'SpaceUser': {
       const member = project.spaceId ? auth.spaceUsers?.[project.spaceId] : undefined;
-      return member ? [spaceUserReadManyProjectsQueryKey({ path: { id: member.id } })] : [];
+      return member ? [sdk.spaceUser.project.readMany.queryKey({ path: { id: member.id } })] : [];
     }
   }
 };

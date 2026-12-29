@@ -5,12 +5,7 @@
  * @uses primitive:sdk
  */
 
-import {
-  type AdminInquiryReadManyResponses,
-  adminInquiryReadMany,
-  adminInquiryReadManyQueryKey,
-  type InquiryItem,
-} from '@template/sdk';
+import { type AdminInquiryReadManyResponses, type InquiryItem, sdk } from '@template/sdk';
 import { Badge, Page, Skeleton, SkeletonSized, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
@@ -20,7 +15,7 @@ import {
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
 import { usePaginatedData } from '@template/ui/hooks';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
@@ -60,15 +55,17 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   const hasSearchFields = !isEmptyObject(searchFields);
 
   const paginatedInquiries = usePaginatedData(
-    inquiryQuery({
+    inquiryQuery(
       // searchFields supported server-side for all fields; cast because generated type omits it
-      queryKey: adminInquiryReadManyQueryKey(
+      apiQueryOptions(
+        sdk.admin.inquiry.readMany,
         hasSearchFields
-          ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
+          ? ({
+              query: { searchFields },
+            } as Parameters<typeof sdk.admin.inquiry.readMany.queryKey>[0])
           : undefined,
       ),
-      queryFn: apiQuery(adminInquiryReadMany<true>),
-    }),
+    ),
   );
 
   const statusDropdown = !filters?.statuses && (
