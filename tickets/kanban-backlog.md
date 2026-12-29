@@ -69,6 +69,7 @@ kanban
     FE-007-animation-and-drag-and-drop
     DEV-005-pr-reader
     DEV-006-adopt-gloss
+    DEV-007-collapse-hand-assembled-call-sites
   Deferred
     FEAT-010-addresses
     FEAT-012-notifications
@@ -81,6 +82,7 @@ kanban
     AUTH-012-placing-sided-records
     AUTH-013-role-where-and-role-serialize
     AUTH-014-nested-down-list-walks
+    AUTH-016-one-path-to-a-permission-check
     COMM-003-sender-and-communication-log
     COMM-004-contact-ownership-verification
     COMM-005-rebac-targeting-to-prisma
@@ -210,6 +212,7 @@ The email builder and custom fields are on [Aron's board](./kanban-aron.md).
 **Developer tooling:**
 - [DEV-005: PR reader](./DEV-005-pr-reader.md) - Review tool that groups changed files by atlas concept, hides gloss (toggle before/after per symbol) and replaces test code with an AI summary of the cases; home undecided
 - [DEV-006: Adopt gloss](./DEV-006-adopt-gloss.md) - Template under gloss: comments into `.gloss/` (rare one-line `// why:` stays), harvest at commit, a `run-ci-rules.sh` gate with fail fixtures so it can't pass vacuously; backport to Kingdom and Tribe
+- [DEV-007: Collapse hand-assembled call sites](./DEV-007-collapse-hand-assembled-call-sites.md) - Per-owner UI query files, `apiQuery` lambdas, untyped hooks and locked reads, two lock paths, mirrored lenses: derive each from what the system already knows
 
 **Deferred**
 
@@ -230,6 +233,7 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 - [AUTH-012](./AUTH-012-placing-sided-records.md) — Placing sided records
 - [AUTH-013](./AUTH-013-role-where-and-role-serialize.md) — Role conditions and serialization
 - [AUTH-014](./AUTH-014-nested-down-list-walks.md) — Nested down list walks
+- [AUTH-016](./AUTH-016-one-path-to-a-permission-check.md) — One path to a permission check
 
 **Communications**
 
@@ -286,4 +290,4 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 - **Deferred** — 2
 - **To triage** — 40
 
-_Last Updated: 2026-12-28_
+_Last Updated: 2026-12-29_
