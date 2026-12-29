@@ -1,10 +1,7 @@
 export {
-  type EmailScopeFrame,
   type EmailTemplateLens,
-  type EmailVariableRow,
   emailLensQueryKey,
   useEmailLens,
-  useEmailVariableScope,
 } from './email';
 export { type StartedFlow, useActiveFlow, useStartFlow } from './flow';
 export {
@@ -40,6 +37,8 @@ export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './use
 export { useDocumentTitleAndDescription } from './useDocumentTitleAndDescription';
 export {
   type EditorCheckboxFieldProps,
+  type EditorHandle,
+  type EditorHistoryHandle,
   type EditorTextFieldProps,
   type EditorValueFieldProps,
   useEditor,
@@ -76,6 +75,7 @@ export {
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
 export { type UsePaginatedDataOptions, usePaginatedData } from './usePaginatedData';
+export { usePermissions } from './usePermissions';
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';

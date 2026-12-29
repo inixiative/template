@@ -45,6 +45,21 @@ export type EditorCheckboxFieldProps = EditorFieldBrand & {
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 };
 
+export type EditorHistoryHandle = {
+  isDirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
+  reset: (toIndex?: number) => void;
+};
+
+export type EditorHandle<T> = EditorHistoryHandle & {
+  value: T;
+  markSaved: (saved: T, submitted?: T) => void;
+  remove: () => void;
+};
+
 export const useEditor = <K extends EditorName>(
   namespace: K,
   key: EditorKeyOf<K>,

@@ -355,7 +355,7 @@ other lens. Everything a template does with a path or a rule goes through it:
 - **The builder** — `emailSurface` composes the four exposed surfaces under a presentation root
   `Email` for the lens route: the maps each slot's projection shows, plus a narrowing whose
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
-  path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
+  path), so the builder gates against the narrowed lens (`resolve(source)`) and walks arrays
   with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
   (`emailSurfaceSourceValues`). `emailRuleDecoration` offers what
   this template's lens admits: the recipient presets ("Recipient has tag" and "Recipient is in segment"),

@@ -4,52 +4,51 @@
  * @partOf feature:email
  * @uses primitive:sdk, primitive:ui, primitive:authz
  */
-import type { MeReadManyEmailTemplatesResponse } from '@template/sdk';
 import {
   Badge,
   Button,
   Card,
-  DetailPanel,
   EmailEditorLayout,
+  EmailTemplateEditor,
   EmptyState,
   Page,
   Pagination,
   Skeleton,
 } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
+import { usePermissions } from '@template/ui/hooks/usePermissions';
 import { emailTemplateQueries } from '@template/ui/lib/email/emailTemplateQueries';
-import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
-import {
-  hasAuthenticatedContext,
-  isOwnedBy,
-  tenantOwnerScopeKey,
-} from '@template/ui/lib/tenantOwner';
-import { useAppStore } from '@template/ui/store';
-import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useMemo, useState } from 'react';
+import { hasAuthenticatedContext, tenantOwnerScopeKey } from '@template/ui/lib/tenantOwner';
+import { EDITOR_DRAFT, editorKey, useAppStore } from '@template/ui/store';
+import { useState } from 'react';
 
-type EmailTemplate = MeReadManyEmailTemplatesResponse['data'][number];
-
-const EmailTemplatesContent = ({ context }: { context: AuthenticatedContext }) => {
-  const auth = useAppStore((state) => state.auth);
-  const permissions = useAppStore((state) => state.permissions);
-  const authUserId = auth.user?.id ?? null;
-  const queries = useMemo(() => emailTemplateQueries(context), [context, authUserId]);
+const EmailTemplatesWorkspace = () => {
+  const { context, scopeKey, canCreate, isOwnedRecord, canManageRecord } =
+    usePermissions('emailTemplate');
+  const editorRecords = useAppStore((state) => state.editors.emailTemplate.records);
+  const queries = emailTemplateQueries(context);
   const { query, pagination } = usePaginatedData(queries.list);
   const [selectedId, setSelectedId] = useState<string>();
-  const { owner } = queries;
+  const [isCreating, setIsCreating] = useState(false);
 
-  const canManage = (template: EmailTemplate) =>
-    isOwnedBy(template, owner) &&
-    permissions.check(
-      'emailTemplate',
-      hydrateOwnedRecordForPermissions(template, auth, context),
-      'manage',
-    );
+  const draftKey = editorKey({ ownerId: scopeKey, id: EDITOR_DRAFT });
+  const hasNewDraft = Boolean(editorRecords[draftKey]?.isDirty);
+  const creating = isCreating && canCreate;
+  const showNewDraftItem = canCreate && (creating || hasNewDraft);
 
   return (
-    <>
+    <Page
+      title="Email templates"
+      className="max-w-screen-2xl"
+      actions={
+        canCreate ? (
+          <Button type="button" size="sm" onClick={() => setIsCreating(true)}>
+            New template
+          </Button>
+        ) : undefined
+      }
+    >
       <Skeleton query={query}>
         {(page) => {
           if (!page) {
@@ -57,116 +56,116 @@ const EmailTemplatesContent = ({ context }: { context: AuthenticatedContext }) =
           }
 
           const templates = page.data;
-          const selected =
-            templates.find((row) => row.id === selectedId) ??
-            templates.find(canManage) ??
-            templates[0];
+          const selected = creating
+            ? undefined
+            : (templates.find((row) => row.id === selectedId) ??
+              templates.find(canManageRecord) ??
+              templates[0]);
 
-          if (!selected) {
+          if (!creating && !selected) {
             return (
               <Card>
                 <EmptyState
                   icon="lucide:mail"
                   title="No email templates yet"
                   description="Email templates available to this workspace will appear here."
+                  action={
+                    canCreate
+                      ? { label: 'New template', onClick: () => setIsCreating(true) }
+                      : undefined
+                  }
                 />
               </Card>
             );
           }
 
-          const selectedOwned = isOwnedBy(selected, owner);
-          const selectedEditable = canManage(selected);
+          const detail =
+            creating || !selected ? (
+              <EmailTemplateEditor
+                key="new"
+                onCreated={(id) => {
+                  setIsCreating(false);
+                  setSelectedId(id);
+                }}
+                onCancelDraft={() => setIsCreating(false)}
+              />
+            ) : (
+              <EmailTemplateEditor
+                key={selected.id}
+                template={selected}
+                onCreated={(id) => setSelectedId(id)}
+                onDeleted={() => setSelectedId(undefined)}
+              />
+            );
 
           return (
             <EmailEditorLayout
               listAriaLabel="Email templates"
-              list={templates.map((template) => {
-                const isSelected = template.id === selected.id;
-                const owned = isOwnedBy(template, owner);
-                const ownerLabel = ownerModelLabel(template.ownerModel) ?? template.ownerModel;
-                const subtitle = owned
-                  ? `${template.slug} · ${template.locale}`
-                  : `${template.slug} · ${template.locale} · Inherited (${ownerLabel})`;
-                return (
-                  <Button
-                    key={template.id}
-                    type="button"
-                    variant={isSelected ? 'secondary' : 'ghost'}
-                    aria-current={isSelected ? 'true' : undefined}
-                    className="h-auto shrink-0 justify-between gap-2 px-3 py-3 text-left"
-                    onClick={() => setSelectedId(template.id)}
-                  >
-                    <span className="grid min-w-0 gap-1">
-                      <span className="truncate">{template.name}</span>
-                      <span className="truncate text-xs font-normal text-muted-foreground">
-                        {subtitle}
+              list={
+                <>
+                  {showNewDraftItem && (
+                    <Button
+                      type="button"
+                      variant={creating ? 'secondary' : 'ghost'}
+                      aria-current={creating ? 'true' : undefined}
+                      className="h-auto shrink-0 justify-between gap-2 px-3 py-3 text-left"
+                      onClick={() => setIsCreating(true)}
+                    >
+                      <span className="grid min-w-0 gap-1">
+                        <span className="truncate">New template</span>
+                        <span className="truncate text-xs font-normal text-muted-foreground">
+                          Draft
+                        </span>
                       </span>
-                    </span>
-                    {template.missingComponentSlugs.length > 0 && (
-                      <Badge tone="warning">Missing</Badge>
-                    )}
-                  </Button>
-                );
-              })}
-              detail={
-                <DetailPanel
-                  key={selected.id}
-                  header={
-                    <div className="min-w-0 space-y-1.5 px-6 py-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="truncate text-xl font-semibold tracking-tight">
-                          {selected.name}
-                        </h2>
-                        {!selectedEditable && <Badge tone="muted">Read only</Badge>}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
-                          {selected.slug}
-                        </code>
-                        <Badge tone="muted">{selected.locale}</Badge>
-                        <Badge tone="muted">{selected.kind}</Badge>
-                        {!selectedOwned && (
-                          <Badge tone="muted">
-                            Inherited ·{' '}
-                            {ownerModelLabel(selected.ownerModel) ?? selected.ownerModel}
-                          </Badge>
-                        )}
-                        {selected.ownerModel === 'Organization' && (
-                          <Badge tone="muted">
-                            {selected.inheritToSpaces ? 'Inherited by spaces' : 'Organization only'}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  }
-                >
-                  <div className="min-w-0 space-y-4 p-6">
-                    <p className="text-sm font-medium">{selected.subject || 'No subject'}</p>
-                    <pre className="overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-4 font-mono text-xs">
-                      {selected.mjml}
-                    </pre>
-                    {(selected.componentSlugs.length > 0 ||
-                      selected.missingComponentSlugs.length > 0) && (
-                      <div className="space-y-1.5 border-t pt-4 text-sm text-muted-foreground">
-                        {selected.componentSlugs.length > 0 && (
-                          <p>Components: {selected.componentSlugs.join(', ')}</p>
-                        )}
-                        {selected.missingComponentSlugs.length > 0 && (
-                          <p className="text-destructive">
-                            Missing components: {selected.missingComponentSlugs.join(', ')}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </DetailPanel>
+                      {hasNewDraft && <Badge tone="warning">Unsaved</Badge>}
+                    </Button>
+                  )}
+                  {templates.map((template) => {
+                    const isSelected = !creating && template.id === selected?.id;
+                    const owned = isOwnedRecord(template);
+                    const ownerLabel = ownerModelLabel(template.ownerModel) ?? template.ownerModel;
+                    const subtitle = owned
+                      ? `${template.slug} · ${template.locale}`
+                      : `${template.slug} · ${template.locale} · Inherited (${ownerLabel})`;
+                    const isDirty = Boolean(
+                      editorRecords[editorKey({ ownerId: scopeKey, id: template.id })]?.isDirty,
+                    );
+                    return (
+                      <Button
+                        key={template.id}
+                        type="button"
+                        variant={isSelected ? 'secondary' : 'ghost'}
+                        aria-current={isSelected ? 'true' : undefined}
+                        className="h-auto shrink-0 justify-between gap-2 px-3 py-3 text-left"
+                        onClick={() => {
+                          setIsCreating(false);
+                          setSelectedId(template.id);
+                        }}
+                      >
+                        <span className="grid min-w-0 gap-1">
+                          <span className="truncate">{template.name}</span>
+                          <span className="truncate text-xs font-normal text-muted-foreground">
+                            {subtitle}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {isDirty && <Badge tone="warning">Unsaved</Badge>}
+                          {template.missingComponentSlugs.length > 0 && (
+                            <Badge tone="warning">Missing</Badge>
+                          )}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </>
               }
+              detail={detail}
             />
           );
         }}
       </Skeleton>
       {pagination && <Pagination {...pagination} />}
-    </>
+    </Page>
   );
 };
 
@@ -189,8 +188,8 @@ export const EmailTemplatesPage = () => {
   }
 
   return (
-    <Page title="Email templates" className="max-w-screen-2xl">
-      <EmailTemplatesContent key={tenantOwnerScopeKey(context, authUserId)} context={context} />
-    </Page>
+    <EmailTemplatesWorkspace
+      key={`${tenantOwnerScopeKey(context, authUserId)}:${authUserId ?? ''}`}
+    />
   );
 };

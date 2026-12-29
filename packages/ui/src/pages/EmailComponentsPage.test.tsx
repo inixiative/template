@@ -6,13 +6,17 @@
  */
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { buildEmailComponent } from '@template/db/test';
-import type { OrganizationReadManyEmailComponentsResponse } from '@template/sdk';
+import type {
+  EmailComponentDeleteImpactResponse,
+  EmailComponentReadResponse,
+  OrganizationReadManyEmailComponentsResponse,
+} from '@template/sdk';
 import { EmailComponentsPage } from '@template/ui/pages/EmailComponentsPage';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 type ComponentRow = OrganizationReadManyEmailComponentsResponse['data'][number];
 
@@ -59,12 +63,12 @@ describe('EmailComponentsPage', () => {
     matchMediaSpy = null;
   });
 
-  it('displays owned and inherited components with slug, expectations, and nested component refs', async () => {
+  it('edits owned components via useEditor, preserves drafts, saves PATCH, customizes inherited rows, and deletes with deleteImpact counts', async () => {
     matchMediaSpy = mockViewportWidth(1440);
     const actor = await buildActorInSpace({ organization: 'owner' });
     const { organizationId } = actor;
 
-    const orgHeader = await buildComponentRow(
+    let orgHeader = await buildComponentRow(
       {
         slug: 'brand-header',
         locale: 'en',
@@ -83,6 +87,28 @@ describe('EmailComponentsPage', () => {
       ownerModel: 'default',
     });
 
+    const createdOverride = await buildComponentRow({
+      slug: 'system-footer',
+      locale: 'en',
+      mjml: '<mj-section><mj-text>Org footer</mj-text></mj-section>',
+      inheritToSpaces: true,
+      ownerModel: 'Organization',
+      organizationId,
+    });
+    const createdFresh = await buildComponentRow({
+      slug: 'promo-banner',
+      locale: 'en',
+      mjml: '<mj-section><mj-text>Promo</mj-text></mj-section>',
+      inheritToSpaces: true,
+      ownerModel: 'Organization',
+      organizationId,
+    });
+
+    let rows: ComponentRow[] = [defaultFooter, orgHeader];
+    let patchBody: Record<string, unknown> | undefined;
+    const createdBodies: Record<string, unknown>[] = [];
+    let deletedId: string | null = null;
+
     await withPage(
       <EmailComponentsPage />,
       {
@@ -91,22 +117,95 @@ describe('EmailComponentsPage', () => {
         routes: {
           [`GET /api/v1/organization/${organizationId}/emailComponents`]: () =>
             jsonResponse<OrganizationReadManyEmailComponentsResponse>(
-              paginatedBody([defaultFooter, orgHeader], { pageSize: 10 }),
+              paginatedBody(rows, { pageSize: 10 }),
             ),
+          [`PATCH /api/v1/emailComponent/${orgHeader.id}`]: async (request) => {
+            patchBody = (await request.json()) as Record<string, unknown>;
+            orgHeader = {
+              ...orgHeader,
+              mjml: String(patchBody.mjml ?? orgHeader.mjml),
+              inheritToSpaces:
+                typeof patchBody.inheritToSpaces === 'boolean'
+                  ? patchBody.inheritToSpaces
+                  : orgHeader.inheritToSpaces,
+            };
+            rows = rows.map((row) => (row.id === orgHeader.id ? orgHeader : row));
+            return jsonResponse<EmailComponentReadResponse>({ data: orgHeader });
+          },
+          [`POST /api/v1/organization/${organizationId}/emailComponents`]: async (request) => {
+            const body = (await request.json()) as Record<string, unknown>;
+            createdBodies.push(body);
+            const created = createdBodies.length === 1 ? createdOverride : createdFresh;
+            rows = [...rows, created];
+            return jsonResponse<EmailComponentReadResponse>({ data: created });
+          },
+          [`GET /api/v1/emailComponent/${createdFresh.id}/deleteImpact`]: () =>
+            jsonResponse<{ data: EmailComponentDeleteImpactResponse }>({
+              data: { degradedTemplateCount: 1, fallbackTemplateCount: 3 },
+            }),
+          [`DELETE /api/v1/emailComponent/${createdFresh.id}`]: () => {
+            deletedId = createdFresh.id;
+            rows = rows.filter((row) => row.id !== deletedId);
+            return new Response(null, { status: 204 });
+          },
         },
       },
       async () => {
         expect(await screen.findByRole('heading', { name: 'brand-header' })).toBeDefined();
-        expect(screen.getByText('Inherited by spaces')).toBeDefined();
         expect(screen.getByText('Components: logo')).toBeDefined();
         expect(screen.getByText('Missing components: logo')).toBeDefined();
         expect(screen.getByText('Expected variables: sender.name, recipient.email')).toBeDefined();
         expect(screen.queryByText('Read only')).toBeNull();
 
+        // Edit MJML + inheritToSpaces, save, verify Undo steps back
+        const mjmlInput = screen.getByLabelText('MJML') as HTMLTextAreaElement;
+        fireEvent.change(mjmlInput, {
+          target: { value: '<mj-section><mj-text>Updated header</mj-text></mj-section>' },
+        });
+        fireEvent.click(screen.getByLabelText('Allow spaces to inherit this component'));
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() =>
+          expect(patchBody).toEqual({
+            mjml: '<mj-section><mj-text>Updated header</mj-text></mj-section>',
+            inheritToSpaces: false,
+          }),
+        );
+
+        // Switch to inherited system-footer, customize as override
         fireEvent.click(screen.getByRole('button', { name: /system-footer/ }));
         expect(await screen.findByRole('heading', { name: 'system-footer' })).toBeDefined();
         expect(screen.getByText('Read only')).toBeDefined();
         expect(screen.getByText('Inherited · default')).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+        fireEvent.change(screen.getByLabelText('MJML'), {
+          target: { value: '<mj-section><mj-text>Org footer</mj-text></mj-section>' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+        await waitFor(() => expect(createdBodies).toHaveLength(1));
+        expect(createdBodies[0]).toMatchObject({
+          slug: 'system-footer',
+          locale: 'en',
+          mjml: '<mj-section><mj-text>Org footer</mj-text></mj-section>',
+        });
+
+        // Create a brand new component
+        fireEvent.click(screen.getByRole('button', { name: 'New component' }));
+        fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'promo-banner' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create component' }));
+        await waitFor(() => expect(createdBodies).toHaveLength(2));
+        expect(createdBodies[1]).toMatchObject({ slug: 'promo-banner', locale: 'en' });
+
+        // Delete newly created component and verify deleteImpact warning text
+        expect(await screen.findByRole('heading', { name: 'promo-banner' })).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+        expect(
+          await screen.findByText(
+            /1 template\(s\) will have a missing component reference\. 3 template\(s\) will fall back to an inherited version\./,
+          ),
+        ).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Delete component' }));
+        await waitFor(() => expect(deletedId).not.toBeNull());
       },
     );
   });
