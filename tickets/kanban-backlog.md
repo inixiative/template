@@ -81,6 +81,7 @@ kanban
     AUTH-012-placing-sided-records
     AUTH-013-role-where-and-role-serialize
     AUTH-014-nested-down-list-walks
+    AUTH-016-one-path-to-a-permission-check
     COMM-003-sender-and-communication-log
     COMM-004-contact-ownership-verification
     COMM-005-rebac-targeting-to-prisma
@@ -230,6 +231,7 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 - [AUTH-012](./AUTH-012-placing-sided-records.md) — Placing sided records
 - [AUTH-013](./AUTH-013-role-where-and-role-serialize.md) — Role conditions and serialization
 - [AUTH-014](./AUTH-014-nested-down-list-walks.md) — Nested down list walks
+- [AUTH-016](./AUTH-016-one-path-to-a-permission-check.md) — One path to a permission check
 
 **Communications**
 
@@ -286,4 +288,4 @@ These tickets previously lacked a direct link from the boards. Check the linked 
 - **Deferred** — 2
 - **To triage** — 40
 
-_Last Updated: 2026-12-28_
+_Last Updated: 2026-12-29_
