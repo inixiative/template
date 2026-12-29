@@ -4,12 +4,13 @@
  * @partOf feature:email
  * @uses primitive:sdk, primitive:ui, primitive:authz
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button, EditorHistoryControls } from '@template/ui/components/primitives';
 import { useConfirmation } from '@template/ui/hooks/useConfirmation';
 import type { EditorHandle } from '@template/ui/hooks/useEditor';
-import { usePermissions } from '@template/ui/hooks/usePermissions';
+import type { ModelPermissions } from '@template/ui/hooks/usePermissions';
 import {
   type EmailComponentRecord,
   emailComponentQueries,
@@ -18,53 +19,74 @@ import {
   type EmailTemplateRecord,
   emailTemplateQueries,
 } from '@template/ui/lib/email/emailTemplateQueries';
-import type { EditorDraftOf } from '@template/ui/store';
-import { pick } from 'es-toolkit';
+import { EDITOR_DRAFT, type EditorDraftOf, editorKey, useAppStore } from '@template/ui/store';
+import type { EditorNamespace } from '@template/ui/store/types/editors';
+import { compact, pick } from 'es-toolkit';
 import { useEffect, useRef, useState } from 'react';
 
 type TemplateDraft = EditorDraftOf<'emailTemplate'>;
 type ComponentDraft = EditorDraftOf<'emailComponent'>;
 
-const TEMPLATE_DRAFT_FIELDS = [
-  'slug',
-  'name',
-  'locale',
-  'kind',
-  'subject',
-  'mjml',
-  'inheritToSpaces',
-] as const;
+const TEMPLATE_UPDATE_FIELDS = ['name', 'subject', 'mjml', 'inheritToSpaces'] as const;
+const TEMPLATE_DRAFT_FIELDS = ['slug', 'locale', 'kind', ...TEMPLATE_UPDATE_FIELDS] as const;
 
-const COMPONENT_DRAFT_FIELDS = ['slug', 'locale', 'mjml', 'inheritToSpaces'] as const;
+const COMPONENT_UPDATE_FIELDS = ['mjml', 'inheritToSpaces'] as const;
+const COMPONENT_DRAFT_FIELDS = ['slug', 'locale', ...COMPONENT_UPDATE_FIELDS] as const;
 
-export type EmailEditorControlsProps =
-  | {
-      model: 'emailTemplate';
-      record?: EmailTemplateRecord;
-      editor: EditorHandle<TemplateDraft>;
-      isCustomizing: boolean;
-      onCustomize: () => void;
-      onCancel?: () => void;
-      onCreated?: (id: string) => void;
-      onDeleted?: () => void;
-      onError?: (error: unknown) => void;
-    }
-  | {
-      model: 'emailComponent';
-      record?: EmailComponentRecord;
-      editor: EditorHandle<ComponentDraft>;
-      isCustomizing: boolean;
-      onCustomize: () => void;
-      onCancel?: () => void;
-      onCreated?: (id: string) => void;
-      onDeleted?: () => void;
-      onError?: (error: unknown) => void;
-    };
+const preserveInFlightCreateEdits = <K extends 'emailTemplate' | 'emailComponent'>(
+  model: K,
+  ownerKey: string,
+  previousId: string | typeof EDITOR_DRAFT,
+  createdId: string,
+  saved: EditorDraftOf<K>,
+  submitted: EditorDraftOf<K>,
+  updatableFields: readonly (keyof EditorDraftOf<K>)[],
+) => {
+  const namespace = useAppStore.getState().editors[model] as unknown as EditorNamespace<
+    EditorDraftOf<K>,
+    string
+  >;
+  const entry = namespace.records[editorKey({ ownerKey, id: previousId })];
+  const current = entry?.versions[entry.index];
+  if (!current) return;
+  const inFlightPatch: Partial<EditorDraftOf<K>> = {};
+  for (const field of updatableFields) {
+    if (!isEqualValue(current[field], submitted[field])) inFlightPatch[field] = current[field];
+  }
+  if (Object.keys(inFlightPatch).length > 0) {
+    namespace.update({ ownerKey, id: createdId }, inFlightPatch, { baseline: saved, commit: true });
+  }
+};
+
+type CommonControlsProps = {
+  permissions: ModelPermissions;
+  isOverride: boolean;
+  isEditing: boolean;
+  onCustomize: () => void;
+  onCancel?: () => void;
+  onDeleted?: (id: string) => void;
+  onError?: (error: unknown) => void;
+};
+
+export type EmailEditorControlsProps = CommonControlsProps &
+  (
+    | {
+        model: 'emailTemplate';
+        record?: EmailTemplateRecord;
+        editor: EditorHandle<TemplateDraft>;
+        onCreated?: (record: EmailTemplateRecord) => void;
+      }
+    | {
+        model: 'emailComponent';
+        record?: EmailComponentRecord;
+        editor: EditorHandle<ComponentDraft>;
+        onCreated?: (record: EmailComponentRecord) => void;
+      }
+  );
 
 export const EmailEditorControls = (props: EmailEditorControlsProps) => {
-  const { model, record, isCustomizing, onCustomize, onCancel, onCreated, onDeleted, onError } =
-    props;
-  const { context, isOwned, canCreate, canManage } = usePermissions(model, record);
+  const { model, record, isOverride, isEditing, onCustomize, onCancel, onDeleted, onError } = props;
+  const { context, ownerKey, isOwned, canCreate, canManage } = props.permissions;
   const queryClient = useQueryClient();
   const { confirm } = useConfirmation();
   const [isCheckingImpact, setIsCheckingImpact] = useState(false);
@@ -78,10 +100,6 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
   }, []);
 
   const isNew = !record;
-  const isOverride = Boolean(
-    record && !isOwned && canCreate && (isCustomizing || props.editor.isDirty),
-  );
-  const isEditing = (isNew && canCreate) || canManage || isOverride;
 
   const queries =
     model === 'emailTemplate' ? emailTemplateQueries(context) : emailComponentQueries(context);
@@ -94,7 +112,7 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
         if (isOwned && props.record) {
           const saved = await templateQueries.update(
             props.record.id,
-            pick(submitted, ['name', 'subject', 'mjml', 'inheritToSpaces']),
+            pick(submitted, TEMPLATE_UPDATE_FIELDS),
           );
           return { kind: 'updated' as const, saved: pick(saved, TEMPLATE_DRAFT_FIELDS), submitted };
         }
@@ -104,7 +122,12 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
           locale: submitted.locale?.trim() || 'en',
           ...(isOverride ? { kind: undefined } : {}),
         });
-        return { kind: 'created' as const, id: created.id };
+        return {
+          kind: 'created' as const,
+          record: created,
+          saved: pick(created, TEMPLATE_DRAFT_FIELDS),
+          submitted,
+        };
       }
 
       const componentQueries = emailComponentQueries(context);
@@ -112,7 +135,7 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
       if (isOwned && props.record) {
         const saved = await componentQueries.update(
           props.record.id,
-          pick(submitted, ['mjml', 'inheritToSpaces']),
+          pick(submitted, COMPONENT_UPDATE_FIELDS),
         );
         return { kind: 'updated' as const, saved: pick(saved, COMPONENT_DRAFT_FIELDS), submitted };
       }
@@ -121,24 +144,43 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
         slug: submitted.slug.trim(),
         locale: submitted.locale?.trim() || 'en',
       });
-      return { kind: 'created' as const, id: created.id };
+      return {
+        kind: 'created' as const,
+        record: created,
+        saved: pick(created, COMPONENT_DRAFT_FIELDS),
+        submitted,
+      };
     },
     onMutate: () => onError?.(null),
     onError: (err) => onError?.(err),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
       if (result.kind === 'updated') {
-        if (props.model === 'emailTemplate') {
-          props.editor.markSaved(result.saved as TemplateDraft, result.submitted as TemplateDraft);
-        } else {
-          props.editor.markSaved(
-            result.saved as ComponentDraft,
-            result.submitted as ComponentDraft,
-          );
-        }
-      } else {
-        props.editor.remove();
-        onCreated?.(result.id);
+        (props.editor as EditorHandle<TemplateDraft | ComponentDraft>).markSaved(
+          result.saved,
+          result.submitted,
+        );
+        return;
+      }
+      const previousId = props.record?.id ?? EDITOR_DRAFT;
+      const updatableFields =
+        props.model === 'emailTemplate' ? TEMPLATE_UPDATE_FIELDS : COMPONENT_UPDATE_FIELDS;
+      preserveInFlightCreateEdits(
+        props.model,
+        ownerKey,
+        previousId,
+        result.record.id,
+        result.saved as EditorDraftOf<typeof props.model>,
+        result.submitted as EditorDraftOf<typeof props.model>,
+        updatableFields as readonly (keyof EditorDraftOf<typeof props.model>)[],
+      );
+      props.editor.remove();
+      if (mountedRef.current) {
+        (
+          props.onCreated as
+            | ((record: EmailTemplateRecord | EmailComponentRecord) => void)
+            | undefined
+        )?.(result.record);
       }
     },
   });
@@ -147,10 +189,10 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
     mutationFn: (id: string) => queries.delete(id),
     onMutate: () => onError?.(null),
     onError: (err) => onError?.(err),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
       void queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
       props.editor.remove();
-      onDeleted?.();
+      if (mountedRef.current) onDeleted?.(id);
     },
   });
 
@@ -182,14 +224,12 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
         } else {
           const impact = await emailComponentQueries(context).deleteImpact(record.id);
           title = `Delete ${props.record?.slug ?? ''}?`;
-          const notes = [
-            impact.degradedTemplateCount
-              ? `${impact.degradedTemplateCount} template(s) will have a missing component reference.`
-              : null,
-            impact.fallbackTemplateCount
-              ? `${impact.fallbackTemplateCount} template(s) will fall back to an inherited version.`
-              : null,
-          ].filter(Boolean);
+          const notes = compact([
+            impact.degradedTemplateCount &&
+              `${impact.degradedTemplateCount} template(s) will have a missing component reference.`,
+            impact.fallbackTemplateCount &&
+              `${impact.fallbackTemplateCount} template(s) will fall back to an inherited version.`,
+          ]);
           description = notes.join(' ') || 'This component will be removed from this workspace.';
         }
       } catch (err) {

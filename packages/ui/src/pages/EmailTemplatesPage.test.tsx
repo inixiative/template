@@ -574,4 +574,122 @@ describe('EmailTemplatesPage', () => {
       },
     );
   });
+
+  it('preserves edits typed while create is in flight and avoids stale selection flashes on create and delete', async () => {
+    matchMediaSpy = mockViewportWidth(1440);
+    const actor = await buildActorInSpace({ organization: 'owner' });
+    const { organizationId } = actor;
+
+    const existing = await buildTemplateRow({
+      name: 'Existing template',
+      slug: 'existing',
+      subject: 'Existing subject',
+      ownerModel: 'Organization',
+      organizationId,
+    });
+    const createdFresh = await buildTemplateRow({
+      name: 'Launch note',
+      slug: 'launch-note',
+      locale: 'en',
+      kind: 'activity',
+      subject: 'Initial subject',
+      mjml: '<mjml>\n  <mj-body>\n    <mj-section>\n      <mj-column>\n        <mj-text>Hello!</mj-text>\n      </mj-column>\n    </mj-section>\n  </mj-body>\n</mjml>',
+      inheritToSpaces: true,
+      ownerModel: 'Organization',
+      organizationId,
+    });
+
+    let rows: TemplateRow[] = [existing];
+    let listRequests = 0;
+    let releaseCreate!: () => void;
+    const createGate = new Promise<void>((resolve) => {
+      releaseCreate = resolve;
+    });
+    let releasePostCreateList!: () => void;
+    const postCreateListGate = new Promise<void>((resolve) => {
+      releasePostCreateList = resolve;
+    });
+    let releasePostDeleteList!: () => void;
+    const postDeleteListGate = new Promise<void>((resolve) => {
+      releasePostDeleteList = resolve;
+    });
+
+    await withPage(
+      <EmailTemplatesPage />,
+      {
+        actor,
+        path: `/communications/emails/templates?org=${organizationId}`,
+        routes: {
+          [`GET /api/v1/organization/${organizationId}/emailTemplates`]: async () => {
+            listRequests += 1;
+            if (listRequests === 2) await postCreateListGate;
+            if (listRequests === 3) await postDeleteListGate;
+            return jsonResponse<OrganizationReadManyEmailTemplatesResponse>(
+              paginatedBody(rows, { pageSize: 10 }),
+            );
+          },
+          [`GET /api/v1/organization/${organizationId}/emailTemplate/readLens`]: () =>
+            jsonResponse<OrganizationReadLensEmailTemplateResponse>({ data: sampleLens }),
+          [`POST /api/v1/organization/${organizationId}/emailTemplates/preview`]: async (request) =>
+            jsonResponse<OrganizationPreviewEmailTemplateResponse>({
+              data: samplePreview((await request.json()) as { subject?: string }),
+            }),
+          [`POST /api/v1/organization/${organizationId}/emailTemplates`]: async () => {
+            await createGate;
+            rows = [...rows, createdFresh];
+            return jsonResponse<EmailTemplateReadResponse>({ data: createdFresh });
+          },
+          [`GET /api/v1/emailTemplate/${createdFresh.id}/deleteImpact`]: () =>
+            jsonResponse<{ data: EmailTemplateDeleteImpactResponse }>({
+              data: { overrideTemplateCount: 0 },
+            }),
+          [`DELETE /api/v1/emailTemplate/${createdFresh.id}`]: () => {
+            rows = rows.filter((row) => row.id !== createdFresh.id);
+            return new Response(null, { status: 204 });
+          },
+        },
+      },
+      async () => {
+        expect(await screen.findByRole('heading', { name: 'Existing template' })).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: 'New template' }));
+        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Launch note' } });
+        fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'launch-note' } });
+        fireEvent.change(screen.getByLabelText('Subject'), {
+          target: { value: 'Initial subject' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Create template' }));
+
+        // Keep editing while POST is still in flight
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Saving…' })).toBeDefined());
+        fireEvent.change(screen.getByLabelText('Subject'), {
+          target: { value: 'Edited while saving' },
+        });
+
+        // Release POST while the post-create list refetch is still held
+        releaseCreate();
+        expect(await screen.findByRole('heading', { name: 'Launch note' })).toBeDefined();
+        expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe(
+          'Edited while saving',
+        );
+        expect(screen.getAllByText('Unsaved').length).toBeGreaterThan(0);
+
+        // Undo steps cleanly back to the server-created subject
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe(
+          'Initial subject',
+        );
+
+        releasePostCreateList();
+
+        // Delete while post-delete list refetch is held: heading must immediately leave Launch note
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete template' }));
+        expect(await screen.findByRole('heading', { name: 'Existing template' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: /Launch note/ })).toBeNull();
+
+        releasePostDeleteList();
+      },
+    );
+  });
 });

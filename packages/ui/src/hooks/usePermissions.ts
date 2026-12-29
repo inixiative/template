@@ -72,3 +72,5 @@ export const usePermissions = (
     canManageRecord,
   };
 };
+
+export type ModelPermissions = ReturnType<typeof usePermissions>;

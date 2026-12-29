@@ -75,7 +75,7 @@ export {
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
 export { type UsePaginatedDataOptions, usePaginatedData } from './usePaginatedData';
-export { usePermissions } from './usePermissions';
+export { type ModelPermissions, usePermissions } from './usePermissions';
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';

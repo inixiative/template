@@ -35,15 +35,15 @@ const templateDraft = (
 
 describe('editorKey', () => {
   it('produces deterministic composite keys for drafts, records, owners, and parties', () => {
-    const draftA = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT });
-    const draftB = editorKey({ ownerId: ORGANIZATION_B, id: EDITOR_DRAFT });
-    const draftMember = editorKey({ ownerId: ORGANIZATION_A_MEMBER, id: EDITOR_DRAFT });
-    const draftSource = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'source' });
-    const draftTarget = editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'target' });
-    const recordA = editorKey({ ownerId: ORGANIZATION_A, id: TEMPLATE_1 });
-    const literalDraftRecord = editorKey({ ownerId: ORGANIZATION_A, id: 'draft' });
+    const draftA = editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT });
+    const draftB = editorKey({ ownerKey: ORGANIZATION_B, id: EDITOR_DRAFT });
+    const draftMember = editorKey({ ownerKey: ORGANIZATION_A_MEMBER, id: EDITOR_DRAFT });
+    const draftSource = editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'source' });
+    const draftTarget = editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'target' });
+    const recordA = editorKey({ ownerKey: ORGANIZATION_A, id: TEMPLATE_1 });
+    const literalDraftRecord = editorKey({ ownerKey: ORGANIZATION_A, id: 'draft' });
 
-    expect(draftA).toBe(editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT }));
+    expect(draftA).toBe(editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT }));
     expect(
       new Set([draftA, draftB, draftMember, draftSource, draftTarget, recordA, literalDraftRecord])
         .size,
@@ -51,22 +51,22 @@ describe('editorKey', () => {
   });
 
   it('prevents collisions when party contains delimiters', () => {
-    const first = editorKey({ ownerId: ORGANIZATION_A, id: 'a:b', party: 'c' });
-    const second = editorKey({ ownerId: ORGANIZATION_A, id: 'a', party: 'b:c' });
+    const first = editorKey({ ownerKey: ORGANIZATION_A, id: 'a:b', party: 'c' });
+    const second = editorKey({ ownerKey: ORGANIZATION_A, id: 'a', party: 'b:c' });
     expect(first).not.toBe(second);
   });
 
-  it('rejects empty ownerId, id, or party', () => {
-    expect(() => editorKey({ ownerId: '   ', id: EDITOR_DRAFT })).toThrow();
-    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: '' })).toThrow();
-    expect(() => editorKey({ ownerId: ORGANIZATION_A, id: EDITOR_DRAFT, party: ' ' })).toThrow();
+  it('rejects empty ownerKey, id, or party', () => {
+    expect(() => editorKey({ ownerKey: '   ', id: EDITOR_DRAFT })).toThrow();
+    expect(() => editorKey({ ownerKey: ORGANIZATION_A, id: '' })).toThrow();
+    expect(() => editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: ' ' })).toThrow();
   });
 });
 
 describe('editors slice', () => {
   let store: ReturnType<typeof createTestStore>;
-  const recordKey: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
-  const draftKey: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
+  const recordKey: EditorKey<'owner'> = { ownerKey: ORGANIZATION_A, id: TEMPLATE_1 };
+  const draftKey: EditorKey<'owner'> = { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT };
 
   const entryFor = (key: EditorKey<'owner'>) =>
     store.getState().editors.emailTemplate.records[editorKey(key)];
@@ -306,7 +306,7 @@ describe('editors slice', () => {
   });
 
   it('registers every EDITOR_REGISTRY namespace, isolates inquiry parties, and clears all atomically on logout', async () => {
-    const draftOrganizationB: EditorKey<'owner'> = { ownerId: ORGANIZATION_B, id: EDITOR_DRAFT };
+    const draftOrganizationB: EditorKey<'owner'> = { ownerKey: ORGANIZATION_B, id: EDITOR_DRAFT };
     const { editors } = store.getState();
 
     // Every registered namespace exists on the slice
@@ -341,9 +341,9 @@ describe('editors slice', () => {
       { baseline: { name: '' }, now: 1 },
     );
 
-    // Inquiry drafts isolate source vs target parties under the same ownerId and inquiry id
-    const sourceInquiryKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1, party: 'source' as const };
-    const targetInquiryKey = { ownerId: ORGANIZATION_A, id: TEMPLATE_1, party: 'target' as const };
+    // Inquiry drafts isolate source vs target parties under the same ownerKey and inquiry id
+    const sourceInquiryKey = { ownerKey: ORGANIZATION_A, id: TEMPLATE_1, party: 'source' as const };
+    const targetInquiryKey = { ownerKey: ORGANIZATION_A, id: TEMPLATE_1, party: 'target' as const };
     editors.inquiry.update(
       sourceInquiryKey,
       { status: 'sent' },
@@ -366,7 +366,7 @@ describe('editors slice', () => {
     // Invalid inquiry party name fails compile-time check
     const checkInvalidParty = () =>
       store.getState().editors.inquiry.undo({
-        ownerId: ORGANIZATION_A,
+        ownerKey: ORGANIZATION_A,
         id: TEMPLATE_1,
         // @ts-expect-error 'sender' is not in PolymorphicPartyOf<'Inquiry'> ('source' | 'target')
         party: 'sender',
@@ -392,7 +392,7 @@ describe('editors slice', () => {
 
   it('rejects secret/sensitive fields recursively on update and markSaved', () => {
     const { integration, token } = store.getState().editors;
-    const integrationKey: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT };
+    const integrationKey: EditorKey<'owner'> = { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT };
 
     // Nested secret inside integration.configuration is rejected
     expect(() =>
@@ -488,7 +488,7 @@ describe('useEditor', () => {
   });
 
   it('reads baseline without touching Zustand until first edit, then supports undo/redo/reset', () => {
-    const key: EditorKey<'owner'> = { ownerId: ORGANIZATION_A, id: TEMPLATE_1 };
+    const key: EditorKey<'owner'> = { ownerKey: ORGANIZATION_A, id: TEMPLATE_1 };
     const baseline = templateDraft({ subject: 'Initial' });
 
     const Harness = () => {
@@ -545,7 +545,7 @@ describe('useEditor', () => {
   });
 
   it('binds textField, valueField, and checkboxField cleanly across form primitives while PasswordInput rejects them', () => {
-    const key = { ownerId: ORGANIZATION_A, id: EDITOR_DRAFT } as const;
+    const key = { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT } as const;
     const baseline = { name: 'API token', role: 'viewer' as const, full: false };
 
     const TokenForm = () => {
