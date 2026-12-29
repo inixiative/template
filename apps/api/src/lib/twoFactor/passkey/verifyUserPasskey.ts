@@ -6,7 +6,6 @@
  */
 import type { AuthenticationResponseJSON, AuthenticatorTransport } from '@simplewebauthn/server';
 import { db } from '@template/db';
-import type { Passkey } from '@template/db/generated/client/client';
 import { makeError } from '#/lib/errors';
 import { verifyPasskeyAuthentication } from '#/lib/twoFactor/passkey/verifyPasskeyResponse';
 import { consumePendingWebAuthnChallenge } from '#/lib/twoFactor/pendingWebAuthnChallenge';
@@ -21,7 +20,7 @@ export const verifyUserPasskey = async ({
   const challenge = await consumePendingWebAuthnChallenge('authenticate', userId);
 
   await db.txn(async () => {
-    const [passkey] = await db.findForUpdate<Passkey>('Passkey', {
+    const [passkey] = await db.findForUpdate('Passkey', {
       userId,
       credentialId: response.id,
       rpId: challenge.rpId,

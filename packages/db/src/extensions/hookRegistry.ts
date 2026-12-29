@@ -7,7 +7,8 @@
 
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { BridgedContext } from '@template/db/clientTypes';
-import type { ModelName } from '@template/db/utils/modelNames';
+import type { Prisma } from '@template/db/generated/client/client';
+import type { ModelName, ModelTypeMap } from '@template/db/utils/modelNames';
 import { LogScope, log } from '@template/shared/logger';
 import { castArray } from '@template/shared/utils/castArray';
 
@@ -39,23 +40,64 @@ type HookOptionsBase = {
 };
 
 // T is the model's record shape. Defaults to Record<string, unknown> for
-// hooks that don't care about the specific model type. Use a narrower type
-// when registering model-specific hooks to avoid manual casting inside the hook.
-type SingleHookOptions<T = Record<string, unknown>> = HookOptionsBase & {
-  action: SingleAction;
+// hooks that don't care about the specific model type. Single-model
+// registrations infer T and args from Prisma's TypeMap automatically.
+type SingleHookOptions<
+  T = Record<string, unknown>,
+  A extends SingleAction = SingleAction,
+> = HookOptionsBase & {
+  action: A;
   result?: T;
   previous?: T;
 };
 
-type ManyHookOptions<T = Record<string, unknown>> = HookOptionsBase & {
-  action: ManyAction;
+type ManyHookOptions<
+  T = Record<string, unknown>,
+  A extends ManyAction = ManyAction,
+> = HookOptionsBase & {
+  action: A;
   result?: T[];
   previous?: T[];
 };
 
-export type HookOptions<T = Record<string, unknown>> = SingleHookOptions<T> | ManyHookOptions<T>;
+export type HookOptions<T = Record<string, unknown>, A extends DbAction = DbAction> =
+  | (Extract<A, SingleAction> extends never
+      ? never
+      : SingleHookOptions<T, Extract<A, SingleAction>>)
+  | (Extract<A, ManyAction> extends never ? never : ManyHookOptions<T, Extract<A, ManyAction>>);
 
-export type HookFunction<T = Record<string, unknown>> = (options: HookOptions<T>) => Promise<void>;
+type ModelHookOption<K extends ModelName, A extends DbAction> = A extends DbAction
+  ? A extends SingleAction
+    ? {
+        model: K;
+        operation: string;
+        action: A;
+        args: Prisma.TypeMap['model'][K]['operations'][A]['args'];
+        result?: ModelTypeMap[K];
+        previous?: ModelTypeMap[K];
+      }
+    : {
+        model: K;
+        operation: string;
+        action: A;
+        args: Prisma.TypeMap['model'][K]['operations'][A]['args'];
+        result?: ModelTypeMap[K][];
+        previous?: ModelTypeMap[K][];
+      }
+  : never;
+
+export type ModelHookOptions<
+  K extends ModelName,
+  A extends DbAction = DbAction,
+> = ModelName extends K
+  ? HookOptions<Record<string, unknown>, A>
+  : K extends ModelName
+    ? ModelHookOption<K, A>
+    : never;
+
+export type HookFunction<T = Record<string, unknown>, A extends DbAction = DbAction> = (
+  options: HookOptions<T, A>,
+) => Promise<void>;
 
 const registeredHooks: {
   [model: string]: {
@@ -75,14 +117,30 @@ const hookRegistrations = new Map<
 // that reads an ambient context declares its store here and db.txn carries the value across.
 const bridgedStores = new Set<AsyncLocalStorage<unknown>>();
 
-export const registerDbHook = <T = Record<string, unknown>>(
+export function registerDbHook<K extends ModelName, const A extends DbAction = DbAction>(
+  name: string,
+  model: K,
+  timing: HookTiming,
+  actions: readonly A[],
+  hook: (options: ModelHookOptions<K, A>) => Promise<void>,
+  bridges?: AsyncLocalStorage<unknown>[],
+): void;
+export function registerDbHook<T = Record<string, unknown>, const A extends DbAction = DbAction>(
   name: string,
   model: string | readonly string[] | '*',
   timing: HookTiming,
-  actions: DbAction[],
-  hook: HookFunction<T>,
+  actions: readonly A[],
+  hook: HookFunction<T, A>,
+  bridges?: AsyncLocalStorage<unknown>[],
+): void;
+export function registerDbHook(
+  name: string,
+  model: string | readonly string[] | '*',
+  timing: HookTiming,
+  actions: readonly DbAction[],
+  hook: (options: never) => Promise<void>,
   bridges: AsyncLocalStorage<unknown>[] = [],
-) => {
+): void {
   if (hookRegistry.has(name)) {
     log.warn(`Hook '${name}' already registered - skipping duplicate`, LogScope.hook);
     return;
@@ -92,12 +150,15 @@ export const registerDbHook = <T = Record<string, unknown>>(
     throw new Error('Hook registration requires at least one action');
   }
 
+  const normalizedActions = [...actions];
+  const normalizedHook = hook as unknown as HookFunction;
+
   hookRegistry.add(name);
   hookRegistrations.set(name, {
     targets: [...castArray(model)],
     timing,
-    actions,
-    hook: hook as HookFunction,
+    actions: normalizedActions,
+    hook: normalizedHook,
   });
   for (const store of bridges) bridgedStores.add(store);
 
@@ -107,12 +168,12 @@ export const registerDbHook = <T = Record<string, unknown>>(
       [HookTiming.after]: {},
     };
 
-    for (const action of actions) {
+    for (const action of normalizedActions) {
       registeredHooks[target][timing][action] ??= [];
-      registeredHooks[target][timing][action]!.push(hook as HookFunction);
+      registeredHooks[target][timing][action]!.push(normalizedHook);
     }
   }
-};
+}
 
 export const unregisterDbHook = (name: string) => {
   const registration = hookRegistrations.get(name);

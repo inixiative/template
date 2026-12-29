@@ -56,7 +56,7 @@ export const withLockedFileArtifact = <T>(
   fn: (locked: Artifact) => Promise<T>,
 ): Promise<T> =>
   db.txn(async () => {
-    const [locked] = await db.findForUpdate<Artifact>('Artifact', { id: artifactId });
+    const [locked] = await db.findForUpdate('Artifact', { id: artifactId });
     if (!locked) throw makeError({ status: 404, message: 'Artifact not found' });
     validateFileArtifact(locked);
     return fn(locked);

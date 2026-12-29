@@ -1,13 +1,4 @@
-import {
-  DbAction,
-  db,
-  type HookOptions,
-  HookTiming,
-  isCleared,
-  type Prisma,
-  registerDbHook,
-  type SingleAction,
-} from '@template/db';
+import { DbAction, db, HookTiming, isCleared, registerDbHook } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import { castArray } from '@template/shared/utils/castArray';
 import { makeError } from '#/lib/errors';
@@ -36,8 +27,7 @@ export const registerSegmentConditionsHook = () => {
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ args }) => {
-      for (const row of castArray((args as { data: SegmentRow | SegmentRow[] }).data))
-        await validateRow(row);
+      for (const row of castArray(args.data) as SegmentRow[]) await validateRow(row);
     },
   );
 
@@ -46,16 +36,12 @@ export const registerSegmentConditionsHook = () => {
     'Segment',
     HookTiming.before,
     [DbAction.update, DbAction.updateManyAndReturn],
-    async (options) => {
-      const { args, previous } = options as HookOptions<Segment> & {
-        previous?: Segment | Segment[];
-      };
-      const a = args as { where?: Prisma.SegmentWhereInput; data?: SegmentRow | SegmentRow[] };
-      const [row] = castArray(a.data ?? []);
+    async ({ args, previous }) => {
+      const [row] = castArray(args.data) as SegmentRow[];
       if (!row || row.conditions === undefined) return;
       const befores = previous
         ? castArray(previous)
-        : await db.segment.findMany({ where: a.where });
+        : await db.segment.findMany({ where: args.where });
       for (const before of befores) await validateRow(row, before);
     },
   );
@@ -65,20 +51,11 @@ export const registerSegmentConditionsHook = () => {
     'Segment',
     HookTiming.before,
     [DbAction.upsert],
-    async (options) => {
-      const { args, previous } = options as HookOptions & {
-        action: SingleAction;
-        previous?: Segment;
-      };
-      const a = args as {
-        where?: Prisma.SegmentWhereInput;
-        create?: SegmentRow;
-        update?: SegmentRow;
-      };
-      if (a.create) await validateRow(a.create);
-      if (a.update) {
-        const before = previous ?? (await db.segment.findMany({ where: a.where }))[0];
-        if (before) await validateRow(a.update, before);
+    async ({ args, previous }) => {
+      if (args.create) await validateRow(args.create as SegmentRow);
+      if (args.update) {
+        const before = previous ?? (await db.segment.findMany({ where: args.where }))[0];
+        if (before) await validateRow(args.update as SegmentRow, before);
       }
     },
   );

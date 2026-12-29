@@ -559,7 +559,8 @@ db.onCommit(fns)        // Queue callbacks for after commit
 db.onCommitCollect(key, item, flush) // Gather items under a key; flush(items) runs once after commit
 db.onFinally(fns)       // Queue callbacks for when the txn ends, commit or rollback
 db.findForUpdate(model, where, opts?) // SELECT ... ORDER BY "id" ASC FOR NO KEY UPDATE; { upserting: true } fences a missing row
-db.withLockUntilSettled(lockOptions, fn, acquireOptions?) // Redis lock held until the txn ends
+db.withLock(lockOptions, fn, acquireOptions?) // Redis lock: held until txn settles inside db.txn(), else released when fn returns
+db.withLockUntilSettled(lockOptions, fn, acquireOptions?) // Redis lock held until the txn ends (requires db.txn())
 db.cacheOverlay()       // The open transaction's cache overlay, or null outside one
 db.currentScopeId()         // Get current scope ID
 db.isInTxn()            // Check if in transaction
@@ -656,8 +657,9 @@ or throws (`isTransactionOpen`), so a take that starts after that throws at once
   another holder`) and the transaction rolls back. Keep `waitMs` under the transaction's own timeout. The lease is
   heartbeat-renewed, so a long transaction keeps it.
 
-`withOwnerLock` (`apps/api/src/lib/locks/withOwnerLock.ts`) uses it whenever it is called inside a
-transaction; outside one it takes and releases a plain `makeLock` lock around `fn`. Upserting
+Callers that may run inside or outside a transaction use `db.withLock(lockOptions, fn, acquireOptions?)`,
+which delegates to `withLockUntilSettled` inside `db.txn()` and otherwise acquires/releases a plain
+`makeLock` around `fn` (`withOwnerLock` and `confirmFileVersion` both use it). Upserting
 `findForUpdate` holds its keys the same way, through `holdLockSetUntilSettled`: one lock set over
 the keys the transaction does not hold yet, every key registered against that one acquisition and
 released once when the transaction settles. The keys are the ones `withLockUntilSettled` computes,
@@ -683,7 +685,7 @@ insert. Never answer that by catching the unique violation. When a plain unique 
 
 ```typescript
 await db.txn(async () => {
-  const [existing] = await db.findForUpdate<User>('User', { email }, { upserting: true });
+  const [existing] = await db.findForUpdate('User', { email }, { upserting: true });
   return existing ?? db.user.create({ data: { email, name } });
 });
 ```

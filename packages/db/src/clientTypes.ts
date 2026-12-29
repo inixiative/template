@@ -10,6 +10,7 @@ import type { PrismaClient } from '@template/db/generated/client/client';
 import type { AcquireOptions, LockOptions, LockTarget } from '@template/db/lock/types';
 import type { CacheOverlay } from '@template/db/redis/cache/transactionOverlay/cacheOverlay';
 import type { RuntimeDelegate } from '@template/db/utils/delegates';
+import type { ModelName, ModelTypeMap } from '@template/db/utils/modelNames';
 import type { ConcurrencyType, SerializedQueue } from '@template/shared/utils';
 
 export type AfterCommitFn = () => Promise<void> | void;
@@ -56,11 +57,23 @@ export type DbMethods = {
   isInTxn: () => boolean;
   cacheOverlay: () => CacheOverlay | null;
   transactionState: () => Map<symbol, unknown> | null;
-  findForUpdate: <T = unknown>(
-    model: string,
-    where: Record<string, unknown>,
-    options?: FindForUpdateOptions,
-  ) => Promise<T[]>;
+  findForUpdate: {
+    <K extends ModelName>(
+      model: K,
+      where: Record<string, unknown>,
+      options?: FindForUpdateOptions,
+    ): Promise<(ModelName extends K ? Record<string, unknown> : ModelTypeMap[K])[]>;
+    <T = unknown>(
+      model: string,
+      where: Record<string, unknown>,
+      options?: FindForUpdateOptions,
+    ): Promise<T[]>;
+  };
+  withLock: <T>(
+    options: LockOptions & LockTarget,
+    fn: () => Promise<T>,
+    acquireOptions?: AcquireOptions,
+  ) => Promise<T>;
   withLockUntilSettled: <T>(
     options: LockOptions & LockTarget,
     fn: () => Promise<T>,

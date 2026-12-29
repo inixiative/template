@@ -21,19 +21,19 @@ type HookEntityRow = HookRow & { id?: string; deletedAt?: Date | null };
 
 export const HOOK_FETCH_CHUNK_SIZE = 2_000;
 
-export const CREATE_ACTIONS: DbAction[] = [DbAction.create, DbAction.createManyAndReturn];
+export const CREATE_ACTIONS = [DbAction.create, DbAction.createManyAndReturn] as const;
 
-export const UPDATE_ACTIONS: DbAction[] = [DbAction.update, DbAction.updateManyAndReturn];
+export const UPDATE_ACTIONS = [DbAction.update, DbAction.updateManyAndReturn] as const;
 
-export const UPDATE_AND_UPSERT_ACTIONS: DbAction[] = [...UPDATE_ACTIONS, DbAction.upsert];
+export const UPDATE_AND_UPSERT_ACTIONS = [...UPDATE_ACTIONS, DbAction.upsert] as const;
 
-export const WRITE_ACTIONS: DbAction[] = [...CREATE_ACTIONS, ...UPDATE_AND_UPSERT_ACTIONS];
+export const WRITE_ACTIONS = [...CREATE_ACTIONS, ...UPDATE_AND_UPSERT_ACTIONS] as const;
 
-export const ALL_MUTATION_ACTIONS: DbAction[] = [
+export const ALL_MUTATION_ACTIONS = [
   ...WRITE_ACTIONS,
   DbAction.delete,
   DbAction.deleteMany,
-];
+] as const;
 
 // Chunked id lookup under the default deletion scope (restores the scope even if the caller
 // opened db.withDeleted, so hooks rely on the deletion scope rather than hand-writing deletedAt).
@@ -68,16 +68,16 @@ export const isDeleteAction = (action: DbAction): action is DbAction.delete | Db
 const isUpdateAction = (action: DbAction): boolean =>
   action === DbAction.update || action === DbAction.updateManyAndReturn;
 
-export const changedPairs = (
-  options: HookOptions,
+export const changedPairs = <T extends HookEntityRow = HookEntityRow>(
+  options: HookOptions<T>,
   { skipNoOp = false }: { skipNoOp?: boolean } = {},
-): { result?: HookEntityRow; previous?: HookEntityRow }[] => {
-  let pairs: { result?: HookEntityRow; previous?: HookEntityRow }[];
+): { result?: T; previous?: T }[] => {
+  let pairs: { result?: T; previous?: T }[];
 
   if (isManyAction(options.action)) {
-    const { result, previous } = options as HookOptions & { action: ManyAction };
-    const results = (result ?? []) as HookEntityRow[];
-    const previousList = (previous ?? []) as HookEntityRow[];
+    const { result, previous } = options as HookOptions<T> & { action: ManyAction };
+    const results = result ?? [];
+    const previousList = previous ?? [];
     const previousById = keyBy(previousList, (item) => String(item.id));
     pairs =
       results.length > 0
@@ -87,10 +87,8 @@ export const changedPairs = (
           }))
         : previousList.map((row) => ({ previous: row }));
   } else {
-    const { result, previous } = options as HookOptions & { action: SingleAction };
-    const row = result as HookEntityRow | undefined;
-    const prev = previous as HookEntityRow | undefined;
-    pairs = row || prev ? [{ result: row, previous: prev }] : [];
+    const { result, previous } = options as HookOptions<T> & { action: SingleAction };
+    pairs = result || previous ? [{ result, previous }] : [];
   }
 
   if (skipNoOp && isUpdateAction(options.action)) {
@@ -113,7 +111,7 @@ export const rowsBeingWritten = ({ action, args }: HookOptions): HookRow[] => {
 };
 
 export const updateDataBeingWritten = ({ action, args }: HookOptions): HookRow | undefined => {
-  if (!UPDATE_AND_UPSERT_ACTIONS.includes(action)) return undefined;
+  if (!(UPDATE_AND_UPSERT_ACTIONS as readonly DbAction[]).includes(action)) return undefined;
   const { data, update } = (args ?? {}) as { data?: unknown; update?: unknown };
   const updateData = action === DbAction.upsert ? update : data;
   return isPlainObject(updateData) ? (updateData as HookRow) : undefined;

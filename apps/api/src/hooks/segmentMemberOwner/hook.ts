@@ -87,9 +87,7 @@ export const registerValidateSegmentMemberIsCustomerOfSegmentOwnerHook = () => {
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ args }) => {
-      await validateMembersBelongToOwners(
-        castArray((args as { data: MemberRow | MemberRow[] }).data),
-      );
+      await validateMembersBelongToOwners(castArray(args.data) as MemberRow[]);
     },
   );
 
@@ -99,8 +97,7 @@ export const registerValidateSegmentMemberIsCustomerOfSegmentOwnerHook = () => {
     HookTiming.before,
     [DbAction.upsert],
     async ({ args }) => {
-      const a = args as { create?: MemberRow };
-      if (a.create) await validateMembersBelongToOwners([a.create]);
+      if (args.create) await validateMembersBelongToOwners([args.create as MemberRow]);
     },
   );
 };

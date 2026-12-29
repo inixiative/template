@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, infrastructure:storage, mutex, primitive:authz
  */
-import { db, makeLock } from '@template/db';
+import { db } from '@template/db';
 import type { FileVersion } from '@template/db/generated/client/client';
 import { FileVersionStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
@@ -164,13 +164,5 @@ export const confirmFileVersion = async (
     }
   };
 
-  if (db.isInTxn()) return db.withLockUntilSettled(lockOptions, runConfirm, acquireOptions);
-
-  const lock = makeLock(lockOptions);
-  await lock.acquire(acquireOptions);
-  try {
-    return await runConfirm();
-  } finally {
-    await lock.release();
-  }
+  return db.withLock(lockOptions, runConfirm, acquireOptions);
 };

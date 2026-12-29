@@ -56,18 +56,9 @@ export const createIntegration = (
       ...polymorphicFkColumns('Integration', 'ownerModel', input.ownerModel),
     ];
     const ownersRows = await db.withDeleted(() =>
-      db.findForUpdate<
-        Pick<
-          Integration,
-          | 'id'
-          | 'provider'
-          | 'organizationId'
-          | 'spaceId'
-          | 'userId'
-          | 'deletedAt'
-          | 'integrationFamilyId'
-        >
-      >('Integration', pick(input as Record<string, unknown>, ownerColumns), { upserting: true }),
+      db.findForUpdate('Integration', pick(input as Record<string, unknown>, ownerColumns), {
+        upserting: true,
+      }),
     );
     const [existing] = orderBy(
       ownersRows,

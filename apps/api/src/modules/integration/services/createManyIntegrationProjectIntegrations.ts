@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma, primitive:authz, primitive:errors
  */
 import { db } from '@template/db';
-import type { Integration } from '@template/db/generated/client/client';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { keyBy, uniq } from 'es-toolkit';
@@ -29,7 +28,7 @@ export const createManyIntegrationProjectIntegrations = async (
       await db.findForUpdate('Project', { id: { in: existingProjectIds } });
     }
 
-    const [integration] = await db.findForUpdate<Integration>('Integration', { id: integrationId });
+    const [integration] = await db.findForUpdate('Integration', { id: integrationId });
     if (!integration) {
       throw makeError({ status: 404, message: `Integration ${integrationId} not found` });
     }

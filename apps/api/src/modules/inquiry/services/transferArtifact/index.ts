@@ -151,7 +151,7 @@ export const transferArtifactService: InquiryService<
     const targetOwner = await fetchOwnerOf(target);
 
     await withArtifactOwnersLock([sourceOwner, targetOwner], async () => {
-      const [lockedRow] = await db.findForUpdate<Artifact>('Artifact', { id: content.artifactId });
+      const [lockedRow] = await db.findForUpdate('Artifact', { id: content.artifactId });
       const artifact = validateTransferableArtifact(lockedRow, sourceOwner);
       const allowTracking = response.allowTracking ?? content.allowTracking;
       const tracked = content.keepTracking && allowTracking !== false;

@@ -275,3 +275,81 @@ describe('db.withLockUntilSettled', () => {
     });
   });
 });
+
+describe('db.withLock', () => {
+  it('acquires and releases around fn outside a transaction', async () => {
+    const options = lockOptions();
+    let heldDuringFn = false;
+
+    const result = await db.withLock(options, async () => {
+      heldDuringFn = !(await isFree(options));
+      return 'ran';
+    });
+
+    expect(result).toBe('ran');
+    expect(heldDuringFn).toBe(true);
+    expect(await isFree(options)).toBe(true);
+  });
+
+  it('releases outside a transaction when fn throws', async () => {
+    const options = lockOptions();
+
+    await expect(
+      db.withLock(options, async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await isFree(options)).toBe(true);
+  });
+
+  it('throws and does not run fn when contended outside a transaction (with or without onTimeout)', async () => {
+    const options = lockOptions();
+    const holder = makeLock(options);
+    await holder.acquire();
+    let ran = false;
+
+    try {
+      await expect(
+        db.withLock(
+          options,
+          async () => {
+            ran = true;
+          },
+          { waitMs: 50 },
+        ),
+      ).rejects.toThrow('is held by another holder');
+      expect(ran).toBe(false);
+
+      await expect(
+        db.withLock(
+          options,
+          async () => {
+            ran = true;
+          },
+          { waitMs: 50, onTimeout: timedOut },
+        ),
+      ).rejects.toThrow('timed out waiting for the lock');
+      expect(ran).toBe(false);
+    } finally {
+      await holder.release();
+    }
+  });
+
+  it('holds until the transaction settles when called inside db.txn()', async () => {
+    const options = lockOptions();
+    const fnReturned = gate();
+    const commit = gate();
+
+    const holding = db.txn(async () => {
+      await db.withLock(options, async () => 'ran');
+      fnReturned.open();
+      await commit.opened;
+    });
+    await fnReturned.opened;
+
+    expect(await isFree(options)).toBe(false);
+    commit.open();
+    await holding;
+    expect(await isFree(options)).toBe(true);
+  });
+});

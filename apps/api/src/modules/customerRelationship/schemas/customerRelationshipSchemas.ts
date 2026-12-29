@@ -46,35 +46,25 @@ export const customerRelationshipReadResponseSchema = CustomerRelationshipScalar
   ...providerSchema,
 });
 
-export const customerListFilterLens = {
-  parent: lensFor('CustomerRelationship'),
-  root: {
-    picks: ['customerModel', 'acceptedKinds', 'createdAt', 'updatedAt'],
-    relations: {
-      customerUser: { picks: ['name', 'email'] },
-      customerOrganization: { picks: ['name'] },
-      customerSpace: {
-        picks: ['name'],
-        relations: { organization: { picks: ['name'] } },
+const partyListFilterLens = (party: 'customer' | 'provider') =>
+  ({
+    parent: lensFor('CustomerRelationship'),
+    root: {
+      picks: [`${party}Model`, 'acceptedKinds', 'createdAt', 'updatedAt'],
+      relations: {
+        [`${party}User`]: { picks: ['name', 'email'] },
+        [`${party}Organization`]: { picks: ['name'] },
+        [`${party}Space`]: {
+          picks: ['name'],
+          relations: { organization: { picks: ['name'] } },
+        },
       },
     },
-  },
-} satisfies LensNarrowing;
+  }) satisfies LensNarrowing;
 
-export const providerListFilterLens: LensNarrowing = {
-  parent: lensFor('CustomerRelationship'),
-  root: {
-    picks: ['providerModel', 'acceptedKinds', 'createdAt', 'updatedAt'],
-    relations: {
-      providerUser: { picks: ['name', 'email'] },
-      providerOrganization: { picks: ['name'] },
-      providerSpace: {
-        picks: ['name'],
-        relations: { organization: { picks: ['name'] } },
-      },
-    },
-  },
-};
+export const customerListFilterLens = partyListFilterLens('customer');
+
+export const providerListFilterLens = partyListFilterLens('provider');
 
 // Combined tags for CustomerRelationship routes (alphabetized)
 export const customerRelationshipTags = [
