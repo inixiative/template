@@ -6,6 +6,7 @@
  */
 import type { EmailOwnerModel } from '@template/db/generated/client/enums';
 import { emailOwnerHasOptionalChildInheritance } from '@template/shared/email';
+import type { EmailEditorMode } from '@template/ui/components/email/EmailEditorControls';
 import { Badge, FormErrorAlert } from '@template/ui/components/primitives';
 import { describeError } from '@template/ui/lib/describeError';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
@@ -15,8 +16,7 @@ import type * as React from 'react';
 export type EmailEditorHeaderProps = {
   heading: string;
   headingClassName?: string;
-  isEditing: boolean;
-  isOverride?: boolean;
+  mode: EmailEditorMode;
   isDirty: boolean;
   record?: {
     ownerModel: EmailOwnerModel;
@@ -31,8 +31,7 @@ export type EmailEditorHeaderProps = {
 export const EmailEditorHeader = ({
   heading,
   headingClassName,
-  isEditing,
-  isOverride = false,
+  mode,
   isDirty,
   record,
   isOwned = false,
@@ -48,8 +47,8 @@ export const EmailEditorHeader = ({
             {heading}
           </h2>
           {isDirty && <Badge tone="warning">Unsaved</Badge>}
-          {!isEditing && <Badge tone="muted">Read only</Badge>}
-          {isOverride && <Badge tone="primary">Customizing override</Badge>}
+          {mode === 'view' && <Badge tone="muted">Read only</Badge>}
+          {mode === 'override' && <Badge tone="primary">Customizing override</Badge>}
         </div>
         {record && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -59,7 +58,7 @@ export const EmailEditorHeader = ({
                 Inherited · {ownerModelLabel(record.ownerModel) ?? record.ownerModel}
               </Badge>
             )}
-            {emailOwnerHasOptionalChildInheritance(record.ownerModel) && !isEditing && (
+            {emailOwnerHasOptionalChildInheritance(record.ownerModel) && mode === 'view' && (
               <Badge tone="muted">
                 {record.inheritToSpaces ? 'Inherited by spaces' : 'Organization only'}
               </Badge>

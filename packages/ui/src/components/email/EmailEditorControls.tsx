@@ -4,7 +4,6 @@
  * @partOf feature:email
  * @uses primitive:sdk, primitive:ui, primitive:authz
  */
-import { isEqualValue } from '@inixiative/json-rules';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button, EditorHistoryControls } from '@template/ui/components/primitives';
@@ -19,8 +18,8 @@ import {
   type EmailTemplateRecord,
   emailTemplateQueries,
 } from '@template/ui/lib/email/emailTemplateQueries';
-import { EDITOR_DRAFT, type EditorDraftOf, editorKey, useAppStore } from '@template/ui/store';
-import type { EditorNamespace } from '@template/ui/store/types/editors';
+import { type EditorDraftOf, useAppStore } from '@template/ui/store';
+import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { compact, pick } from 'es-toolkit';
 import { useEffect, useRef, useState } from 'react';
 
@@ -33,38 +32,26 @@ const TEMPLATE_DRAFT_FIELDS = ['slug', 'locale', 'kind', ...TEMPLATE_UPDATE_FIEL
 const COMPONENT_UPDATE_FIELDS = ['mjml', 'inheritToSpaces'] as const;
 const COMPONENT_DRAFT_FIELDS = ['slug', 'locale', ...COMPONENT_UPDATE_FIELDS] as const;
 
-const preserveInFlightCreateEdits = <K extends 'emailTemplate' | 'emailComponent'>(
-  model: K,
-  ownerKey: string,
-  previousId: string | typeof EDITOR_DRAFT,
-  createdId: string,
-  saved: EditorDraftOf<K>,
-  submitted: EditorDraftOf<K>,
-  updatableFields: readonly (keyof EditorDraftOf<K>)[],
-) => {
-  const namespace = useAppStore.getState().editors[model] as unknown as EditorNamespace<
-    EditorDraftOf<K>,
-    string
-  >;
-  const entry = namespace.records[editorKey({ ownerKey, id: previousId })];
-  const current = entry?.versions[entry.index];
-  if (!current) return;
-  const inFlightPatch: Partial<EditorDraftOf<K>> = {};
-  for (const field of updatableFields) {
-    if (!isEqualValue(current[field], submitted[field])) inFlightPatch[field] = current[field];
-  }
-  if (Object.keys(inFlightPatch).length > 0) {
-    namespace.update({ ownerKey, id: createdId }, inFlightPatch, { baseline: saved, commit: true });
-  }
+export type EmailEditorMode = 'view' | 'create' | 'edit' | 'override';
+
+export const emailEditorMode = (
+  record: { id: string } | undefined,
+  permissions: Pick<ModelPermissions, 'isOwned' | 'canCreate' | 'canManage'>,
+  isCustomizingOrDirty: boolean,
+): EmailEditorMode => {
+  if (!record) return permissions.canCreate ? 'create' : 'view';
+  if (permissions.isOwned) return permissions.canManage ? 'edit' : 'view';
+  return permissions.canCreate && isCustomizingOrDirty ? 'override' : 'view';
 };
 
 type CommonControlsProps = {
-  permissions: ModelPermissions;
-  isOverride: boolean;
-  isEditing: boolean;
+  mode: EmailEditorMode;
+  canCustomize?: boolean;
   onCustomize: () => void;
   onCancel?: () => void;
-  onDeleted?: (id: string) => void;
+  onCreated?: (id: string) => void;
+  onDeleted?: () => void;
+  onSavingChange?: (saving: boolean) => void;
   onError?: (error: unknown) => void;
 };
 
@@ -74,19 +61,28 @@ export type EmailEditorControlsProps = CommonControlsProps &
         model: 'emailTemplate';
         record?: EmailTemplateRecord;
         editor: EditorHandle<TemplateDraft>;
-        onCreated?: (record: EmailTemplateRecord) => void;
       }
     | {
         model: 'emailComponent';
         record?: EmailComponentRecord;
         editor: EditorHandle<ComponentDraft>;
-        onCreated?: (record: EmailComponentRecord) => void;
       }
   );
 
 export const EmailEditorControls = (props: EmailEditorControlsProps) => {
-  const { model, record, isOverride, isEditing, onCustomize, onCancel, onDeleted, onError } = props;
-  const { context, ownerKey, isOwned, canCreate, canManage } = props.permissions;
+  const {
+    model,
+    record,
+    mode,
+    canCustomize = false,
+    onCustomize,
+    onCancel,
+    onCreated,
+    onDeleted,
+    onSavingChange,
+    onError,
+  } = props;
+  const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const queryClient = useQueryClient();
   const { confirm } = useConfirmation();
   const [isCheckingImpact, setIsCheckingImpact] = useState(false);
@@ -99,8 +95,6 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
     };
   }, []);
 
-  const isNew = !record;
-
   const queries =
     model === 'emailTemplate' ? emailTemplateQueries(context) : emailComponentQueries(context);
 
@@ -109,7 +103,7 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
       if (props.model === 'emailTemplate') {
         const templateQueries = emailTemplateQueries(context);
         const submitted = props.editor.value;
-        if (isOwned && props.record) {
+        if (mode === 'edit' && props.record) {
           const saved = await templateQueries.update(
             props.record.id,
             pick(submitted, TEMPLATE_UPDATE_FIELDS),
@@ -120,19 +114,14 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
           ...submitted,
           slug: submitted.slug.trim(),
           locale: submitted.locale?.trim() || 'en',
-          ...(isOverride ? { kind: undefined } : {}),
+          ...(mode === 'override' ? { kind: undefined } : {}),
         });
-        return {
-          kind: 'created' as const,
-          record: created,
-          saved: pick(created, TEMPLATE_DRAFT_FIELDS),
-          submitted,
-        };
+        return { kind: 'created' as const, id: created.id };
       }
 
       const componentQueries = emailComponentQueries(context);
       const submitted = props.editor.value;
-      if (isOwned && props.record) {
+      if (mode === 'edit' && props.record) {
         const saved = await componentQueries.update(
           props.record.id,
           pick(submitted, COMPONENT_UPDATE_FIELDS),
@@ -144,60 +133,42 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
         slug: submitted.slug.trim(),
         locale: submitted.locale?.trim() || 'en',
       });
-      return {
-        kind: 'created' as const,
-        record: created,
-        saved: pick(created, COMPONENT_DRAFT_FIELDS),
-        submitted,
-      };
+      return { kind: 'created' as const, id: created.id };
     },
-    onMutate: () => onError?.(null),
+    onMutate: () => {
+      onError?.(null);
+      if (mode !== 'edit') onSavingChange?.(true);
+    },
     onError: (err) => onError?.(err),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
+    onSuccess: async (result) => {
       if (result.kind === 'updated') {
+        void queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
         (props.editor as EditorHandle<TemplateDraft | ComponentDraft>).markSaved(
           result.saved,
           result.submitted,
         );
         return;
       }
-      const previousId = props.record?.id ?? EDITOR_DRAFT;
-      const updatableFields =
-        props.model === 'emailTemplate' ? TEMPLATE_UPDATE_FIELDS : COMPONENT_UPDATE_FIELDS;
-      preserveInFlightCreateEdits(
-        props.model,
-        ownerKey,
-        previousId,
-        result.record.id,
-        result.saved as EditorDraftOf<typeof props.model>,
-        result.submitted as EditorDraftOf<typeof props.model>,
-        updatableFields as readonly (keyof EditorDraftOf<typeof props.model>)[],
-      );
+      await queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
       props.editor.remove();
-      if (mountedRef.current) {
-        (
-          props.onCreated as
-            | ((record: EmailTemplateRecord | EmailComponentRecord) => void)
-            | undefined
-        )?.(result.record);
-      }
+      if (mountedRef.current) onCreated?.(result.id);
     },
+    onSettled: () => onSavingChange?.(false),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => queries.delete(id),
     onMutate: () => onError?.(null),
     onError: (err) => onError?.(err),
-    onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queries.list.queryKey });
       props.editor.remove();
-      if (mountedRef.current) onDeleted?.(id);
+      if (mountedRef.current) onDeleted?.();
     },
   });
 
-  if (!isEditing) {
-    if (!record || isOwned || !canCreate) return null;
+  if (mode === 'view') {
+    if (!canCustomize) return null;
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" onClick={onCustomize}>
@@ -254,27 +225,29 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
   let canSave = props.editor.isDirty;
   if (props.model === 'emailTemplate') {
     const { name, slug, mjml } = props.editor.value;
-    if (isNew) canSave = Boolean(name.trim() && slug.trim() && mjml.trim());
-    else if (isOverride) canSave = Boolean(name.trim() && mjml.trim());
+    if (mode === 'create') canSave = Boolean(name.trim() && slug.trim() && mjml.trim());
+    else if (mode === 'override') canSave = Boolean(name.trim() && mjml.trim());
   } else {
     const { slug, mjml } = props.editor.value;
-    if (isNew) canSave = Boolean(slug.trim() && mjml.trim());
-    else if (isOverride) canSave = Boolean(mjml.trim());
+    if (mode === 'create') canSave = Boolean(slug.trim() && mjml.trim());
+    else if (mode === 'override') canSave = Boolean(mjml.trim());
   }
 
   let saveLabel = 'Save';
   if (saveMutation.isPending) saveLabel = 'Saving…';
-  else if (isNew) saveLabel = model === 'emailTemplate' ? 'Create template' : 'Create component';
-  else if (isOverride) saveLabel = 'Save override';
+  else if (mode === 'create') {
+    saveLabel = model === 'emailTemplate' ? 'Create template' : 'Create component';
+  } else if (mode === 'override') saveLabel = 'Save override';
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <EditorHistoryControls editor={props.editor} showReset={!isNew} />
-      {(isNew || isOverride) && (
+      <EditorHistoryControls editor={props.editor} showReset={mode !== 'create'} />
+      {(mode === 'create' || mode === 'override') && (
         <Button
           type="button"
           variant="ghost"
           size="sm"
+          disabled={saveMutation.isPending}
           onClick={() => {
             props.editor.remove();
             onCancel?.();
@@ -283,7 +256,7 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
           Cancel
         </Button>
       )}
-      {canManage && record && (
+      {mode === 'edit' && record && (
         <Button
           type="button"
           variant="destructive"
