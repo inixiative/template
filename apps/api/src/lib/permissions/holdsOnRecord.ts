@@ -4,7 +4,7 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma, primitive:authz
  */
-import { type AccessorName, type HydratedRecord, hydrateMany } from '@template/db';
+import { type AccessorName, hydrateMany } from '@template/db';
 import type { Permix } from '@template/permissions/client';
 import { type ActionRule, check } from '@template/permissions/rebac';
 
@@ -14,7 +14,7 @@ export const holdsOnRecords = async (
   records: readonly Record<string, unknown>[],
   action: ActionRule,
 ): Promise<boolean> => {
-  const hydrated = await hydrateMany(model, records as HydratedRecord[]);
+  const hydrated = await hydrateMany(model, records);
   return hydrated.every((record) => check(permix, model, record, action));
 };
 

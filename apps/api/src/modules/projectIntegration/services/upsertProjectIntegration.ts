@@ -10,7 +10,7 @@ import type { ProjectOwnerModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { pick } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
-import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import { validatePseudoRecordPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import type { IntegrationCreateProjectIntegrationInput } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
 import { createProject } from '#/modules/project/services/createProject';
 import { validateNoOtherOnePerProjectLink } from '#/modules/projectIntegration/validations/validateNoOtherOnePerProjectLink';
@@ -23,10 +23,10 @@ const resolveProjectIdForIntegration = async (
 ): Promise<string> => {
   if (input.projectId) {
     // Check permission before existence so unreadable/foreign UUIDs return 403 uniformly.
-    await validateRecordPermission(
+    await validatePseudoRecordPermission(
       permix,
       'projectIntegration',
-      { id: '', projectId: input.projectId, integrationId: integration.id },
+      { projectId: input.projectId, integrationId: integration.id },
       'create',
     );
     const existing = await db.project.findFirst({ where: { id: input.projectId } });
@@ -47,10 +47,10 @@ const resolveProjectIdForIntegration = async (
     },
     input.project,
   );
-  await validateRecordPermission(
+  await validatePseudoRecordPermission(
     permix,
     'projectIntegration',
-    { id: '', projectId: created.id, integrationId: integration.id },
+    { projectId: created.id, integrationId: integration.id },
     'create',
   );
   return created.id;

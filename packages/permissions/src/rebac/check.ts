@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { makeRebacCheck } from '@inixiative/permissions';
-import type { AccessorName, HydratedRecord } from '@template/db';
+import type { AccessorName } from '@template/db';
 import { resourceOfModel } from '@template/db/utils/modelNames';
 import type { Permix } from '@template/permissions/client';
 import { mergeActorBridgeData } from '@template/permissions/rebac/actorBridgeData';
@@ -18,7 +18,7 @@ export const makeCheck = (schemaMapOfTheCheck: SchemaMap) => {
   return (
     permix: Permix,
     model: AccessorName,
-    record: HydratedRecord,
+    record: Record<string, unknown>,
     actionOrRule: ActionRule,
     bridgeData?: Record<string, Record<string, unknown>[]>,
   ): boolean => {

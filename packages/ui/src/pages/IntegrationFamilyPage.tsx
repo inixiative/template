@@ -6,7 +6,6 @@
  */
 import { Icon } from '@iconify/react';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { HydratedRecord } from '@template/db';
 import {
   type IntegrationFamilyReadResponse,
   type MeCreateIntegrationData,
@@ -118,7 +117,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
         target={{
           model: 'IntegrationFamily',
           id: integrationFamily.id,
-          record: integrationFamily as unknown as HydratedRecord,
+          record: integrationFamily,
           integrationFamilyKey: integrationFamily.key,
         }}
         title="Family settings"

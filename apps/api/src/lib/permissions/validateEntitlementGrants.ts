@@ -4,7 +4,7 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-import { accessorOfResource, db, type HydratedRecord, hydrateMany } from '@template/db';
+import { accessorOfResource, db, hydrateMany } from '@template/db';
 import type { EntitlementEntry, Permix } from '@template/permissions';
 import {
   canGrantEntitlement,
@@ -35,14 +35,17 @@ const withoutAccessFields = (value: unknown): unknown => {
 const fetchGrantAnchors = async (anchorResource: string, entries: EntitlementEntry[]) => {
   const model = accessorOfResource(anchorResource);
   const ids = uniqMap(entries, ({ anchor }) => anchor.id);
-  const rows = (await db
-    .delegate(model)
-    .findMany({ where: { id: { in: ids } } })) as HydratedRecord[];
+  const rows = (await db.delegate(model).findMany({ where: { id: { in: ids } } })) as Record<
+    string,
+    unknown
+  >[];
   const anchors = await hydrateMany(model, rows);
-  return new Map(anchors.map((row) => [row.id, withoutAccessFields(row) as HydratedRecord]));
+  return new Map(
+    anchors.map((row) => [row.id, withoutAccessFields(row) as Record<string, unknown>]),
+  );
 };
 
-const pseudoRecordsOf = (entry: EntitlementEntry, anchor: HydratedRecord | undefined) => {
+const pseudoRecordsOf = (entry: EntitlementEntry, anchor: Record<string, unknown> | undefined) => {
   if (!anchor)
     throw makeError({
       status: 422,
@@ -54,7 +57,7 @@ const pseudoRecordsOf = (entry: EntitlementEntry, anchor: HydratedRecord | undef
       status: 422,
       message: `${entry.resource} does not reach ${entry.anchor.resource} by ${entry.anchor.path ?? 'no path'}: anchor on its tree`,
     });
-  return pseudoRecords as HydratedRecord[];
+  return pseudoRecords;
 };
 
 const describeEntry = ({ resource, anchor, actions }: EntitlementEntry) =>

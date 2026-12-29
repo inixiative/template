@@ -13,6 +13,7 @@ import {
   polymorphicAxis,
   polymorphicFkColumns,
   polymorphicOwnerIdentity,
+  pseudoRecord,
   toModelName,
 } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
@@ -148,13 +149,13 @@ export const ownerColumns = (artifact: OwnerRef): OwnedArtifact => {
   return { ...emptyOwnerFkColumns, ownerModel: artifact.ownerModel, ...picked };
 };
 
-export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) => ({
-  id: '',
-  kind,
-  effectiveReadAccess: 'private',
-  effectiveOperateAccess: 'private',
-  ...ownerColumns(owner),
-});
+export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) =>
+  pseudoRecord('Artifact', {
+    kind,
+    effectiveReadAccess: 'private',
+    effectiveOperateAccess: 'private',
+    ...ownerColumns(owner),
+  });
 
 export const ownerRootCacheKey = (owner: OwnedArtifact): string => {
   const { ownerModel, ownerId } = artifactOwner(owner);

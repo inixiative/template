@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { pseudoRecord } from '@template/db/utils/pseudoRecord';
 import { isProjectCompatibleWithIntegration } from '@template/shared/integrations/projectIntegrationOwner';
 import {
   Button,
@@ -22,7 +23,7 @@ import {
 import { IntegrationBadges } from '@template/ui/components/projects/IntegrationBadges';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { describeError } from '@template/ui/lib/describeError';
-import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
   type IntegrationSummaryRecord,
@@ -83,15 +84,18 @@ export const ConnectableIntegrationsCard = ({ project }: ConnectableIntegrations
   });
 
   const canConnect = (integration: IntegrationSummaryRecord) =>
-    permissions.check(
+    hydrateAndCheckPermission(
+      permissions,
       'projectIntegration',
-      hydrateSettingTargetForPermissions(
-        'ProjectIntegration',
-        { id: '', projectId: project.id, integrationId: integration.id, project, integration },
-        auth,
-        tenantContext,
-      ),
+      pseudoRecord('ProjectIntegration', {
+        projectId: project.id,
+        integrationId: integration.id,
+        project,
+        integration,
+      }),
       'create',
+      auth,
+      tenantContext,
     );
 
   const renderIntegration = (integration: IntegrationSummaryRecord) => (

@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import { db, type HydratedRecord, hydrate, hydrateMany } from '@template/db';
+import { db, hydrate, hydrateMany } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import { artifactEffectiveRole, artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
@@ -17,13 +17,13 @@ import type { AppEnv } from '#/types/appEnv';
 
 const callerPlacementPermissions = (
   permix: Permix,
-  hydratedPlacement: HydratedRecord,
+  hydratedPlacement: Record<string, unknown>,
   targetRel: 'artifact' | 'containerArtifact',
 ): { canRead: boolean; canManage: boolean } => {
   if (!check(permix, 'artifactPlacement', hydratedPlacement, 'read')) {
     return { canRead: false, canManage: false };
   }
-  const hydratedTarget = hydratedPlacement[targetRel] as HydratedRecord | undefined;
+  const hydratedTarget = hydratedPlacement[targetRel] as Record<string, unknown> | undefined;
   return {
     canRead: true,
     canManage: hydratedTarget ? check(permix, 'artifact', hydratedTarget, 'manage') : false,

@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { pseudoRecord } from '@template/db/utils/pseudoRecord';
 import { List, ListRow, Skeleton, SkeletonText, TenantOwnerTabs } from '@template/ui/components';
 import { Page } from '@template/ui/components/layout/Page';
 import {
@@ -25,7 +26,7 @@ import {
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { describeError } from '@template/ui/lib/describeError';
-import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import {
   type ProjectCreateBody,
   type ProjectRecord,
@@ -66,19 +67,21 @@ const ProjectOwnerSection = ({
   );
   const paginatedProjects = usePaginatedData(queries.readMany);
 
-  const canCreate = useMemo(() => {
-    const syntheticCandidate = {
-      id: '',
-      ...authenticatedContextToOwnerColumns(context, auth.user?.id ?? null, ownerModel),
-    };
-    const hydrated = hydrateSettingTargetForPermissions(
-      'Project',
-      syntheticCandidate,
-      auth,
-      context,
-    );
-    return permissions.check('project', hydrated, 'create');
-  }, [ownerModel, auth, context, permissions]);
+  const canCreate = useMemo(
+    () =>
+      hydrateAndCheckPermission(
+        permissions,
+        'project',
+        pseudoRecord(
+          'Project',
+          authenticatedContextToOwnerColumns(context, auth.user?.id ?? null, ownerModel),
+        ),
+        'create',
+        auth,
+        context,
+      ),
+    [ownerModel, auth, context, permissions],
+  );
 
   const createMutation = useMutation({
     mutationFn: (body: ProjectCreateBody) => queries.create.mutationFn({ body }),

@@ -8,7 +8,7 @@ import { db, type Prisma } from '@template/db';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { assertTransition } from '#/lib/permissions/assertTransition';
-import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import { validatePseudoRecordsPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import { makeController } from '#/lib/utils/makeController';
 import { integrationCreateIntegrationResourceRoute } from '#/modules/integration/routes/integrationCreateIntegrationResource';
 import { validateIntegrationResource } from '#/modules/integration/validations/validateIntegrationResource';
@@ -48,12 +48,7 @@ export const integrationCreateIntegrationResourceController = makeController(
       );
       if (projectId) {
         const pair = { projectId, integrationResourceId: registered.id };
-        await validateRecordPermission(
-          permix,
-          'projectIntegrationResource',
-          { id: '', ...pair },
-          'create',
-        );
+        await validatePseudoRecordsPermission(c, 'projectIntegrationResource', [pair], 'create');
         await db.withDeleted(() =>
           db.projectIntegrationResource.upsert({
             where: { projectId_integrationResourceId: pair },
