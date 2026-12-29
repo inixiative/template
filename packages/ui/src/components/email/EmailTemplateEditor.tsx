@@ -7,7 +7,10 @@
 import { CommunicationKind } from '@template/db/generated/client/enums';
 import { emailOwnerHasOptionalChildInheritance } from '@template/shared/email';
 import { EmailComponentRefs } from '@template/ui/components/email/EmailComponentRefs';
-import { EmailEditorControls } from '@template/ui/components/email/EmailEditorControls';
+import {
+  EmailEditorControls,
+  emailEditorMode,
+} from '@template/ui/components/email/EmailEditorControls';
 import { EmailEditorHeader } from '@template/ui/components/email/EmailEditorHeader';
 import { EMAIL_MJML_TEXTAREA_CLASS } from '@template/ui/components/email/EmailEditorLayout';
 import { EmailPreview } from '@template/ui/components/email/EmailPreview';
@@ -58,8 +61,8 @@ const toDraft = (template?: EmailTemplateRecord): TemplateDraft =>
 
 export type EmailTemplateEditorProps = {
   template?: EmailTemplateRecord;
-  onCreated?: (record: EmailTemplateRecord) => void;
-  onDeleted?: (id: string) => void;
+  onCreated?: (id: string) => void;
+  onDeleted?: () => void;
   onCancelDraft?: () => void;
 };
 
@@ -70,10 +73,9 @@ export const EmailTemplateEditor = ({
   onCancelDraft,
 }: EmailTemplateEditorProps) => {
   const permissions = usePermissions('emailTemplate', template);
-  const { context, owner, ownerKey, isOwned, canCreate, canManage } = permissions;
+  const { context, owner, ownerKey, isOwned, canCreate } = permissions;
   const queries = emailTemplateQueries(context);
 
-  const isNew = !template;
   const key = useMemo<EditorKeyOf<'emailTemplate'>>(
     () => ({ ownerKey, id: template?.id ?? EDITOR_DRAFT }),
     [ownerKey, template?.id],
@@ -82,11 +84,10 @@ export const EmailTemplateEditor = ({
   const editor = useEditor('emailTemplate', key, baseline);
 
   const [isCustomizing, setIsCustomizing] = useState(false);
+  const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const isOverride = Boolean(
-    template && !isOwned && canCreate && (isCustomizing || editor.isDirty),
-  );
-  const isEditing = (isNew && canCreate) || canManage || isOverride;
+  const mode = emailEditorMode(template, permissions, isCustomizing || editor.isDirty);
+  const isEditing = mode !== 'view';
 
   const [activeField, setActiveField] = useState<'subject' | 'mjml'>('mjml');
   const subjectRef = useRef<HTMLInputElement>(null);
@@ -117,7 +118,7 @@ export const EmailTemplateEditor = ({
     });
   };
 
-  const heading = isNew
+  const heading = !template
     ? editor.value.name.trim() || 'New email template'
     : editor.value.name.trim() || template.name;
 
@@ -126,8 +127,7 @@ export const EmailTemplateEditor = ({
       header={
         <EmailEditorHeader
           heading={heading}
-          isEditing={isEditing}
-          isOverride={isOverride}
+          mode={mode}
           isDirty={editor.isDirty}
           record={template}
           isOwned={isOwned}
@@ -147,16 +147,16 @@ export const EmailTemplateEditor = ({
               model="emailTemplate"
               record={template}
               editor={editor}
-              permissions={permissions}
-              isOverride={isOverride}
-              isEditing={isEditing}
+              mode={mode}
+              canCustomize={Boolean(template && !isOwned && canCreate)}
               onCustomize={() => setIsCustomizing(true)}
-              onCancel={isOverride ? () => setIsCustomizing(false) : onCancelDraft}
-              onCreated={(created) => {
+              onCancel={mode === 'override' ? () => setIsCustomizing(false) : onCancelDraft}
+              onCreated={(id) => {
                 setIsCustomizing(false);
-                onCreated?.(created);
+                onCreated?.(id);
               }}
               onDeleted={onDeleted}
+              onSavingChange={setIsSubmittingCreate}
               onError={setError}
             />
           }
@@ -167,7 +167,7 @@ export const EmailTemplateEditor = ({
     >
       <div className="min-w-0 space-y-4 p-6">
         {isEditing ? (
-          <>
+          <fieldset disabled={isSubmittingCreate} className="min-w-0 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="email-template-name">Name</Label>
@@ -177,7 +177,7 @@ export const EmailTemplateEditor = ({
                   {...editor.textField('name')}
                 />
               </div>
-              {isNew && (
+              {mode === 'create' && (
                 <div className="space-y-1.5">
                   <Label htmlFor="email-template-slug">Slug</Label>
                   <SlugInput
@@ -189,7 +189,7 @@ export const EmailTemplateEditor = ({
               )}
             </div>
 
-            {isNew && (
+            {mode === 'create' && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="email-template-locale">Locale</Label>
@@ -264,7 +264,7 @@ export const EmailTemplateEditor = ({
                 Allow spaces to inherit this template
               </Checkbox>
             )}
-          </>
+          </fieldset>
         ) : (
           <>
             <p className="text-sm font-medium">{template?.subject || 'No subject'}</p>

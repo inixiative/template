@@ -575,7 +575,7 @@ describe('EmailTemplatesPage', () => {
     );
   });
 
-  it('preserves edits typed while create is in flight and avoids stale selection flashes on create and delete', async () => {
+  it('disables create inputs while saving and waits for the list refetch before switching selection on create and delete', async () => {
     matchMediaSpy = mockViewportWidth(1440);
     const actor = await buildActorInSpace({ organization: 'owner' });
     const { organizationId } = actor;
@@ -650,45 +650,45 @@ describe('EmailTemplatesPage', () => {
         },
       },
       async () => {
-        expect(await screen.findByRole('heading', { name: 'Existing template' })).toBeDefined();
+        try {
+          expect(await screen.findByRole('heading', { name: 'Existing template' })).toBeDefined();
 
-        fireEvent.click(screen.getByRole('button', { name: 'New template' }));
-        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Launch note' } });
-        fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'launch-note' } });
-        fireEvent.change(screen.getByLabelText('Subject'), {
-          target: { value: 'Initial subject' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Create template' }));
+          fireEvent.click(screen.getByRole('button', { name: 'New template' }));
+          fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Launch note' } });
+          fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'launch-note' } });
+          fireEvent.change(screen.getByLabelText('Subject'), {
+            target: { value: 'Initial subject' },
+          });
+          fireEvent.click(screen.getByRole('button', { name: 'Create template' }));
 
-        // Keep editing while POST is still in flight
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Saving…' })).toBeDefined());
-        fireEvent.change(screen.getByLabelText('Subject'), {
-          target: { value: 'Edited while saving' },
-        });
+          // Form fieldset disables while POST is in flight
+          await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'Saving…' })).toBeDefined(),
+          );
+          expect(screen.getByLabelText('Subject').closest('fieldset')?.disabled).toBe(true);
 
-        // Release POST while the post-create list refetch is still held
-        releaseCreate();
-        expect(await screen.findByRole('heading', { name: 'Launch note' })).toBeDefined();
-        expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe(
-          'Edited while saving',
-        );
-        expect(screen.getAllByText('Unsaved').length).toBeGreaterThan(0);
+          // Release POST while post-create list refetch is held: does not flash Existing template
+          releaseCreate();
+          await waitFor(() => expect(listRequests).toBe(2));
+          expect(screen.queryByRole('heading', { name: 'Existing template' })).toBeNull();
 
-        // Undo steps cleanly back to the server-created subject
-        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-        expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe(
-          'Initial subject',
-        );
+          // Release list refetch: switches directly to the newly created template
+          releasePostCreateList();
+          expect(await screen.findByRole('heading', { name: 'Launch note' })).toBeDefined();
+          expect(screen.getByLabelText('Subject').closest('fieldset')?.disabled).toBe(false);
 
-        releasePostCreateList();
-
-        // Delete while post-delete list refetch is held: heading must immediately leave Launch note
-        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Delete template' }));
-        expect(await screen.findByRole('heading', { name: 'Existing template' })).toBeDefined();
-        expect(screen.queryByRole('button', { name: /Launch note/ })).toBeNull();
-
-        releasePostDeleteList();
+          // Delete waits for list refetch before dropping selection, then switches cleanly
+          fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+          fireEvent.click(await screen.findByRole('button', { name: 'Delete template' }));
+          await waitFor(() => expect(listRequests).toBe(3));
+          releasePostDeleteList();
+          expect(await screen.findByRole('heading', { name: 'Existing template' })).toBeDefined();
+          expect(screen.queryByRole('button', { name: /Launch note/ })).toBeNull();
+        } finally {
+          releaseCreate();
+          releasePostCreateList();
+          releasePostDeleteList();
+        }
       },
     );
   });

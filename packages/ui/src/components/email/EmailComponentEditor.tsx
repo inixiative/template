@@ -6,7 +6,10 @@
  */
 import { emailOwnerHasOptionalChildInheritance } from '@template/shared/email';
 import { EmailComponentRefs } from '@template/ui/components/email/EmailComponentRefs';
-import { EmailEditorControls } from '@template/ui/components/email/EmailEditorControls';
+import {
+  EmailEditorControls,
+  emailEditorMode,
+} from '@template/ui/components/email/EmailEditorControls';
 import { EmailEditorHeader } from '@template/ui/components/email/EmailEditorHeader';
 import { EMAIL_MJML_TEXTAREA_CLASS } from '@template/ui/components/email/EmailEditorLayout';
 import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
@@ -32,8 +35,8 @@ const toDraft = (component?: EmailComponentRecord): ComponentDraft =>
 
 export type EmailComponentEditorProps = {
   component?: EmailComponentRecord;
-  onCreated?: (record: EmailComponentRecord) => void;
-  onDeleted?: (id: string) => void;
+  onCreated?: (id: string) => void;
+  onDeleted?: () => void;
   onCancelDraft?: () => void;
 };
 
@@ -44,9 +47,8 @@ export const EmailComponentEditor = ({
   onCancelDraft,
 }: EmailComponentEditorProps) => {
   const permissions = usePermissions('emailComponent', component);
-  const { owner, ownerKey, isOwned, canCreate, canManage } = permissions;
+  const { owner, ownerKey, isOwned, canCreate } = permissions;
 
-  const isNew = !component;
   const key = useMemo<EditorKeyOf<'emailComponent'>>(
     () => ({ ownerKey, id: component?.id ?? EDITOR_DRAFT }),
     [ownerKey, component?.id],
@@ -55,13 +57,11 @@ export const EmailComponentEditor = ({
   const editor = useEditor('emailComponent', key, baseline);
 
   const [isCustomizing, setIsCustomizing] = useState(false);
+  const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const isOverride = Boolean(
-    component && !isOwned && canCreate && (isCustomizing || editor.isDirty),
-  );
-  const isEditing = (isNew && canCreate) || canManage || isOverride;
+  const mode = emailEditorMode(component, permissions, isCustomizing || editor.isDirty);
 
-  const heading = isNew ? editor.value.slug.trim() || 'New email component' : component.slug;
+  const heading = !component ? editor.value.slug.trim() || 'New email component' : component.slug;
 
   return (
     <DetailPanel
@@ -69,8 +69,7 @@ export const EmailComponentEditor = ({
         <EmailEditorHeader
           heading={heading}
           headingClassName="font-mono"
-          isEditing={isEditing}
-          isOverride={isOverride}
+          mode={mode}
           isDirty={editor.isDirty}
           record={component}
           isOwned={isOwned}
@@ -80,16 +79,16 @@ export const EmailComponentEditor = ({
               model="emailComponent"
               record={component}
               editor={editor}
-              permissions={permissions}
-              isOverride={isOverride}
-              isEditing={isEditing}
+              mode={mode}
+              canCustomize={Boolean(component && !isOwned && canCreate)}
               onCustomize={() => setIsCustomizing(true)}
-              onCancel={isOverride ? () => setIsCustomizing(false) : onCancelDraft}
-              onCreated={(created) => {
+              onCancel={mode === 'override' ? () => setIsCustomizing(false) : onCancelDraft}
+              onCreated={(id) => {
                 setIsCustomizing(false);
-                onCreated?.(created);
+                onCreated?.(id);
               }}
               onDeleted={onDeleted}
+              onSavingChange={setIsSubmittingCreate}
               onError={setError}
             />
           }
@@ -98,9 +97,9 @@ export const EmailComponentEditor = ({
       }
     >
       <div className="min-w-0 space-y-4 p-6">
-        {isEditing ? (
-          <>
-            {isNew && (
+        {mode !== 'view' ? (
+          <fieldset disabled={isSubmittingCreate} className="min-w-0 space-y-4">
+            {mode === 'create' && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="email-component-slug">Slug</Label>
@@ -140,7 +139,7 @@ export const EmailComponentEditor = ({
                 Allow spaces to inherit this component
               </Checkbox>
             )}
-          </>
+          </fieldset>
         ) : (
           <pre className="overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-4 font-mono text-xs">
             {component?.mjml}

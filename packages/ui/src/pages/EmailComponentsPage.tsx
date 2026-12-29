@@ -17,10 +17,7 @@ import {
 } from '@template/ui/components';
 import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
 import { usePermissions } from '@template/ui/hooks/usePermissions';
-import {
-  type EmailComponentRecord,
-  emailComponentQueries,
-} from '@template/ui/lib/email/emailComponentQueries';
+import { emailComponentQueries } from '@template/ui/lib/email/emailComponentQueries';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import { isAuthenticatedTenantContext, tenantContextToKey } from '@template/ui/lib/tenantContext';
 import { EDITOR_DRAFT, editorKey, useAppStore } from '@template/ui/store';
@@ -34,25 +31,11 @@ const EmailComponentsWorkspace = () => {
   const { query, pagination } = usePaginatedData(queries.list);
   const [selectedId, setSelectedId] = useState<string>();
   const [isCreating, setIsCreating] = useState(false);
-  const [pendingCreated, setPendingCreated] = useState<EmailComponentRecord>();
-  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const draftKey = editorKey({ ownerKey, id: EDITOR_DRAFT });
   const hasNewDraft = Boolean(editorRecords[draftKey]?.isDirty);
   const creating = isCreating && canCreate;
   const showNewDraftItem = canCreate && (creating || hasNewDraft);
-
-  const handleCreated = (created: EmailComponentRecord) => {
-    setPendingCreated(created);
-    setIsCreating(false);
-    setSelectedId(created.id);
-  };
-
-  const handleDeleted = (id: string) => {
-    setDeletedIds((prev) => new Set(prev).add(id));
-    setPendingCreated((prev) => (prev?.id === id ? undefined : prev));
-    setSelectedId(undefined);
-  };
 
   return (
     <Page
@@ -72,19 +55,7 @@ const EmailComponentsWorkspace = () => {
             return <EmailEditorLayout listAriaLabel="Email components" isLoading />;
           }
 
-          const visibleComponents = page.data.filter((row) => !deletedIds.has(row.id));
-          const components =
-            pendingCreated &&
-            !deletedIds.has(pendingCreated.id) &&
-            !visibleComponents.some((row) => row.id === pendingCreated.id)
-              ? [
-                  pendingCreated,
-                  ...visibleComponents.filter(
-                    (row) =>
-                      !(row.slug === pendingCreated.slug && row.locale === pendingCreated.locale),
-                  ),
-                ]
-              : visibleComponents;
+          const components = page.data;
           const selected = creating
             ? undefined
             : (components.find((row) => row.id === selectedId) ??
@@ -112,15 +83,18 @@ const EmailComponentsWorkspace = () => {
             creating || !selected ? (
               <EmailComponentEditor
                 key="new"
-                onCreated={handleCreated}
+                onCreated={(id) => {
+                  setIsCreating(false);
+                  setSelectedId(id);
+                }}
                 onCancelDraft={() => setIsCreating(false)}
               />
             ) : (
               <EmailComponentEditor
                 key={selected.id}
                 component={selected}
-                onCreated={handleCreated}
-                onDeleted={handleDeleted}
+                onCreated={(id) => setSelectedId(id)}
+                onDeleted={() => setSelectedId(undefined)}
               />
             );
 
@@ -166,7 +140,6 @@ const EmailComponentsWorkspace = () => {
                         className="h-auto shrink-0 justify-between gap-2 px-3 py-3 text-left"
                         onClick={() => {
                           setIsCreating(false);
-                          setPendingCreated(undefined);
                           setSelectedId(component.id);
                         }}
                       >
