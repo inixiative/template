@@ -54,7 +54,42 @@ const emailResourceActions: ResourcePermission['actions'] = {
       },
     ],
   },
-  create: actorOperatesOwnerUserOrManagesOwnerTenant,
+  create: integrationAdministering.create,
+};
+
+const communicationLogRead: ActionRule = {
+  any: [
+    { all: [{ rule: partyIs('sender', 'User') }, { rel: 'senderUser', action: 'operate' }] },
+    {
+      all: [
+        { rule: partyIs('sender', 'Organization') },
+        { rel: 'senderOrganization', action: 'operate' },
+      ],
+    },
+    { all: [{ rule: partyIs('sender', 'Space') }, { rel: 'senderSpace', action: 'operate' }] },
+    {
+      all: [
+        { rule: partyIs('sender', 'OrganizationUser') },
+        {
+          any: [
+            { rel: 'senderOrganizationUser', action: 'operate' },
+            { rel: 'senderOrganizationUser', action: 'own' },
+          ],
+        },
+      ],
+    },
+    {
+      all: [
+        { rule: partyIs('sender', 'SpaceUser') },
+        {
+          any: [
+            { rel: 'senderSpaceUser', action: 'operate' },
+            { rel: 'senderSpaceUser', action: 'own' },
+          ],
+        },
+      ],
+    },
+  ],
 };
 
 const actorsIntegrationOnSharedProject: ActionRule = {
@@ -149,6 +184,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:EmailTemplate': { actions: emailResourceActions },
     'db:EmailComponent': { actions: emailResourceActions },
+    'db:CommunicationLog': { actions: { read: communicationLogRead } },
     'db:SegmentMember': {
       actions: chainedStandardActions({
         own: { rel: 'segment', action: 'own' },

@@ -29,6 +29,7 @@ import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useDebounce } from '@template/ui/hooks/useDebounce';
 import { useEditor } from '@template/ui/hooks/useEditor';
 import { usePermissions } from '@template/ui/hooks/usePermissions';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import {
   type EmailTemplateRecord,
   emailTemplateQueries,
@@ -61,6 +62,7 @@ const toDraft = (template?: EmailTemplateRecord): TemplateDraft =>
 
 export type EmailTemplateEditorProps = {
   template?: EmailTemplateRecord;
+  ownerModel?: OwnerModel;
   onCreated?: (id: string) => void;
   onDeleted?: () => void;
   onCancelDraft?: () => void;
@@ -68,13 +70,14 @@ export type EmailTemplateEditorProps = {
 
 export const EmailTemplateEditor = ({
   template,
+  ownerModel,
   onCreated,
   onDeleted,
   onCancelDraft,
 }: EmailTemplateEditorProps) => {
-  const permissions = usePermissions('emailTemplate', template);
+  const permissions = usePermissions('emailTemplate', template, ownerModel);
   const { context, owner, ownerKey, isOwned, canCreate } = permissions;
-  const queries = emailTemplateQueries(context);
+  const queries = emailTemplateQueries(context, { ownerModel });
 
   const key = useMemo<EditorKeyOf<'emailTemplate'>>(
     () => ({ ownerKey, id: template?.id ?? EDITOR_DRAFT }),
@@ -148,6 +151,7 @@ export const EmailTemplateEditor = ({
               record={template}
               editor={editor}
               mode={mode}
+              ownerModel={ownerModel}
               canCustomize={Boolean(template && !isOwned && canCreate)}
               onCustomize={() => setIsCustomizing(true)}
               onCancel={mode === 'override' ? () => setIsCustomizing(false) : onCancelDraft}
@@ -163,7 +167,7 @@ export const EmailTemplateEditor = ({
           error={error}
         />
       }
-      split={canCreate ? <EmailPreview draft={editor.value} /> : undefined}
+      split={canCreate ? <EmailPreview draft={editor.value} ownerModel={ownerModel} /> : undefined}
     >
       <div className="min-w-0 space-y-4 p-6">
         {isEditing ? (

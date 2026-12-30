@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import {
+  CommunicationChannel,
   CommunicationLogSenderModel,
   CommunicationReasonCode,
   CommunicationStatus,
   PlatformRole,
 } from '@template/db/generated/client/enums';
-import { cleanupTouchedTables, createCommunicationLog, createUser } from '@template/db/test';
+import {
+  cleanupTouchedTables,
+  createCommunicationComponentVersion,
+  createCommunicationLog,
+  createEmailComponent,
+  createEmailTemplate,
+  createUser,
+} from '@template/db/test';
 import { adminRouter } from '#/routes/admin';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
@@ -15,12 +23,28 @@ const RESET_LINK = 'https://example.com/synthetic-reset-token';
 
 describe('GET /api/admin/communicationLog', () => {
   let harness: ReturnType<typeof createTestApp>;
+  let templateId: string;
+  let componentId: string;
 
   beforeEach(async () => {
     const { entity: mockUser } = await createUser({ platformRole: PlatformRole.superadmin });
     harness = createTestApp({ mockUser, mount: [(app) => app.route('/api/admin', adminRouter)] });
-    await createCommunicationLog({
+    const { entity: template } = await createEmailTemplate({
+      ownerModel: 'default',
+      name: 'Password Reset',
+      slug: 'password-reset-admin-test',
+    });
+    const { entity: component } = await createEmailComponent({
+      ownerModel: 'default',
+      slug: 'brand-footer-admin-test',
+    });
+    templateId = template.id;
+    componentId = component.id;
+
+    const { entity: failedLog } = await createCommunicationLog({
       senderModel: CommunicationLogSenderModel.platform,
+      channel: CommunicationChannel.email,
+      emailTemplateId: template.id,
       address: 'failed@example.com',
       sendKey: 'user.passwordResetRequested:password-reset:synthetic',
       status: CommunicationStatus.failed,
@@ -29,8 +53,14 @@ describe('GET /api/admin/communicationLog', () => {
       evaluatedMjml: `<mjml>${RESET_LINK}</mjml>`,
       variables: { data: { passwordResetUrl: RESET_LINK } },
     });
+    await createCommunicationComponentVersion({
+      communicationLogId: failedLog.id,
+      slug: component.slug,
+      emailComponentId: component.id,
+    });
     await createCommunicationLog({
       senderModel: CommunicationLogSenderModel.platform,
+      channel: CommunicationChannel.email,
       address: 'sent@example.com',
       status: CommunicationStatus.sent,
     });
@@ -51,26 +81,76 @@ describe('GET /api/admin/communicationLog', () => {
       {
         id: expect.any(String),
         createdAt: expect.any(String),
+        sentAt: null,
+        channel: 'email',
+        kind: null,
         sendKey: 'user.passwordResetRequested:password-reset:synthetic',
         address: 'failed@example.com',
         status: 'failed',
         reasonCode: 'permanent',
         error: 'The mailbox does not exist',
+        emailTemplateId: templateId,
       },
     ]);
   });
 
-  it('simple search covers the address, the error and the send key, and nothing the email said', async () => {
+  it('simple search covers the address, template name, error and send key, and nothing the email said', async () => {
     const search = async (query: string) => {
       const response = await harness.fetch(get(`/api/admin/communicationLog?${query}`));
       expect(response.status).toBe(200);
       return (await parseSuccessBody<{ address: string }[]>(response)).data;
     };
 
-    for (const text of ['failed@example', 'mailbox', 'password-reset'])
-      expect((await search(`search=${text}`)).map(({ address }) => address)).toEqual([
-        'failed@example.com',
-      ]);
+    for (const text of ['failed@example', 'mailbox', 'password-reset', 'Password Reset'])
+      expect(
+        (await search(`search=${encodeURIComponent(text)}`)).map(({ address }) => address),
+      ).toEqual(['failed@example.com']);
     expect(await search('search=synthetic-reset-token')).toEqual([]);
+  });
+
+  it('filters by template and component, and exposes both sources through readLens', async () => {
+    const byTemplate = await harness.fetch(
+      get(`/api/admin/communicationLog?searchFields[emailTemplate][id][equals]=${templateId}`),
+    );
+    expect(byTemplate.status).toBe(200);
+    expect(
+      (await parseSuccessBody<{ address: string }[]>(byTemplate)).data.map(
+        ({ address }) => address,
+      ),
+    ).toEqual(['failed@example.com']);
+
+    const byComponent = await harness.fetch(
+      get(
+        `/api/admin/communicationLog?searchFields[componentVersions][some][emailComponent][id][equals]=${componentId}`,
+      ),
+    );
+    expect(byComponent.status).toBe(200);
+    expect(
+      (await parseSuccessBody<{ address: string }[]>(byComponent)).data.map(
+        ({ address }) => address,
+      ),
+    ).toEqual(['failed@example.com']);
+
+    const lensResponse = await harness.fetch(get('/api/admin/communicationLog/readLens'));
+    expect(lensResponse.status).toBe(200);
+    const { data: lens } = await parseSuccessBody<{
+      sourceValues: {
+        model: string;
+        field: string;
+        options: { value: string; label?: string }[];
+      }[];
+    }>(lensResponse);
+
+    const templateSource = lens.sourceValues.find(
+      (entry) => entry.model === 'EmailTemplate' && entry.field === 'id',
+    );
+    const componentSource = lens.sourceValues.find(
+      (entry) => entry.model === 'EmailComponent' && entry.field === 'id',
+    );
+    expect(templateSource?.options).toContainEqual({ value: templateId, label: 'Password Reset' });
+    expect(componentSource?.options).toContainEqual({
+      value: componentId,
+      label: 'brand-footer-admin-test',
+    });
   });
 });

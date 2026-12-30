@@ -10,6 +10,7 @@ import type {
   EmailComponentDeleteImpactResponse,
   EmailComponentReadResponse,
   OrganizationReadManyEmailComponentsResponse,
+  OrganizationUserReadManyEmailComponentsResponse,
 } from '@template/sdk';
 import { EmailComponentsPage } from '@template/ui/pages/EmailComponentsPage';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
@@ -229,6 +230,51 @@ describe('EmailComponentsPage', () => {
       },
       async () => {
         expect(await screen.findByText('No email components yet')).toBeDefined();
+      },
+    );
+  });
+
+  it('splits tenant and member components via TenantOwnerTabs in organization context', async () => {
+    matchMediaSpy = mockViewportWidth(1440);
+    const actor = await buildActorInSpace({ organization: 'member' });
+    const { organizationId } = actor;
+    const organizationUserId = actor.me.organizationUsers[0].id;
+
+    const orgComp = await buildComponentRow({
+      slug: 'org-banner',
+      ownerModel: 'Organization',
+      organizationId,
+    });
+    const memberComp = await buildComponentRow({
+      slug: 'member-signature',
+      ownerModel: 'OrganizationUser',
+      organizationId,
+      userId: actor.me.id,
+    });
+
+    await withPage(
+      <EmailComponentsPage />,
+      {
+        actor,
+        path: `/communications/emails/components?org=${organizationId}`,
+        routes: {
+          [`GET /api/v1/organization/${organizationId}/emailComponents`]: () =>
+            jsonResponse<OrganizationReadManyEmailComponentsResponse>(
+              paginatedBody([orgComp], { pageSize: 10 }),
+            ),
+          [`GET /api/v1/organizationUser/${organizationUserId}/emailComponents`]: () =>
+            jsonResponse<OrganizationUserReadManyEmailComponentsResponse>(
+              paginatedBody([memberComp], { pageSize: 10 }),
+            ),
+        },
+      },
+      async () => {
+        expect(await screen.findByRole('heading', { name: 'org-banner' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'New component' })).toBeNull();
+
+        fireEvent.click(screen.getByRole('tab', { name: /Yours in/ }));
+        expect(await screen.findByRole('heading', { name: 'member-signature' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'New component' })).toBeDefined();
       },
     );
   });

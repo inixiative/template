@@ -28,16 +28,33 @@ import {
   organizationReadLensEmailTemplateQueryKey,
   organizationReadManyEmailTemplates,
   organizationReadManyEmailTemplatesQueryKey,
+  organizationUserCreateEmailTemplate,
+  organizationUserPreviewEmailTemplate,
+  organizationUserReadLensEmailTemplate,
+  organizationUserReadLensEmailTemplateQueryKey,
+  organizationUserReadManyEmailTemplates,
+  organizationUserReadManyEmailTemplatesQueryKey,
   spaceCreateEmailTemplate,
   spacePreviewEmailTemplate,
   spaceReadLensEmailTemplate,
   spaceReadLensEmailTemplateQueryKey,
   spaceReadManyEmailTemplates,
   spaceReadManyEmailTemplatesQueryKey,
+  spaceUserCreateEmailTemplate,
+  spaceUserPreviewEmailTemplate,
+  spaceUserReadLensEmailTemplate,
+  spaceUserReadLensEmailTemplateQueryKey,
+  spaceUserReadManyEmailTemplates,
+  spaceUserReadManyEmailTemplatesQueryKey,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import {
+  contextTypeToOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { makeContextQueries, type QuerySlot } from '@template/ui/lib/makeContextQueries';
+import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 
 export type EmailTemplateRecord = EmailTemplateReadResponse['data'];
 export type EmailTemplateCreateBody = MeCreateEmailTemplateData['body'];
@@ -82,66 +99,117 @@ const normalizeLens = (raw: {
   decoration: raw.decoration as Decoration,
 });
 
-export const emailTemplateQueries = makeContextQueries()<EmailTemplateQueries>({
-  user: ({ user }) => ({
-    list: {
-      queryKey: meReadManyEmailTemplatesQueryKey(),
-      queryFn: apiQuery(meReadManyEmailTemplates<true>),
-    },
-    create: async (body) => (await apiMutation(meCreateEmailTemplate<true>)({ body })).data,
-    ...sharedMutations,
-    readLens: (slug, locale) => ({
-      queryKey: meReadLensEmailTemplateQueryKey({ query: { slug, locale } }),
-      queryFn: async (ctx) =>
-        normalizeLens((await apiQuery(meReadLensEmailTemplate<true>)(ctx)).data),
-    }),
-    preview: (body) => ({
-      queryKey: ['emailTemplatePreview', 'user', user.id, body] as const,
-      queryFn: async ({ signal }) =>
-        (await apiMutation(mePreviewEmailTemplate<true>)({ body, signal })).data,
-    }),
-  }),
-  organization: ({ organization }) => {
-    const path = { id: organization.id };
+export const emailTemplateQueries = makeContextQueries<{
+  ownerModel?: OwnerModel;
+}>()<EmailTemplateQueries>({
+  user: ({ user }, options) => {
+    contextTypeToOwnerModel('user', options?.ownerModel);
     return {
       list: {
-        queryKey: organizationReadManyEmailTemplatesQueryKey({ path }),
-        queryFn: apiQuery(organizationReadManyEmailTemplates<true>),
+        queryKey: meReadManyEmailTemplatesQueryKey(),
+        queryFn: apiQuery(meReadManyEmailTemplates<true>),
       },
-      create: async (body) =>
-        (await apiMutation(organizationCreateEmailTemplate<true>)({ path, body })).data,
+      create: async (body) => (await apiMutation(meCreateEmailTemplate<true>)({ body })).data,
       ...sharedMutations,
       readLens: (slug, locale) => ({
-        queryKey: organizationReadLensEmailTemplateQueryKey({ path, query: { slug, locale } }),
+        queryKey: meReadLensEmailTemplateQueryKey({ query: { slug, locale } }),
         queryFn: async (ctx) =>
-          normalizeLens((await apiQuery(organizationReadLensEmailTemplate<true>)(ctx)).data),
+          normalizeLens((await apiQuery(meReadLensEmailTemplate<true>)(ctx)).data),
       }),
       preview: (body) => ({
-        queryKey: ['emailTemplatePreview', 'organization', organization.id, body] as const,
+        queryKey: ['emailTemplatePreview', 'User', user.id, body] as const,
         queryFn: async ({ signal }) =>
-          (await apiMutation(organizationPreviewEmailTemplate<true>)({ path, body, signal })).data,
+          (await apiMutation(mePreviewEmailTemplate<true>)({ body, signal })).data,
       }),
     };
   },
-  space: ({ space }) => {
-    const path = { id: space.id };
+  organization: ({ organization }, options) => {
+    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
+      const path = { id: organization.id };
+      return {
+        list: {
+          queryKey: organizationReadManyEmailTemplatesQueryKey({ path }),
+          queryFn: apiQuery(organizationReadManyEmailTemplates<true>),
+        },
+        create: async (body) =>
+          (await apiMutation(organizationCreateEmailTemplate<true>)({ path, body })).data,
+        ...sharedMutations,
+        readLens: (slug, locale) => ({
+          queryKey: organizationReadLensEmailTemplateQueryKey({ path, query: { slug, locale } }),
+          queryFn: async (ctx) =>
+            normalizeLens((await apiQuery(organizationReadLensEmailTemplate<true>)(ctx)).data),
+        }),
+        preview: (body) => ({
+          queryKey: ['emailTemplatePreview', 'Organization', organization.id, body] as const,
+          queryFn: async ({ signal }) =>
+            (await apiMutation(organizationPreviewEmailTemplate<true>)({ path, body, signal }))
+              .data,
+        }),
+      };
+    }
+    const path = { id: myOrganizationUser(organization.id).id };
     return {
       list: {
-        queryKey: spaceReadManyEmailTemplatesQueryKey({ path }),
-        queryFn: apiQuery(spaceReadManyEmailTemplates<true>),
+        queryKey: organizationUserReadManyEmailTemplatesQueryKey({ path }),
+        queryFn: apiQuery(organizationUserReadManyEmailTemplates<true>),
       },
       create: async (body) =>
-        (await apiMutation(spaceCreateEmailTemplate<true>)({ path, body })).data,
+        (await apiMutation(organizationUserCreateEmailTemplate<true>)({ path, body })).data,
       ...sharedMutations,
       readLens: (slug, locale) => ({
-        queryKey: spaceReadLensEmailTemplateQueryKey({ path, query: { slug, locale } }),
+        queryKey: organizationUserReadLensEmailTemplateQueryKey({ path, query: { slug, locale } }),
         queryFn: async (ctx) =>
-          normalizeLens((await apiQuery(spaceReadLensEmailTemplate<true>)(ctx)).data),
+          normalizeLens((await apiQuery(organizationUserReadLensEmailTemplate<true>)(ctx)).data),
       }),
       preview: (body) => ({
-        queryKey: ['emailTemplatePreview', 'space', space.id, body] as const,
+        queryKey: ['emailTemplatePreview', 'OrganizationUser', path.id, body] as const,
         queryFn: async ({ signal }) =>
-          (await apiMutation(spacePreviewEmailTemplate<true>)({ path, body, signal })).data,
+          (await apiMutation(organizationUserPreviewEmailTemplate<true>)({ path, body, signal }))
+            .data,
+      }),
+    };
+  },
+  space: ({ space }, options) => {
+    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
+      const path = { id: space.id };
+      return {
+        list: {
+          queryKey: spaceReadManyEmailTemplatesQueryKey({ path }),
+          queryFn: apiQuery(spaceReadManyEmailTemplates<true>),
+        },
+        create: async (body) =>
+          (await apiMutation(spaceCreateEmailTemplate<true>)({ path, body })).data,
+        ...sharedMutations,
+        readLens: (slug, locale) => ({
+          queryKey: spaceReadLensEmailTemplateQueryKey({ path, query: { slug, locale } }),
+          queryFn: async (ctx) =>
+            normalizeLens((await apiQuery(spaceReadLensEmailTemplate<true>)(ctx)).data),
+        }),
+        preview: (body) => ({
+          queryKey: ['emailTemplatePreview', 'Space', space.id, body] as const,
+          queryFn: async ({ signal }) =>
+            (await apiMutation(spacePreviewEmailTemplate<true>)({ path, body, signal })).data,
+        }),
+      };
+    }
+    const path = { id: mySpaceUser(space.id).id };
+    return {
+      list: {
+        queryKey: spaceUserReadManyEmailTemplatesQueryKey({ path }),
+        queryFn: apiQuery(spaceUserReadManyEmailTemplates<true>),
+      },
+      create: async (body) =>
+        (await apiMutation(spaceUserCreateEmailTemplate<true>)({ path, body })).data,
+      ...sharedMutations,
+      readLens: (slug, locale) => ({
+        queryKey: spaceUserReadLensEmailTemplateQueryKey({ path, query: { slug, locale } }),
+        queryFn: async (ctx) =>
+          normalizeLens((await apiQuery(spaceUserReadLensEmailTemplate<true>)(ctx)).data),
+      }),
+      preview: (body) => ({
+        queryKey: ['emailTemplatePreview', 'SpaceUser', path.id, body] as const,
+        queryFn: async ({ signal }) =>
+          (await apiMutation(spaceUserPreviewEmailTemplate<true>)({ path, body, signal })).data,
       }),
     };
   },

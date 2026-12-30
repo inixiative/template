@@ -23,7 +23,10 @@ export const relationToOwner = (
   if (relations.length === 1) return relations[0];
 
   const onOwnerAxis = relations.find(({ axisField }) => axisField === ownerAxisField);
-  if (!onOwnerAxis)
-    throw new Error(`${child} has ${relations.length} relations to ${owner}, so none is its owner`);
-  return onOwnerAxis;
+  if (onOwnerAxis) return onOwnerAxis;
+
+  const onPolymorphicAxis = relations.filter(({ axisField }) => Boolean(axisField));
+  if (onPolymorphicAxis.length === 1) return onPolymorphicAxis[0];
+
+  throw new Error(`${child} has ${relations.length} relations to ${owner}, so none is its owner`);
 };

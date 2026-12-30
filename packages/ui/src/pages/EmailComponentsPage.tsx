@@ -14,20 +14,30 @@ import {
   Page,
   Pagination,
   Skeleton,
+  TenantOwnerTabs,
 } from '@template/ui/components';
+import { useHasTenantMembership } from '@template/ui/hooks';
 import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
 import { usePermissions } from '@template/ui/hooks/usePermissions';
+import {
+  authenticatedContextToMembershipOwnerModel,
+  type OwnerModel,
+} from '@template/ui/lib/authenticatedContextToOwner';
 import { emailComponentQueries } from '@template/ui/lib/email/emailComponentQueries';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import { isAuthenticatedTenantContext, tenantContextToKey } from '@template/ui/lib/tenantContext';
 import { EDITOR_DRAFT, editorKey, useAppStore } from '@template/ui/store';
+import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
 
-const EmailComponentsWorkspace = () => {
-  const { context, ownerKey, canCreate, isOwnedRecord, canManageRecord } =
-    usePermissions('emailComponent');
+const EmailComponentsWorkspace = ({ ownerModel }: { ownerModel?: OwnerModel }) => {
+  const { context, ownerKey, canCreate, isOwnedRecord, canManageRecord } = usePermissions(
+    'emailComponent',
+    undefined,
+    ownerModel,
+  );
   const editorRecords = useAppStore((state) => state.editors.emailComponent.records);
-  const queries = emailComponentQueries(context);
+  const queries = emailComponentQueries(context, { ownerModel });
   const { query, pagination } = usePaginatedData(queries.list);
   const [selectedId, setSelectedId] = useState<string>();
   const [isCreating, setIsCreating] = useState(false);
@@ -38,17 +48,14 @@ const EmailComponentsWorkspace = () => {
   const showNewDraftItem = canCreate && (creating || hasNewDraft);
 
   return (
-    <Page
-      title="Email components"
-      className="max-w-screen-2xl"
-      actions={
-        canCreate ? (
+    <div className="space-y-4">
+      {canCreate && (
+        <div className="flex justify-end">
           <Button type="button" size="sm" onClick={() => setIsCreating(true)}>
             New component
           </Button>
-        ) : undefined
-      }
-    >
+        </div>
+      )}
       <Skeleton query={query}>
         {(page) => {
           if (!page) {
@@ -83,6 +90,7 @@ const EmailComponentsWorkspace = () => {
             creating || !selected ? (
               <EmailComponentEditor
                 key="new"
+                ownerModel={ownerModel}
                 onCreated={(id) => {
                   setIsCreating(false);
                   setSelectedId(id);
@@ -93,6 +101,7 @@ const EmailComponentsWorkspace = () => {
               <EmailComponentEditor
                 key={selected.id}
                 component={selected}
+                ownerModel={ownerModel}
                 onCreated={(id) => setSelectedId(id)}
                 onDeleted={() => setSelectedId(undefined)}
               />
@@ -166,7 +175,29 @@ const EmailComponentsWorkspace = () => {
         }}
       </Skeleton>
       {pagination && <Pagination {...pagination} />}
-    </Page>
+    </div>
+  );
+};
+
+const EmailComponentsSection = ({ context }: { context: AuthenticatedContext }) => {
+  const tenant = context.space ?? context.organization;
+  const hasMembership = useHasTenantMembership(context);
+  const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context) ?? undefined;
+
+  if (!tenant) {
+    return <EmailComponentsWorkspace />;
+  }
+
+  return (
+    <TenantOwnerTabs
+      tenantLabel={`${tenant.name}'s components`}
+      memberLabel={`Yours in ${tenant.name}`}
+      hasMembership={hasMembership}
+      renderTenant={() => <EmailComponentsWorkspace key={`${tenant.id}:tenant`} />}
+      renderMember={() => (
+        <EmailComponentsWorkspace key={`${tenant.id}:member`} ownerModel={membershipOwnerModel} />
+      )}
+    />
   );
 };
 
@@ -188,5 +219,9 @@ export const EmailComponentsPage = () => {
     );
   }
 
-  return <EmailComponentsWorkspace key={tenantContextToKey(context, authUserId)} />;
+  return (
+    <Page title="Email components" className="max-w-screen-2xl">
+      <EmailComponentsSection key={tenantContextToKey(context, authUserId)} context={context} />
+    </Page>
+  );
 };

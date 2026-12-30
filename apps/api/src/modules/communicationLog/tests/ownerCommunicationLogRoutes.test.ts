@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
+import type {
+  Organization,
+  OrganizationUser,
+  Space,
+  SpaceUser,
+  User,
+} from '@template/db/generated/client/client';
+import {
+  CommunicationChannel,
+  CommunicationLogSenderModel,
+  CommunicationStatus,
+} from '@template/db/generated/client/enums';
+import {
+  cleanupTouchedTables,
+  createCommunicationComponentVersion,
+  createCommunicationLog,
+  createEmailComponent,
+  createEmailTemplate,
+  createOrganizationUser,
+  createSpaceUser,
+  createUser,
+} from '@template/db/test';
+import { meRouter } from '#/modules/me';
+import { organizationRouter } from '#/modules/organization';
+import { organizationUserRouter } from '#/modules/organizationUser';
+import { spaceRouter } from '#/modules/space';
+import { spaceUserRouter } from '#/modules/spaceUser';
+import { createTestApp, type MountFn } from '#tests/createTestApp';
+import { get, parseSuccessBody } from '#tests/utils/request';
+
+const mount: MountFn[] = [
+  (app) => {
+    app.route('/api/v1/me', meRouter);
+    app.route('/api/v1/organization', organizationRouter);
+    app.route('/api/v1/organizationUser', organizationUserRouter);
+    app.route('/api/v1/space', spaceRouter);
+    app.route('/api/v1/spaceUser', spaceUserRouter);
+  },
+];
+
+type LensBody = {
+  sourceValues: { model: string; field: string; options: { value: string; label?: string }[] }[];
+};
+
+const optionsOf = (lens: LensBody, model: string) =>
+  lens.sourceValues.find((entry) => entry.model === model && entry.field === 'id')?.options ?? [];
+
+describe('owner-scoped communicationLog routes and readLens', () => {
+  let org: Organization;
+  let space: Space;
+  let ownerUser: User;
+  let ownerOrgUser: OrganizationUser;
+  let adminUser: User;
+  let adminOrgUser: OrganizationUser;
+  let memberUser: User;
+  let memberOrgUser: OrganizationUser;
+  let memberSpaceUser: SpaceUser;
+  let viewerUser: User;
+  let viewerOrgUser: OrganizationUser;
+  let viewerSpaceUser: SpaceUser;
+  let outsiderUser: User;
+
+  const fetchAs = (
+    user: User,
+    organizationUsers: OrganizationUser[] = [],
+    spaceUsers: SpaceUser[] = [],
+  ) =>
+    createTestApp({
+      mockUser: user,
+      mockOrganizationUsers: organizationUsers,
+      mockSpaceUsers: spaceUsers,
+      mount,
+    }).fetch;
+
+  beforeEach(async () => {
+    const ownerSetup = await createOrganizationUser({ role: 'owner' });
+    ownerOrgUser = ownerSetup.entity;
+    ownerUser = ownerSetup.context.user;
+    org = ownerSetup.context.organization;
+
+    const adminSetup = await createOrganizationUser({ role: 'admin' }, { organization: org });
+    adminOrgUser = adminSetup.entity;
+    adminUser = adminSetup.context.user;
+
+    const memberSetup = await createSpaceUser({ role: 'member' }, { organization: org });
+    memberSpaceUser = memberSetup.entity;
+    memberOrgUser = memberSetup.context.organizationUser;
+    memberUser = memberSetup.context.user;
+    space = memberSetup.context.space;
+
+    const viewerOrgSetup = await createOrganizationUser({ role: 'viewer' }, { organization: org });
+    viewerOrgUser = viewerOrgSetup.entity;
+    viewerUser = viewerOrgSetup.context.user;
+    const viewerSpaceSetup = await createSpaceUser(
+      { role: 'viewer' },
+      { organization: org, space, user: viewerUser, organizationUser: viewerOrgUser },
+    );
+    viewerSpaceUser = viewerSpaceSetup.entity;
+
+    outsiderUser = (await createUser()).entity;
+  });
+
+  afterEach(async () => {
+    await cleanupTouchedTables(db);
+  });
+
+  it('isolates each sender tier strictly across me, organization, organizationUser, space, and spaceUser', async () => {
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.platform,
+      address: 'platform@example.com',
+      status: CommunicationStatus.sent,
+    });
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.User,
+      senderUserId: memberUser.id,
+      address: 'user@example.com',
+      status: CommunicationStatus.sent,
+    });
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.Organization,
+      senderOrganizationId: org.id,
+      address: 'org@example.com',
+      status: CommunicationStatus.sent,
+    });
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.OrganizationUser,
+      senderOrganizationId: org.id,
+      senderUserId: memberUser.id,
+      address: 'org-user@example.com',
+      status: CommunicationStatus.sent,
+    });
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.Space,
+      senderOrganizationId: org.id,
+      senderSpaceId: space.id,
+      address: 'space@example.com',
+      status: CommunicationStatus.sent,
+    });
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.SpaceUser,
+      senderOrganizationId: org.id,
+      senderSpaceId: space.id,
+      senderUserId: memberUser.id,
+      address: 'space-user@example.com',
+      status: CommunicationStatus.sent,
+    });
+
+    const memberFetch = fetchAs(memberUser, [memberOrgUser], [memberSpaceUser]);
+    const addresses = async (path: string) => {
+      const response = await memberFetch(get(path));
+      expect(response.status).toBe(200);
+      return (await parseSuccessBody<{ address: string }[]>(response)).data.map(
+        ({ address }) => address,
+      );
+    };
+
+    expect(await addresses('/api/v1/me/communicationLogs')).toEqual(['user@example.com']);
+    expect(await addresses(`/api/v1/organization/${org.id}/communicationLogs`)).toEqual([
+      'org@example.com',
+    ]);
+    expect(
+      await addresses(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLogs`),
+    ).toEqual(['org-user@example.com']);
+    expect(await addresses(`/api/v1/space/${space.id}/communicationLogs`)).toEqual([
+      'space@example.com',
+    ]);
+    expect(await addresses(`/api/v1/spaceUser/${memberSpaceUser.id}/communicationLogs`)).toEqual([
+      'space-user@example.com',
+    ]);
+  });
+
+  it('enforces operate on tenant outboxes and member privacy on member outboxes', async () => {
+    const viewerFetch = fetchAs(viewerUser, [viewerOrgUser], [viewerSpaceUser]);
+    const adminFetch = fetchAs(adminUser, [adminOrgUser]);
+    const ownerFetch = fetchAs(ownerUser, [ownerOrgUser]);
+    const outsiderFetch = fetchAs(outsiderUser);
+
+    expect(
+      (await viewerFetch(get(`/api/v1/organization/${org.id}/communicationLogs`))).status,
+    ).toBe(403);
+    expect((await viewerFetch(get(`/api/v1/space/${space.id}/communicationLogs`))).status).toBe(
+      403,
+    );
+    expect(
+      (await viewerFetch(get(`/api/v1/organizationUser/${viewerOrgUser.id}/communicationLogs`)))
+        .status,
+    ).toBe(200);
+    expect(
+      (await viewerFetch(get(`/api/v1/spaceUser/${viewerSpaceUser.id}/communicationLogs`))).status,
+    ).toBe(200);
+
+    expect(
+      (await adminFetch(get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLogs`)))
+        .status,
+    ).toBe(403);
+    expect(
+      (await ownerFetch(get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLogs`)))
+        .status,
+    ).toBe(200);
+    expect(
+      (await outsiderFetch(get(`/api/v1/organization/${org.id}/communicationLogs`))).status,
+    ).toBe(403);
+    expect(
+      (await viewerFetch(get(`/api/v1/organization/${org.id}/communicationLog/readLens`))).status,
+    ).toBe(403);
+    expect(
+      (
+        await adminFetch(
+          get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLens`),
+        )
+      ).status,
+    ).toBe(403);
+  });
+
+  it('filters by channel, template, and component, and scopes readLens sources to the sender cascade', async () => {
+    const { entity: defaultTemplate } = await createEmailTemplate({
+      ownerModel: 'default',
+      name: 'Platform Welcome',
+      slug: 'outbox-default-tpl',
+    });
+    const { entity: orgTemplate } = await createEmailTemplate(
+      { ownerModel: 'Organization', name: 'Org Announcement', slug: 'outbox-org-tpl' },
+      { organization: org },
+    );
+    const { entity: memberTemplate } = await createEmailTemplate({
+      ownerModel: 'OrganizationUser',
+      organizationId: org.id,
+      userId: memberUser.id,
+      name: 'Member Note',
+      slug: 'outbox-member-tpl',
+    });
+    const { entity: orgComponent } = await createEmailComponent(
+      { ownerModel: 'Organization', slug: 'outbox-org-header' },
+      { organization: org },
+    );
+    const { entity: memberComponent } = await createEmailComponent({
+      ownerModel: 'OrganizationUser',
+      organizationId: org.id,
+      userId: memberUser.id,
+      slug: 'outbox-member-sig',
+    });
+
+    const { entity: matchingLog } = await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.Organization,
+      senderOrganizationId: org.id,
+      channel: CommunicationChannel.email,
+      status: CommunicationStatus.sent,
+      emailTemplateId: orgTemplate.id,
+      address: 'matched@example.com',
+      evaluatedMjml: '<mjml>secret-body-token</mjml>',
+    });
+    await createCommunicationComponentVersion({
+      communicationLogId: matchingLog.id,
+      slug: orgComponent.slug,
+      emailComponentId: orgComponent.id,
+    });
+    await createCommunicationLog({
+      senderModel: CommunicationLogSenderModel.Organization,
+      senderOrganizationId: org.id,
+      channel: CommunicationChannel.sms,
+      status: CommunicationStatus.sent,
+      address: '+15550001111',
+    });
+
+    const memberFetch = fetchAs(memberUser, [memberOrgUser], [memberSpaceUser]);
+
+    const smsOnly = await memberFetch(
+      get(`/api/v1/organization/${org.id}/communicationLogs?searchFields[channel][equals]=sms`),
+    );
+    expect(
+      (await parseSuccessBody<{ address: string }[]>(smsOnly)).data.map(({ address }) => address),
+    ).toEqual(['+15550001111']);
+
+    const byTemplate = await memberFetch(
+      get(
+        `/api/v1/organization/${org.id}/communicationLogs?searchFields[emailTemplate][id][equals]=${orgTemplate.id}`,
+      ),
+    );
+    expect(
+      (await parseSuccessBody<{ address: string }[]>(byTemplate)).data.map(
+        ({ address }) => address,
+      ),
+    ).toEqual(['matched@example.com']);
+
+    const byComponent = await memberFetch(
+      get(
+        `/api/v1/organization/${org.id}/communicationLogs?searchFields[componentVersions][some][emailComponent][id][equals]=${orgComponent.id}`,
+      ),
+    );
+    expect(
+      (await parseSuccessBody<{ address: string }[]>(byComponent)).data.map(
+        ({ address }) => address,
+      ),
+    ).toEqual(['matched@example.com']);
+
+    const secretSearch = await memberFetch(
+      get(`/api/v1/organization/${org.id}/communicationLogs?search=secret-body-token`),
+    );
+    expect((await parseSuccessBody<unknown[]>(secretSearch)).data).toEqual([]);
+
+    const orgLensRes = await memberFetch(
+      get(`/api/v1/organization/${org.id}/communicationLog/readLens`),
+    );
+    expect(orgLensRes.status).toBe(200);
+    const { data: orgLens } = await parseSuccessBody<LensBody>(orgLensRes);
+    const orgTemplateIds = optionsOf(orgLens, 'EmailTemplate').map(({ value }) => value);
+    const orgComponentIds = optionsOf(orgLens, 'EmailComponent').map(({ value }) => value);
+    expect(orgTemplateIds).toContain(defaultTemplate.id);
+    expect(orgTemplateIds).toContain(orgTemplate.id);
+    expect(orgTemplateIds).not.toContain(memberTemplate.id);
+    expect(orgComponentIds).toContain(orgComponent.id);
+    expect(orgComponentIds).not.toContain(memberComponent.id);
+
+    const memberLensRes = await memberFetch(
+      get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLens`),
+    );
+    expect(memberLensRes.status).toBe(200);
+    const { data: memberLens } = await parseSuccessBody<LensBody>(memberLensRes);
+    const memberTemplateIds = optionsOf(memberLens, 'EmailTemplate').map(({ value }) => value);
+    const memberComponentIds = optionsOf(memberLens, 'EmailComponent').map(({ value }) => value);
+    expect(memberTemplateIds).toContain(defaultTemplate.id);
+    expect(memberTemplateIds).toContain(memberTemplate.id);
+    expect(memberTemplateIds).not.toContain(orgTemplate.id);
+    expect(memberComponentIds).toContain(memberComponent.id);
+    expect(memberComponentIds).not.toContain(orgComponent.id);
+  });
+});

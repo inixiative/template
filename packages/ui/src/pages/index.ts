@@ -18,6 +18,7 @@ export * from './OrganizationSpaceApplicationsPage';
 export * from './OrganizationSpacesPage';
 export * from './OrganizationsPage';
 export * from './OrganizationUsersPage';
+export * from './OutboxPage';
 export * from './ProfilePage';
 export * from './ProjectDetailPage';
 export * from './ProjectsPage';

@@ -16,6 +16,7 @@ import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
 import { Badge, Checkbox, Input, Label, SlugInput } from '@template/ui/components/primitives';
 import { useEditor } from '@template/ui/hooks/useEditor';
 import { usePermissions } from '@template/ui/hooks/usePermissions';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import type { EmailComponentRecord } from '@template/ui/lib/email/emailComponentQueries';
 import { EDITOR_DRAFT, type EditorDraftOf, type EditorKeyOf } from '@template/ui/store';
 import { pick } from 'es-toolkit';
@@ -35,6 +36,7 @@ const toDraft = (component?: EmailComponentRecord): ComponentDraft =>
 
 export type EmailComponentEditorProps = {
   component?: EmailComponentRecord;
+  ownerModel?: OwnerModel;
   onCreated?: (id: string) => void;
   onDeleted?: () => void;
   onCancelDraft?: () => void;
@@ -42,11 +44,12 @@ export type EmailComponentEditorProps = {
 
 export const EmailComponentEditor = ({
   component,
+  ownerModel,
   onCreated,
   onDeleted,
   onCancelDraft,
 }: EmailComponentEditorProps) => {
-  const permissions = usePermissions('emailComponent', component);
+  const permissions = usePermissions('emailComponent', component, ownerModel);
   const { owner, ownerKey, isOwned, canCreate } = permissions;
 
   const key = useMemo<EditorKeyOf<'emailComponent'>>(
@@ -80,6 +83,7 @@ export const EmailComponentEditor = ({
               record={component}
               editor={editor}
               mode={mode}
+              ownerModel={ownerModel}
               canCustomize={Boolean(component && !isOwned && canCreate)}
               onCustomize={() => setIsCustomizing(true)}
               onCancel={mode === 'override' ? () => setIsCustomizing(false) : onCancelDraft}

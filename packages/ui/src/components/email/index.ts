@@ -1,3 +1,4 @@
+export * from './CommunicationLogTable';
 export * from './EmailComponentEditor';
 export * from './EmailEditorControls';
 export * from './EmailEditorHeader';
