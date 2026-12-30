@@ -20,7 +20,7 @@ import {
   useAppStore,
 } from '@template/ui/store';
 import { brandEditorHandler } from '@template/ui/store/editors/editorField';
-import { isStaleCleanEntry } from '@template/ui/store/editors/makeEditorSlice';
+import { isStaleCleanEntry } from '@template/ui/store/editors/editorHistory';
 import type {
   EditorEntry,
   EditorNamespace,

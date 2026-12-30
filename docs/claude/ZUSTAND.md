@@ -716,7 +716,9 @@ packages/ui/src/store/
 ├── editors/
 │   ├── drafts/             # Per-namespace emptyDraft factories
 │   ├── draftKeys.ts        # Shared composite EditorKey builders
+│   ├── editorHistory.ts    # Pure version-history, reconciliation, and stale-baseline helpers
 │   ├── editorKey.ts        # EDITOR_DRAFT symbol, EditorKey, deterministic editorKey()
+│   ├── editorValidators.ts # Secret-field rejection and polymorphic party key validation
 │   ├── makeEditorSlice.ts  # Generic per-model editor namespace constructor
 │   └── registry.ts         # Single-source EDITOR_REGISTRY & derived types
 ├── slices/

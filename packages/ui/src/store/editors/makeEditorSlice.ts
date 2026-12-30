@@ -6,13 +6,17 @@
  * @uses none
  */
 import { isEqualValue } from '@inixiative/json-rules';
-import { encryptedKeyNamesForModel } from '@template/db/lib/encryption/registry';
 import {
-  PolymorphismRegistry,
-  polymorphicPartiesOf,
-} from '@template/db/registries/falsePolymorphism';
-import { sensitiveFieldsOf } from '@template/db/registries/sensitiveFields';
-import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
+  appendEditorVersion,
+  isStaleCleanEntry,
+  reconcileSavedDraft,
+} from '@template/ui/store/editors/editorHistory';
+import { EDITOR_DRAFT, type EditorKey } from '@template/ui/store/editors/editorKey';
+import {
+  forbiddenSecretFieldsFor,
+  makeEditorKeySerializer,
+  validateNoSecretFields,
+} from '@template/ui/store/editors/editorValidators';
 import {
   defaultDraftOf,
   type EDITOR_REGISTRY,
@@ -34,128 +38,6 @@ import type { StoreApi } from 'zustand';
 // Provenance: R-2026-12-26-11 — 5s checkpoint window and 500-version cap set by Aron.
 export const DEFAULT_EDITOR_COALESCE_MS = 5_000;
 export const DEFAULT_EDITOR_MAX_VERSIONS = 500;
-
-const forbiddenSecretFieldsFor = (
-  model: string,
-  extraSecretFields?: readonly string[],
-): ReadonlySet<string> =>
-  new Set([
-    ...sensitiveFieldsOf(model),
-    ...encryptedKeyNamesForModel(model),
-    ...(extraSecretFields ?? []),
-  ]);
-
-const throwSecretFieldError = (editorName: string, fieldPath: string): never => {
-  throw new Error(
-    `Editor "${editorName}": field "${fieldPath}" is marked secret/sensitive and must live in local React state, not Zustand`,
-  );
-};
-
-const validateNoSecretFields = (
-  editorName: string,
-  value: unknown,
-  forbidden: ReadonlySet<string>,
-  path = '',
-  seen = new WeakSet<object>(),
-): void => {
-  if (forbidden.size === 0 || value === null || typeof value !== 'object') return;
-  if (seen.has(value)) return;
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i += 1) {
-      validateNoSecretFields(editorName, value[i], forbidden, `${path}[${i}]`, seen);
-    }
-    return;
-  }
-
-  if (value instanceof Map) {
-    for (const [entryKey, entryValue] of value.entries()) {
-      const entryPath = path ? `${path}.${String(entryKey)}` : String(entryKey);
-      if (typeof entryKey === 'string' && forbidden.has(entryKey)) {
-        throwSecretFieldError(editorName, entryPath);
-      }
-      validateNoSecretFields(editorName, entryKey, forbidden, path, seen);
-      validateNoSecretFields(editorName, entryValue, forbidden, entryPath, seen);
-    }
-  } else if (value instanceof Set) {
-    let i = 0;
-    for (const item of value) {
-      validateNoSecretFields(editorName, item, forbidden, `${path}[${i}]`, seen);
-      i += 1;
-    }
-  } else if (value instanceof URLSearchParams || value instanceof FormData) {
-    for (const [entryKey, entryValue] of value.entries()) {
-      const entryPath = path ? `${path}.${entryKey}` : entryKey;
-      if (forbidden.has(entryKey)) throwSecretFieldError(editorName, entryPath);
-      validateNoSecretFields(editorName, entryValue, forbidden, entryPath, seen);
-    }
-  }
-
-  for (const [field, fieldValue] of Object.entries(value)) {
-    const fieldPath = path ? `${path}.${field}` : field;
-    if (forbidden.has(field)) throwSecretFieldError(editorName, fieldPath);
-    validateNoSecretFields(editorName, fieldValue, forbidden, fieldPath, seen);
-  }
-};
-
-const appendVersion = <T extends object>(
-  versions: readonly T[],
-  index: number,
-  savedIndex: number | null,
-  next: T,
-  maxVersions: number,
-): { versions: readonly T[]; index: number; savedIndex: number | null } => {
-  const truncated = [...versions.slice(0, index + 1), next];
-  const keptSavedIndex = savedIndex !== null && savedIndex <= index ? savedIndex : null;
-  const overflow = Math.max(0, truncated.length - maxVersions);
-  if (overflow === 0) {
-    return { versions: truncated, index: truncated.length - 1, savedIndex: keptSavedIndex };
-  }
-  if (keptSavedIndex !== null && keptSavedIndex < overflow) {
-    const pinned = truncated[keptSavedIndex];
-    if (pinned !== undefined) {
-      const tail = truncated.slice(truncated.length - (maxVersions - 1));
-      const trimmed = [pinned, ...tail];
-      return { versions: trimmed, index: trimmed.length - 1, savedIndex: 0 };
-    }
-  }
-  const trimmed = truncated.slice(overflow);
-  const shiftedSavedIndex = keptSavedIndex !== null ? keptSavedIndex - overflow : null;
-  return { versions: trimmed, index: trimmed.length - 1, savedIndex: shiftedSavedIndex };
-};
-
-const reconcileSaved = <T extends object>(saved: T, current: T, submitted?: T): T => {
-  if (!submitted || isEqualValue(current, submitted)) return saved;
-  let reconciled: Record<string, unknown> = { ...(saved as Record<string, unknown>) };
-  for (const field of new Set([...Object.keys(current), ...Object.keys(submitted)])) {
-    const currentValue = (current as Record<string, unknown>)[field];
-    const submittedValue = (submitted as Record<string, unknown>)[field];
-    if (isEqualValue(currentValue, submittedValue)) continue;
-    if (Object.hasOwn(current, field)) {
-      reconciled[field] = currentValue;
-    } else {
-      reconciled = omit(reconciled, [field]);
-    }
-  }
-  return reconciled as T;
-};
-
-export const isStaleCleanEntry = <
-  T extends object,
-  P extends string = string,
-  R extends boolean = boolean,
->(
-  entry: EditorEntry<T, P, R> | undefined,
-  baseline: T | undefined,
-): boolean =>
-  Boolean(
-    entry &&
-      !entry.isDirty &&
-      baseline !== undefined &&
-      !isEqualValue(entry.baseline, baseline) &&
-      !(entry.staleBaseline !== undefined && isEqualValue(entry.staleBaseline, baseline)),
-  );
 
 export const makeEditorSlice = <K extends EditorName>(
   name: K,
@@ -183,27 +65,7 @@ export const makeEditorSlice = <K extends EditorName>(
   if (defaultDraft !== undefined) {
     validateNoSecretFields(name, defaultDraft, forbiddenSecrets);
   }
-
-  const modelParties: readonly string[] =
-    definition.model in PolymorphismRegistry
-      ? polymorphicPartiesOf(definition.model as keyof typeof PolymorphismRegistry)
-      : [];
-  const requiresParty = modelParties.some((party) => party !== 'owner');
-  const allowedParties = modelParties.length > 0 ? new Set(modelParties) : null;
-
-  const serializeKey = (key: Key): string => {
-    if (requiresParty && !key.party) {
-      throw new Error(
-        `Editor "${name}": party is required for ${definition.model} (${modelParties.join(' | ')})`,
-      );
-    }
-    if (key.party !== undefined && allowedParties && !allowedParties.has(key.party)) {
-      throw new Error(
-        `Editor "${name}": invalid party "${key.party}" for ${definition.model} (${modelParties.join(' | ')})`,
-      );
-    }
-    return editorKey(key);
-  };
+  const serializeKey = makeEditorKeySerializer<P, R>(name, definition.model);
 
   const records = (): Readonly<Record<string, EditorEntry<T, P, R>>> =>
     get().editors[name].records as Readonly<Record<string, EditorEntry<T, P, R>>>;
@@ -296,7 +158,7 @@ export const makeEditorSlice = <K extends EditorName>(
         return;
       }
 
-      const appended = appendVersion(
+      const appended = appendEditorVersion(
         existing.versions,
         existing.index,
         existing.savedIndex,
@@ -379,7 +241,7 @@ export const makeEditorSlice = <K extends EditorName>(
         return;
       }
 
-      const appended = appendVersion(
+      const appended = appendEditorVersion(
         existing.versions,
         existing.index,
         null,
@@ -407,7 +269,7 @@ export const makeEditorSlice = <K extends EditorName>(
       const current = existing.versions[existing.index];
       if (!current) return;
 
-      const reconciled = reconcileSaved(saved, current, submitted);
+      const reconciled = reconcileSavedDraft(saved, current, submitted);
       const nextStaleBaseline = isEqualValue(existing.baseline, saved)
         ? undefined
         : existing.baseline;
@@ -428,7 +290,7 @@ export const makeEditorSlice = <K extends EditorName>(
       }
 
       const isDirty = !isEqualValue(reconciled, saved);
-      const appended = appendVersion(
+      const appended = appendEditorVersion(
         existing.versions,
         existing.index,
         existing.savedIndex,
