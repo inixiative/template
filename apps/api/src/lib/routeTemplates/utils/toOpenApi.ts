@@ -89,10 +89,12 @@ export const toOpenApi = <
   if (rawOperation) extensions['x-operation'] = normalizeRouteOperation(rawOperation);
   if (route.submodel) extensions['x-submodel'] = route.submodel;
   if (route.many === true) extensions['x-many'] = true;
-  if (route.admin === true) extensions['x-admin'] = true;
-  if (route.internal === true) extensions['x-internal'] = true;
   if (route.static === true) extensions['x-static'] = true;
-  if (route.model && route.admin !== true && route.internal !== true) {
+  if (route.admin === true) {
+    extensions['x-namespace'] = 'admin';
+  } else if (route.internal === true) {
+    extensions['x-namespace'] = 'internal';
+  } else if (route.model) {
     extensions['x-version'] = route.version ?? 'v1';
   }
   for (const key of FORBID_KEYS) {

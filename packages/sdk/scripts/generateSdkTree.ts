@@ -4,7 +4,7 @@
  * organizing every stamped route into a versioned module-rooted `sdk` tree:
  *   - `sdk.v1[module][op]` / `sdk.v1[module][submodel][op]` (explicit version)
  *   - `sdk[module][op]` / `sdk[module][submodel][op]` (resolves directly to latest version)
- *   - `sdk.admin[module][op]` / `sdk.internal[module][op]` (unversioned namespaces)
+ *   - `sdk[namespace][module][op]` (unversioned namespaces stamped via `x-namespace`, e.g. `admin`)
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,8 +17,7 @@ type OpenApiOperation = {
   'x-submodel'?: string;
   'x-operation'?: string;
   'x-many'?: boolean;
-  'x-admin'?: boolean;
-  'x-internal'?: boolean;
+  'x-namespace'?: string;
   'x-version'?: string;
   'x-public'?: boolean;
   'x-static'?: boolean;
@@ -52,7 +51,6 @@ const HTTP_METHODS: readonly HttpMethod[] = [
   'options',
 ];
 
-const RESERVED_TOP_LEVEL_KEYS = new Set(['admin', 'internal']);
 const RESERVED_LEAF_KEYS = new Set(['fn', 'queryKey', 'static']);
 const VERSION_KEY_PATTERN = /^v(\d+)$/;
 const VALID_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
@@ -132,8 +130,7 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
     const xOperation = op['x-operation'];
     const xSubmodel = op['x-submodel'];
     const xMany = op['x-many'] === true;
-    const xAdmin = op['x-admin'] === true;
-    const xInternal = op['x-internal'] === true;
+    const xNamespace = op['x-namespace'];
     const xVersion = op['x-version'];
     const xPublic = op['x-public'] === true;
     const xStatic = op['x-static'] === true;
@@ -143,14 +140,9 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
         `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) is missing x-module or x-operation stamp`,
       );
     }
-    if (RESERVED_TOP_LEVEL_KEYS.has(xModule) || VERSION_KEY_PATTERN.test(xModule)) {
+    if (VERSION_KEY_PATTERN.test(xModule)) {
       throw new Error(
-        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses reserved module name '${xModule}'`,
-      );
-    }
-    if (xAdmin && xInternal) {
-      throw new Error(
-        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) cannot be both x-admin and x-internal`,
+        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses reserved version module name '${xModule}'`,
       );
     }
 
@@ -194,10 +186,18 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
       ...(xStatic ? { static: true as const } : {}),
     };
 
-    if (xAdmin) {
-      insertLeaf(getOrCreateBranch(namespaceTrees, 'admin'), segments, leaf);
-    } else if (xInternal) {
-      insertLeaf(getOrCreateBranch(namespaceTrees, 'internal'), segments, leaf);
+    if (xNamespace !== undefined) {
+      if (
+        !xNamespace ||
+        VERSION_KEY_PATTERN.test(xNamespace) ||
+        RESERVED_LEAF_KEYS.has(xNamespace) ||
+        !VALID_IDENTIFIER.test(xNamespace)
+      ) {
+        throw new Error(
+          `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses invalid x-namespace '${xNamespace}'`,
+        );
+      }
+      insertLeaf(getOrCreateBranch(namespaceTrees, xNamespace), segments, leaf);
     } else {
       if (!xVersion || !VERSION_KEY_PATTERN.test(xVersion)) {
         throw new Error(
@@ -205,6 +205,16 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
         );
       }
       insertLeaf(getOrCreateBranch(versionTrees, xVersion), segments, leaf);
+    }
+  }
+}
+
+for (const ns of namespaceTrees.keys()) {
+  for (const [version, branch] of versionTrees.entries()) {
+    if (branch.children.has(ns)) {
+      throw new Error(
+        `SDK tree top-level clash: namespace '${ns}' collides with module '${ns}' in ${version}`,
+      );
     }
   }
 }
