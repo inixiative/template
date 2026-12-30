@@ -49,7 +49,7 @@ export const webAuthnOptionsResponseSchema = z.object({
 
 export const verifyFactorBodySchema = z.object({
   method: twoFactorMethodSchema,
-  code: z.string().trim().min(6).max(32).optional(),
+  code: z.string().min(6).max(32).optional(),
   response: webAuthnCredentialResponseSchema.optional(),
 });
 
@@ -85,7 +85,7 @@ export const totpStartResponseSchema = z.object({
 });
 
 export const totpConfirmBodySchema = z.object({
-  code: z.string().trim().min(6).max(12),
+  code: z.string().min(6).max(12),
 });
 
 export const totpConfirmResponseSchema = z.object({
@@ -99,7 +99,7 @@ export const backupCodesResponseSchema = z.object({
 });
 
 export const passkeyConfirmBodySchema = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().min(1).max(100),
   response: webAuthnCredentialResponseSchema,
 });
 
@@ -111,7 +111,7 @@ export const passkeyConfirmResponseSchema = z.object({
 
 export const passkeyRenameBodySchema = z.object({
   passkeyId: z.string().min(1),
-  name: z.string().trim().min(1).max(100),
+  name: z.string().min(1).max(100),
 });
 
 export const passkeyDeleteBodySchema = z.object({

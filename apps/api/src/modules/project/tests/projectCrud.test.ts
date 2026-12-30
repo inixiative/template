@@ -158,6 +158,13 @@ describe('Project', () => {
       );
       expect((await parseSuccessBody<Project>(renamed)).data.description).toBe('renamed');
 
+      const cleared = await app.fetch(
+        patch(`/api/v1/project/${project.id}`, { name: `  ${name}  `, description: '   ' }),
+      );
+      const clearedBody = (await parseSuccessBody<Project>(cleared)).data;
+      expect(clearedBody.name).toBe(name);
+      expect(clearedBody.description).toBeNull();
+
       expect((await app.fetch(del(`/api/v1/project/${project.id}`))).status).toBe(204);
       expect((await app.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(404);
       expect((await app.fetch(post('/api/v1/me/projects', { name }))).status).toBe(201);
