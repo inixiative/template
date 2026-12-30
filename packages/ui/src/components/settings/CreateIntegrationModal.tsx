@@ -9,7 +9,7 @@ import { EditorControls, Input, Label, Modal, Select } from '@template/ui/compon
 import { useEditor } from '@template/ui/hooks/useEditor';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
-import { createIntegrationCopy } from '@template/ui/lib/integrations/createIntegrationCopy';
+import { integrationCreateCopy } from '@template/ui/lib/integrations/integrationCreateCopy';
 import { type EditorKeyOf, editorEmptyDraft } from '@template/ui/store';
 import { memo, useMemo } from 'react';
 
@@ -45,7 +45,7 @@ export const CreateIntegrationModal = memo(
       (choice) => choice.value === editor.value.integrationFamilyId,
     );
     const integrationFamilyId = validFamilyChoice ? (editor.value.integrationFamilyId ?? '') : '';
-    const copy = createIntegrationCopy(provider);
+    const copy = integrationCreateCopy(provider);
 
     const handleSubmit = (event: React.FormEvent) => {
       event.preventDefault();

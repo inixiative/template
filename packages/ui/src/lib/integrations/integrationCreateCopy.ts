@@ -9,23 +9,23 @@ import {
   integrationProviders,
 } from '@template/ui/lib/integrationProviders';
 
-export type CreateIntegrationCopy = {
+export type IntegrationCreateCopy = {
   title: string;
   placeholder: string;
   hint: string;
   submit: string;
 };
 
-const customCopy: CreateIntegrationCopy = {
+const customCopy: IntegrationCreateCopy = {
   title: 'Add custom integration',
   placeholder: 'My integration',
   hint: 'A custom integration has no provider. Names are unique per owner.',
   submit: 'Add',
 };
 
-export const createIntegrationCopy = (
+export const integrationCreateCopy = (
   provider: IntegrationProvider | null,
-): CreateIntegrationCopy => {
+): IntegrationCreateCopy => {
   if (!provider) return customCopy;
   const { label } = integrationProviders[provider];
   return {
