@@ -25,7 +25,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { type ReactElement, useState } from 'react';
 
 const TEMPLATE_ID = '01900000-0000-7000-8000-000000000010';
-const COMPONENT_ID = '01900000-0000-7000-8000-000000000020';
+const TEMPLATE_SLUG = 'password-reset';
+const COMPONENT_SLUG = 'brand-footer';
 
 const buildFailedLog = async (): Promise<AdminCommunicationLogReadManyResponse['data'][number]> => {
   const { entity } = await buildCommunicationLog({
@@ -59,13 +60,13 @@ const sampleLens: AdminCommunicationLogReadLensResponse['data'] = {
   sourceValues: [
     {
       model: 'EmailTemplate',
-      field: 'id',
-      options: [{ value: TEMPLATE_ID, label: 'Password Reset' }],
+      field: 'slug',
+      options: [{ value: TEMPLATE_SLUG, label: 'Password Reset' }],
     },
     {
       model: 'EmailComponent',
-      field: 'id',
-      options: [{ value: COMPONENT_ID, label: 'brand-footer' }],
+      field: 'slug',
+      options: [{ value: COMPONENT_SLUG }],
     },
   ],
   decoration: { facets: [] },
@@ -120,19 +121,19 @@ it('says why a message failed and filters by status, channel, template, and comp
 
     await screen.findByRole('option', { name: 'Password Reset' });
     fireEvent.change(screen.getByLabelText('Filter by template'), {
-      target: { value: TEMPLATE_ID },
+      target: { value: TEMPLATE_SLUG },
     });
     await waitFor(() =>
-      expect(requests.at(-1)?.get('searchFields[emailTemplate][id][equals]')).toBe(TEMPLATE_ID),
+      expect(requests.at(-1)?.get('searchFields[emailTemplate][slug][equals]')).toBe(TEMPLATE_SLUG),
     );
 
     fireEvent.change(screen.getByLabelText('Filter by component'), {
-      target: { value: COMPONENT_ID },
+      target: { value: COMPONENT_SLUG },
     });
     await waitFor(() =>
       expect(
-        requests.at(-1)?.get('searchFields[componentVersions][some][emailComponent][id][equals]'),
-      ).toBe(COMPONENT_ID),
+        requests.at(-1)?.get('searchFields[componentVersions][some][emailComponent][slug][equals]'),
+      ).toBe(COMPONENT_SLUG),
     );
   });
 });

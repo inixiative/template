@@ -15,5 +15,4 @@ export const fetchCommunicationLogsAtSender = (c: Context<AppEnv>) =>
   paginate(c, db.communicationLog, {
     where: submodelOwnerWhere(c),
     select: COMMUNICATION_LOG_READ_SELECT,
-    defaultOrderBy: [{ createdAt: 'desc' }],
   });

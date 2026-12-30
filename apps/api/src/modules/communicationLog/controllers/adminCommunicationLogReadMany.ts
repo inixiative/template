@@ -15,7 +15,6 @@ export const adminCommunicationLogReadManyController = makeController(
   async (c, respond) => {
     const { data, pagination } = await paginate(c, db.communicationLog, {
       select: COMMUNICATION_LOG_READ_SELECT,
-      defaultOrderBy: [{ createdAt: 'desc' }],
     });
     return respond.ok(data, { pagination });
   },

@@ -80,11 +80,11 @@ const communicationLogReadLensFor = (
         models: {
           EmailTemplate: {
             where: templateWhere,
-            sources: { id: { label: 'name' } },
+            sources: { slug: { label: 'name' } },
           },
           EmailComponent: {
             where: componentWhere,
-            sources: { id: { label: 'slug' } },
+            sources: { slug: true },
           },
         },
       },
@@ -92,11 +92,11 @@ const communicationLogReadLensFor = (
     root: {
       omits: ['renderIssues'],
       relations: {
-        emailTemplate: { picks: ['id', 'name'], sources: { id: { from: 'mapDefaults' } } },
+        emailTemplate: { picks: ['slug', 'name'], sources: { slug: { from: 'mapDefaults' } } },
         componentVersions: {
           picks: ['slug'],
           relations: {
-            emailComponent: { picks: ['id', 'slug'], sources: { id: { from: 'mapDefaults' } } },
+            emailComponent: { picks: ['slug'], sources: { slug: { from: 'mapDefaults' } } },
           },
         },
       },

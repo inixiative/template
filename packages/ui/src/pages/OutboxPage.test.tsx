@@ -55,8 +55,8 @@ const makeLens = (
 ): MeReadLensCommunicationLogResponse['data'] => ({
   source: { maps: {}, mapName: 'prisma', model: 'CommunicationLog' },
   sourceValues: [
-    { model: 'EmailTemplate', field: 'id', options: templates },
-    { model: 'EmailComponent', field: 'id', options: components },
+    { model: 'EmailTemplate', field: 'slug', options: templates },
+    { model: 'EmailComponent', field: 'slug', options: components },
   ],
   decoration: { facets: [] },
 });
@@ -113,7 +113,7 @@ describe('OutboxPage', () => {
     });
 
     const memberRequests: URLSearchParams[] = [];
-    const memberTemplateId = '01900000-0000-7000-8000-000000000099';
+    const memberTemplateSlug = 'personal-followup';
 
     await withPage(
       <OutboxPage />,
@@ -127,7 +127,7 @@ describe('OutboxPage', () => {
             ),
           [`GET /api/v1/organization/${organizationId}/communicationLog/readLens`]: () =>
             jsonResponse<OrganizationReadLensCommunicationLogResponse>({
-              data: makeLens([{ value: 'tpl-org', label: 'Org Newsletter' }]),
+              data: makeLens([{ value: 'org-newsletter', label: 'Org Newsletter' }]),
             }),
           [`GET /api/v1/organizationUser/${organizationUserId}/communicationLogs`]: (
             _request,
@@ -140,7 +140,7 @@ describe('OutboxPage', () => {
           },
           [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readLens`]: () =>
             jsonResponse<OrganizationUserReadLensCommunicationLogResponse>({
-              data: makeLens([{ value: memberTemplateId, label: 'Personal Followup' }]),
+              data: makeLens([{ value: memberTemplateSlug, label: 'Personal Followup' }]),
             }),
         },
       },
@@ -152,11 +152,11 @@ describe('OutboxPage', () => {
 
         await screen.findByRole('option', { name: 'Personal Followup' });
         fireEvent.change(screen.getByLabelText('Filter by template'), {
-          target: { value: memberTemplateId },
+          target: { value: memberTemplateSlug },
         });
         await waitFor(() =>
-          expect(memberRequests.at(-1)?.get('searchFields[emailTemplate][id][equals]')).toBe(
-            memberTemplateId,
+          expect(memberRequests.at(-1)?.get('searchFields[emailTemplate][slug][equals]')).toBe(
+            memberTemplateSlug,
           ),
         );
       },

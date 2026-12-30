@@ -120,8 +120,8 @@ export type CommunicationLogTableProps = {
 export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) => {
   const [channel, setChannel] = useState<CommunicationChannel | ''>('');
   const [status, setStatus] = useState<CommunicationStatus | ''>('');
-  const [templateId, setTemplateId] = useState('');
-  const [componentId, setComponentId] = useState('');
+  const [templateSlug, setTemplateSlug] = useState('');
+  const [componentSlug, setComponentSlug] = useState('');
 
   const { query, pagination, search, setSearch, setFilter } = usePaginatedData(queries.list, {
     config: queryCapabilitiesFromOpenApi(queries.operationId),
@@ -139,19 +139,19 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
   };
 
   const handleTemplateChange = (next: string) => {
-    setTemplateId(next);
-    setFilter('emailTemplate.id', next ? { operator: 'equals', value: next } : null);
+    setTemplateSlug(next);
+    setFilter('emailTemplate.slug', next ? { operator: 'equals', value: next } : null);
   };
 
   const handleComponentChange = (next: string) => {
-    setComponentId(next);
+    setComponentSlug(next);
     setFilter(
-      'componentVersions.some.emailComponent.id',
+      'componentVersions.some.emailComponent.slug',
       next ? { operator: 'equals', value: next } : null,
     );
   };
 
-  const hasFilters = Boolean(search || channel || status || templateId || componentId);
+  const hasFilters = Boolean(search || channel || status || templateSlug || componentSlug);
 
   return (
     <div className="space-y-4">
@@ -183,10 +183,10 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
                 options={optionsForSource(
                   lens?.sourceValues ?? [],
                   'EmailTemplate',
-                  'id',
+                  'slug',
                   'All templates',
                 )}
-                value={templateId}
+                value={templateSlug}
                 onChange={handleTemplateChange}
               />
               <Select
@@ -195,10 +195,10 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
                 options={optionsForSource(
                   lens?.sourceValues ?? [],
                   'EmailComponent',
-                  'id',
+                  'slug',
                   'All components',
                 )}
-                value={componentId}
+                value={componentSlug}
                 onChange={handleComponentChange}
               />
             </>

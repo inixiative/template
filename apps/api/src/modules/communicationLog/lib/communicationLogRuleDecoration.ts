@@ -21,7 +21,7 @@ export const communicationLogRuleDecoration: Decoration = {
       condition: {
         field: 'componentVersions',
         arrayOperator: 'any',
-        condition: { field: 'emailComponent.id', operator: 'equals', variable: {} },
+        condition: { field: 'emailComponent.slug', operator: 'equals', variable: {} },
       },
     },
   ],

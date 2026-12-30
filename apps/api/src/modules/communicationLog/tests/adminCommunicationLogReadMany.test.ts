@@ -24,7 +24,8 @@ const RESET_LINK = 'https://example.com/synthetic-reset-token';
 describe('GET /api/admin/communicationLog', () => {
   let harness: ReturnType<typeof createTestApp>;
   let templateId: string;
-  let componentId: string;
+  const TEMPLATE_SLUG = 'password-reset-admin-test';
+  const COMPONENT_SLUG = 'brand-footer-admin-test';
 
   beforeEach(async () => {
     const { entity: mockUser } = await createUser({ platformRole: PlatformRole.superadmin });
@@ -32,14 +33,13 @@ describe('GET /api/admin/communicationLog', () => {
     const { entity: template } = await createEmailTemplate({
       ownerModel: 'default',
       name: 'Password Reset',
-      slug: 'password-reset-admin-test',
+      slug: TEMPLATE_SLUG,
     });
     const { entity: component } = await createEmailComponent({
       ownerModel: 'default',
-      slug: 'brand-footer-admin-test',
+      slug: COMPONENT_SLUG,
     });
     templateId = template.id;
-    componentId = component.id;
 
     const { entity: failedLog } = await createCommunicationLog({
       senderModel: CommunicationLogSenderModel.platform,
@@ -108,9 +108,9 @@ describe('GET /api/admin/communicationLog', () => {
     expect(await search('search=synthetic-reset-token')).toEqual([]);
   });
 
-  it('filters by template and component, and exposes both sources through readLens', async () => {
+  it('filters by template slug and component slug, and exposes both sources through readLens', async () => {
     const byTemplate = await harness.fetch(
-      get(`/api/admin/communicationLog?searchFields[emailTemplate][id][equals]=${templateId}`),
+      get(`/api/admin/communicationLog?searchFields[emailTemplate][slug][equals]=${TEMPLATE_SLUG}`),
     );
     expect(byTemplate.status).toBe(200);
     expect(
@@ -121,7 +121,7 @@ describe('GET /api/admin/communicationLog', () => {
 
     const byComponent = await harness.fetch(
       get(
-        `/api/admin/communicationLog?searchFields[componentVersions][some][emailComponent][id][equals]=${componentId}`,
+        `/api/admin/communicationLog?searchFields[componentVersions][some][emailComponent][slug][equals]=${COMPONENT_SLUG}`,
       ),
     );
     expect(byComponent.status).toBe(200);
@@ -142,15 +142,17 @@ describe('GET /api/admin/communicationLog', () => {
     }>(lensResponse);
 
     const templateSource = lens.sourceValues.find(
-      (entry) => entry.model === 'EmailTemplate' && entry.field === 'id',
+      (entry) => entry.model === 'EmailTemplate' && entry.field === 'slug',
     );
     const componentSource = lens.sourceValues.find(
-      (entry) => entry.model === 'EmailComponent' && entry.field === 'id',
+      (entry) => entry.model === 'EmailComponent' && entry.field === 'slug',
     );
-    expect(templateSource?.options).toContainEqual({ value: templateId, label: 'Password Reset' });
+    expect(templateSource?.options).toContainEqual({
+      value: TEMPLATE_SLUG,
+      label: 'Password Reset',
+    });
     expect(componentSource?.options).toContainEqual({
-      value: componentId,
-      label: 'brand-footer-admin-test',
+      value: COMPONENT_SLUG,
     });
   });
 });
