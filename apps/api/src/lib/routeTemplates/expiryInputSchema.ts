@@ -21,10 +21,15 @@ const relativeExpirySchema = z
 
 export const expiryInputSchema = z
   .union([
-    z.iso.datetime({ offset: true }).openapi({
-      description: 'Absolute ISO 8601 expiration timestamp',
-      example: '2027-01-01T00:00:00.000Z',
-    }),
+    z.iso
+      .datetime({ offset: true })
+      .refine((value) => new Date(value).getUTCFullYear() >= 1, {
+        message: 'Expiration year must be 0001 or later',
+      })
+      .openapi({
+        description: 'Absolute ISO 8601 expiration timestamp',
+        example: '2027-01-01T00:00:00.000Z',
+      }),
     relativeExpirySchema,
     z.null(),
   ])

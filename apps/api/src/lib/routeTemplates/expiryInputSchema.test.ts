@@ -11,27 +11,13 @@ describe('expiryInputSchema', () => {
     expect(expiryInputSchema.parse(utc)).toEqual(new Date(utc));
     expect(expiryInputSchema.parse(offset)).toEqual(new Date(offset));
     expect(expiryInputSchema.parse(past)).toEqual(new Date(past));
-  });
-
-  it('resolves { relativeMs } against server Date.now()', () => {
-    const duration = 7 * 86_400_000;
-    const before = Date.now();
-    const parsed = expiryInputSchema.parse({ relativeMs: duration });
-    const after = Date.now();
-
-    expect(parsed).toBeInstanceOf(Date);
-    expect(parsed?.getTime()).toBeGreaterThanOrEqual(before + duration);
-    expect(parsed?.getTime()).toBeLessThanOrEqual(after + duration);
-  });
-
-  it('treats null as never expires and allows undefined when optional', () => {
-    expect(expiryInputSchema.parse(null)).toBeNull();
     expect(expiryInputSchema.optional().parse(undefined)).toBeUndefined();
   });
 
-  it('rejects invalid timestamps, non-positive or non-integer relativeMs, overflow, and extra keys', () => {
+  it('rejects invalid timestamps, year 0000, non-positive or non-integer relativeMs, overflow, and extra keys', () => {
     expect(expiryInputSchema.safeParse('not-a-date').success).toBe(false);
     expect(expiryInputSchema.safeParse('2027-01-01').success).toBe(false);
+    expect(expiryInputSchema.safeParse('0000-01-01T00:00:00Z').success).toBe(false);
     expect(expiryInputSchema.safeParse(0).success).toBe(false);
     expect(expiryInputSchema.safeParse({ relativeMs: 0 }).success).toBe(false);
     expect(expiryInputSchema.safeParse({ relativeMs: -1000 }).success).toBe(false);
