@@ -6,7 +6,7 @@
  */
 
 import type { InquiryItem } from '@template/sdk';
-import { Badge, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
+import { Badge, ListFilters, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
   InquirySourceControlsSkeleton,
@@ -26,13 +26,12 @@ import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryType
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
-  type InquiryStatus,
+  inquiryFilterFields,
   inquiryFiltersToSearchFields,
-  narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
 import { useAppStore } from '@template/ui/store';
 import { isEmptyObject } from 'es-toolkit';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 type Row = InquiryItem;
 
@@ -46,28 +45,17 @@ type InquiriesPageProps = {
 export const InquiriesPage = ({ direction, filters, title, emptyMessage }: InquiriesPageProps) => {
   const context = useAppStore((state) => state.tenant.context);
 
-  const [statusFilter, setStatusFilter] = useState<InquiryStatus | ''>('');
-  // external includeExpired:false forces hide; otherwise user controls the checkbox
-  const [hideExpired, setHideExpired] = useState(filters?.includeExpired === false);
-
-  // Memoized so the expiresAt cutoff stays stable while hideExpired is unchanged —
-  // only recomputed (producing a new query key + fresh fetch) when the toggle changes.
-  const expiredCutoff = useMemo(() => (hideExpired ? new Date() : undefined), [hideExpired]);
-
-  // hideExpired drives includeExpired in the merged filters → translates to expiresAt[gte]=now server-side
-  const merged = narrowInquiryFiltersWithinPageBounds(filters, {
-    statuses: statusFilter ? [statusFilter] : undefined,
-    includeExpired: filters?.includeExpired === undefined && hideExpired ? false : undefined,
-  });
-  const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
-  const hasSearchFields = !isEmptyObject(searchFields);
-  const queryParams = hasSearchFields ? { query: { searchFields } } : undefined;
+  const expiredCutoff = useMemo(
+    () => (filters?.includeExpired === false ? new Date() : undefined),
+    [filters?.includeExpired],
+  );
+  const searchFields = inquiryFiltersToSearchFields(filters ?? {}, expiredCutoff);
+  const queryParams = isEmptyObject(searchFields) ? undefined : { query: { searchFields } };
 
   const contextQueries =
     direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
   const paginatedInquiries = usePaginatedData(contextQueries(context, queryParams));
 
-  // Derive page title: registry label for single-type filter, else prop title, else default
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
   const registryLabel = singleType ? inquiryTypeComponentsFor(singleType)?.label : undefined;
   const pageTitle =
@@ -91,7 +79,6 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
       },
       skeleton: <SkeletonText width="12rem" />,
     },
-    // Type column only shown when not filtered to a single type
     ...(singleType
       ? []
       : [
@@ -148,53 +135,54 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
           ? 'Requests you have sent and where each one stands.'
           : 'Requests sent to you that may need your response.'
       }
-      actions={
-        <>
-          {!filters?.statuses && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as InquiryStatus | '')}
-              className="flex h-9 rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              <option value="">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="sent">Sent</option>
-              <option value="changesRequested">Changes requested</option>
-              <option value="approved">Approved</option>
-              <option value="denied">Denied</option>
-              <option value="canceled">Canceled</option>
-            </select>
-          )}
+    >
+      <div className="space-y-4">
+        <ListFilters
+          list={paginatedInquiries}
+          searchLabel="Search inquiries"
+          searchPlaceholder="Search inquiries…"
+          filters={inquiryFilterFields(filters)}
+        >
           {filters?.includeExpired === undefined && (
             <Checkbox
               labelClassName="flex items-center gap-2 text-sm cursor-pointer select-none"
-              checked={hideExpired}
-              onChange={(e) => setHideExpired(e.target.checked)}
+              checked={Boolean(paginatedInquiries.filters.expiresAt)}
+              onChange={(event) =>
+                paginatedInquiries.setFilter(
+                  'expiresAt',
+                  event.target.checked
+                    ? { operator: 'gte', value: new Date().toISOString() }
+                    : null,
+                )
+              }
             >
               Hide expired
             </Checkbox>
           )}
-        </>
-      }
-    >
-      <Skeleton query={paginatedInquiries.query}>
-        {(inquiries) => (
-          <Table
-            columns={columns}
-            data={inquiries?.data as Row[] | undefined}
-            keyExtractor={(inq) => inq.id}
-            pagination={paginatedInquiries.pagination}
-            emptyMessage={emptyMessage ?? defaultEmptyMessage}
-            empty={{
-              icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
-              description:
-                direction === 'sent'
-                  ? 'Requests you send will be tracked here until they are resolved.'
-                  : 'Requests addressed to you will appear here for review.',
-            }}
-          />
-        )}
-      </Skeleton>
+        </ListFilters>
+        <Skeleton query={paginatedInquiries.query}>
+          {(inquiries) => (
+            <Table
+              columns={columns}
+              data={inquiries?.data as Row[] | undefined}
+              keyExtractor={(inq) => inq.id}
+              pagination={paginatedInquiries.pagination}
+              emptyMessage={
+                paginatedInquiries.hasFilters
+                  ? 'No inquiries match'
+                  : (emptyMessage ?? defaultEmptyMessage)
+              }
+              empty={{
+                icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
+                description:
+                  direction === 'sent'
+                    ? 'Requests you send will be tracked here until they are resolved.'
+                    : 'Requests addressed to you will appear here for review.',
+              }}
+            />
+          )}
+        </Skeleton>
+      </div>
     </Page>
   );
 };

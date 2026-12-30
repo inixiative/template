@@ -145,13 +145,13 @@ Server data primitives for search, filter, sort, pagination, infinite scroll, sc
 
 ```
 queryCapabilitiesFromOpenApi(operationId)     → ListQueryCapabilities (searchable fields, orderable fields, enums)
+    ↓ (auto-derived from queryKey[0]._id)
+useListSearchFilterAndOrderState(config)      → shared search/filter/sort state + filterQuery
     ↓
-useListSearchFilterAndOrderState(config)          → shared search/filter/sort state + filterQuery
+usePaginatedData(query, options?)             → filters + capabilities + page/pageSize + scroll restore + URL sync
+useInfiniteData({ queryKey, queryFn, ... })   → filters + capabilities + TanStack infinite query + scroll restore
     ↓
-usePaginatedData(query, { config })    → filters + page/pageSize + scroll restore + URL sync
-useInfiniteData({ config })            → filters + TanStack infinite query + scroll restore
-    ↓
-Table / Pagination / any renderer
+ListFilters + Table / Pagination / any renderer
 ```
 
 Supporting hooks (used internally or standalone):
@@ -201,30 +201,38 @@ const paginatedWebhooks = usePaginatedData(webhookContextQueries(context).readMa
 - The page is kept in `history.state`, so leaving the screen and going back opens the page it was left on. It is not in the URL unless asked: one page can hold several lists.
 - Optimistic targets and invalidation keep using the list's own `queryKey`, without a page.
 
-Search, filters and sorting go into the same query. `config` says which fields the search covers:
+Search, filters and sorting go into the same query. `capabilities` (`searchableFields`, `orderableFields`, `enumFilters`) are derived automatically from the SDK slot's `queryKey[0]._id` via `queryCapabilitiesFromOpenApi`; pass `config` only when overriding defaults (`defaultOrderBy`, `canSearch`, `canOrder`):
 
 ```typescript
-const organizations = usePaginatedData(apiQueryOptions(sdk.admin.organization.readMany), {
-  config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
-  sectionId: 'orgs',    // scroll restore + section hash
-  shareableUrl: true,   // ?page=3&search=acme in URL
+const list = usePaginatedData(apiQueryOptions(sdk.admin.inquiry.readMany), {
+  sectionId: 'inquiries', // scroll restore + section hash
+  shareableUrl: true,     // ?page=3&search=acme in URL
 });
-const searchFor = useDebouncedCallback(organizations.setSearch, 300);
 
-<Input defaultValue={organizations.search} onChange={(event) => searchFor(event.target.value)} />
-<Skeleton query={organizations.query}>
+<ListFilters
+  list={list}
+  searchLabel="Search inquiries"
+  searchPlaceholder="Search inquiries…"
+  filters={[
+    { field: 'type', label: 'Filter by type', allLabel: 'All types', labels: INQUIRY_TYPE_LABELS },
+    { field: 'status', label: 'Filter by status', allLabel: 'All statuses' },
+  ]}
+/>
+<Skeleton query={list.query}>
   {(page) => (
     <Table
       …
-      pagination={organizations.pagination}
-      sort={organizations.sort}
-      {...organizations.layoutProps}
+      pagination={list.pagination}
+      sort={list.sort}
+      {...list.layoutProps}
     />
   )}
 </Skeleton>
 ```
 
-Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `pagination`, `sort`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`. Add `sortKey` on sortable `Table` columns and pass `sort={paginated.sort}` (also returned by `useInfiniteData`) to cycle `none → asc → desc → none`.
+`<ListFilters>` (`packages/ui/src/components/primitives/ListFilters.tsx`) wires debounced search, static SDK enum selects (auto-narrowed per route from OpenAPI `enumFilters`, with optional custom `labels`), optional DB-backed `sourceValues` selects (`sourceValues?: QuerySlot<{ data: SourceValues[] }>`), and optional extra inline controls via `children`.
+
+Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `capabilities`, `hasFilters`, `pagination`, `sort`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`. Add `sortKey` on sortable `Table` columns and pass `sort={paginated.sort}` (also returned by `useInfiniteData`) to cycle `none → asc → desc → none`.
 
 ### useInfiniteData — Infinite Scroll
 
@@ -232,8 +240,7 @@ Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPag
 import { useInfiniteData } from '@template/ui/hooks';
 
 const feed = useInfiniteData({
-  config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
-  queryKey: ['orgs'],
+  queryKey: sdk.admin.organization.readMany.queryKey(),
   queryFn: (page, filterQuery) => fetchOrgPage({ ...filterQuery, page }), // returns one page
   sectionId: 'orgFeed',
 });
@@ -247,7 +254,7 @@ const feed = useInfiniteData({
 />
 ```
 
-Returns the filter state plus `data`, `pageCount`, `total`, `isLoading`, `isError`, `isFetchingNextPage`, `hasNextPage`, `fetchNextPage`, `infiniteScrollProps`, `layoutProps`.
+`config` is optional and auto-derived from `queryKey[0]._id` when an SDK query key is passed. Returns the filter state plus `capabilities`, `hasFilters`, `data`, `pageCount`, `total`, `isLoading`, `isError`, `isFetchingNextPage`, `hasNextPage`, `fetchNextPage`, `infiniteScrollProps`, `layoutProps`.
 
 ### Table and Pagination
 

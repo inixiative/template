@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { meReceivedManyInquiriesQueryKey, spaceReceivedManyInquiriesQueryKey } from '@template/sdk';
 import {
+  inquiryFilterFields,
   inquiryFiltersToSearchFields,
-  narrowInquiryFiltersWithinPageBounds,
   queryKeysToInvalidateWhenTargetMutates,
 } from '@template/ui/lib/inquiries/queryKeys';
 
@@ -43,55 +43,17 @@ describe('inquiryFiltersToSearchFields', () => {
   });
 });
 
-describe('narrowInquiryFiltersWithinPageBounds', () => {
-  it('external types bound internal values and allow narrowing by overlap', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds(
-      { types: ['createSpace', 'transferSpace'] },
-      { types: ['transferSpace'] },
-    );
-    expect(merged.types).toEqual(['transferSpace']);
+describe('inquiryFilterFields', () => {
+  it('returns both type and status fields when neither is page-bound', () => {
+    expect(inquiryFilterFields().map(({ field }) => field)).toEqual(['type', 'status']);
   });
 
-  it('falls back to internal when external is undefined', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds(undefined, { types: ['transferSpace'] });
-    expect(merged.types).toEqual(['transferSpace']);
-  });
-
-  it('clamps internal values back to external bounds when there is no overlap', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds(
-      { types: ['createSpace'] },
-      { types: ['transferSpace'] },
-    );
-    expect(merged.types).toEqual(['createSpace']);
-  });
-
-  it('narrowing works for statuses too', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds(
-      { statuses: ['sent', 'approved'] },
-      { statuses: ['approved'] },
-    );
-    expect(merged.statuses).toEqual(['approved']);
-  });
-
-  it('external includeExpired: false cannot be widened by internal true', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds(
-      { includeExpired: false },
-      { includeExpired: true },
-    );
-    expect(merged.includeExpired).toBe(false);
-  });
-
-  it('external includeExpired: true still allows internal false to narrow', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds(
-      { includeExpired: true },
-      { includeExpired: false },
-    );
-    expect(merged.includeExpired).toBe(false);
-  });
-
-  it('internal includeExpired used when external is undefined', () => {
-    const merged = narrowInquiryFiltersWithinPageBounds({}, { includeExpired: false });
-    expect(merged.includeExpired).toBe(false);
+  it('omits fields that are locked by page-level filters', () => {
+    expect(inquiryFilterFields({ types: ['createSpace'] }).map(({ field }) => field)).toEqual([
+      'status',
+    ]);
+    expect(inquiryFilterFields({ statuses: ['sent'] }).map(({ field }) => field)).toEqual(['type']);
+    expect(inquiryFilterFields({ types: ['createSpace'], statuses: ['sent'] })).toEqual([]);
   });
 });
 

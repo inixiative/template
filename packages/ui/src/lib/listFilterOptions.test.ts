@@ -22,6 +22,19 @@ describe('listFilterOptions', () => {
     expect(channels.map(({ value }) => value)).toContain('sms');
     expect(statuses.map(({ value }) => value)).toContain('sent');
     expect(statuses.map(({ value }) => value)).toContain('failed');
+
+    const inquiryCaps = queryCapabilitiesFromOpenApi('meReceivedManyInquiries');
+    const types = enumFilterSelectOptions(inquiryCaps, 'type', 'All types', {
+      createSpace: 'Space Request',
+    });
+    expect(types.find(({ value }) => value === 'createSpace')).toEqual({
+      value: 'createSpace',
+      label: 'Space Request',
+    });
+    expect(types.find(({ value }) => value === 'updateSpace')).toEqual({
+      value: 'updateSpace',
+      label: 'Update Space',
+    });
   });
 
   it('matches SourceValues entries onto searchable filter fields and deduplicates option values', () => {

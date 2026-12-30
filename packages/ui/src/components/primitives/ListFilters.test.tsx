@@ -26,10 +26,17 @@ const EnumOnlyListFixture = () => {
         searchLabel="Search logs"
         searchPlaceholder="Search…"
         filters={[
-          { field: 'status', label: 'Filter by status', allLabel: 'All statuses' },
+          {
+            field: 'status',
+            label: 'Filter by status',
+            allLabel: 'All statuses',
+            labels: { failed: 'Delivery failed' },
+          },
           { field: 'emailTemplate.slug', label: 'Filter by template', allLabel: 'All templates' },
         ]}
-      />
+      >
+        <span>extra-control</span>
+      </ListFilters>
       <Skeleton query={list.query}>
         {(logs) => <span>{`rows:${logs?.data.length ?? 0}`}</span>}
       </Skeleton>
@@ -38,7 +45,7 @@ const EnumOnlyListFixture = () => {
 };
 
 describe('ListFilters', () => {
-  it('auto-derives enum capabilities from the list SDK queryKey _id and omits sourced selects when sourceValues is not provided', async () => {
+  it('auto-derives enum capabilities from the list SDK queryKey _id, supports custom labels and children, and omits sourced selects without sourceValues', async () => {
     const requests: URLSearchParams[] = [];
 
     await withPage(
@@ -58,6 +65,8 @@ describe('ListFilters', () => {
       async () => {
         await screen.findByText('rows:0');
         expect(screen.queryByLabelText('Filter by template')).toBeNull();
+        expect(screen.getByRole('option', { name: 'Delivery failed' })).toBeTruthy();
+        expect(screen.getByText('extra-control')).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('Filter by status'), {
           target: { value: 'failed' },
