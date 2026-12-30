@@ -2,6 +2,7 @@ export { actionRoute } from '#/lib/routeTemplates/action';
 export { createRoute } from '#/lib/routeTemplates/create';
 export { deleteRoute } from '#/lib/routeTemplates/delete';
 export { errorResponses, errorSchema } from '#/lib/routeTemplates/errorResponses';
+export { expiryInputSchema } from '#/lib/routeTemplates/expiryInputSchema';
 export { idParamsSchema } from '#/lib/routeTemplates/idParamsSchema';
 export {
   type PaginationMetadata,

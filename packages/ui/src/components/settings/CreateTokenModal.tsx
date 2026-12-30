@@ -31,9 +31,9 @@ const tokenExpiryOptions: SelectOption<TokenExpiry>[] = [
 ];
 
 const DAY_MS = 86_400_000;
-const expiresAtForExpiry = (expiry: TokenExpiry): string | undefined => {
+const expiresAtForExpiry = (expiry: TokenExpiry): CreateTokenFormData['expiresAt'] => {
   const days = tokenExpiryDays[expiry];
-  return days === null ? undefined : new Date(Date.now() + days * DAY_MS).toISOString();
+  return days === null ? null : { relativeMs: days * DAY_MS };
 };
 
 type CreateTokenModalProps = {
