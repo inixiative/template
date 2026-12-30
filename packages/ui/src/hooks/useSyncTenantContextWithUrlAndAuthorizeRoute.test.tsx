@@ -153,6 +153,85 @@ describe('following a link that names another context', () => {
   });
 });
 
+describe('unscoped routes', () => {
+  const picker = [{ label: 'Workspace Picker', path: '/pick' }];
+
+  beforeEach(() => {
+    navConfig.unscoped = picker;
+  });
+
+  afterEach(() => {
+    navConfig.unscoped = undefined;
+  });
+
+  it('enters unscoped context on cold load without redirecting to dashboard', async () => {
+    const router = renderAt('/pick');
+    await settle();
+
+    expect(context().type).toBe('unscoped');
+    expect(router.state.location.pathname).toBe('/pick');
+  });
+
+  it('switches to unscoped and strips ?org when navigating from an organization page', async () => {
+    const router = renderAt(`/dashboard?org=${ORG}`);
+    await waitFor(() => expect(context().organization?.id).toBe(ORG));
+
+    act(() => router.history.push('/pick'));
+    await settle();
+
+    expect(context().type).toBe('unscoped');
+    expect(router.state.location.pathname).toBe('/pick');
+    expect(router.state.location.search).not.toHaveProperty('org');
+  });
+
+  it('navigates to dashboard when picking an organization from an unscoped page', async () => {
+    const router = renderAt('/pick');
+    await waitFor(() => expect(context().type).toBe('unscoped'));
+
+    act(() => {
+      useAppStore.getState().tenant.switchToOrganizationContext(ORG);
+    });
+    await settle();
+
+    expect(context().type).toBe('organization');
+    expect(context().organization?.id).toBe(ORG);
+    expect(router.state.location.pathname).toBe('/dashboard');
+    expect(router.state.location.search).toMatchObject({ org: ORG });
+  });
+
+  it('keeps the named organization when following an ?org link from an unscoped page', async () => {
+    const settings = [...dashboard, { label: 'Settings', path: '/settings' }];
+    navConfig.user = settings;
+    navConfig.organization = settings;
+    try {
+      const router = renderAt('/pick');
+      await waitFor(() => expect(context().type).toBe('unscoped'));
+
+      act(() => router.history.push(`/settings?org=${ORG}`));
+      await settle();
+
+      expect(context().type).toBe('organization');
+      expect(context().organization?.id).toBe(ORG);
+      expect(router.state.location.pathname).toBe('/settings');
+      expect(router.state.location.search).toMatchObject({ org: ORG });
+
+      act(() => router.history.push('/pick'));
+      await waitFor(() => expect(context().type).toBe('unscoped'));
+
+      act(() => router.history.push(`/dashboard?org=${ORG}`));
+      await settle();
+
+      expect(context().type).toBe('organization');
+      expect(context().organization?.id).toBe(ORG);
+      expect(router.state.location.pathname).toBe('/dashboard');
+      expect(router.state.location.search).toMatchObject({ org: ORG });
+    } finally {
+      navConfig.user = dashboard;
+      navConfig.organization = dashboard;
+    }
+  });
+});
+
 describe('spoofing', () => {
   const EMAIL = 'viewer@example.test';
   const setSpoof = mock(async (_email: string | null) => {});

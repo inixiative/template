@@ -22,8 +22,8 @@ export const isAuthenticatedTenantContext = (
 
 export const tenantContextToKey = (context: TenantContext, userId?: string | null): string => {
   if (context.type === 'public') return 'public';
-  if (context.type === 'user') {
-    return ['user', ...compact([pair('userId', userId)]).flat()].join(':');
+  if (context.type === 'user' || context.type === 'unscoped') {
+    return [context.type, ...compact([pair('userId', userId)]).flat()].join(':');
   }
   if (context.type === 'organization') {
     return [

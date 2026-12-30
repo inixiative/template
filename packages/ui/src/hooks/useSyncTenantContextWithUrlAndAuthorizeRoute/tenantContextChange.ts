@@ -37,6 +37,11 @@ export const setTenantContextInStore = ({
     return;
   }
 
+  if (context.type === 'unscoped') {
+    tenant.switchToUnscopedContext();
+    return;
+  }
+
   if (context.type === 'public') {
     tenant.switchToPublicContext();
   }

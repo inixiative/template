@@ -20,7 +20,10 @@ import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import { integrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
 import { ownerIntegrationsQueryOptions } from '@template/ui/lib/ownerIntegrationsQueryOptions';
-import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import {
+  ownerOperationTarget,
+  ownerOperationTargetFor,
+} from '@template/ui/lib/ownerOperationTarget';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 
@@ -167,7 +170,9 @@ export const projectToConnectableIntegrationScopes = (
         key: 'user',
         label: 'Personal integrations',
         ownerModel: 'User',
-        query: ownerIntegrationsQueryOptions(integrationOwnerQueries.User()),
+        query: ownerIntegrationsQueryOptions(
+          integrationOwnerQueries(ownerOperationTargetFor('User')),
+        ),
       });
     }
     return scopes;
@@ -180,7 +185,9 @@ export const projectToConnectableIntegrationScopes = (
         key: `spaceUser:${spaceMember.id}`,
         label: `Your integrations in ${spaceName}`,
         ownerModel: 'SpaceUser',
-        query: ownerIntegrationsQueryOptions(integrationOwnerQueries.SpaceUser(spaceMember.id)),
+        query: ownerIntegrationsQueryOptions(
+          integrationOwnerQueries(ownerOperationTargetFor('SpaceUser', spaceMember.id)),
+        ),
       });
     }
   }
@@ -190,7 +197,9 @@ export const projectToConnectableIntegrationScopes = (
       key: `space:${project.spaceId}`,
       label: `${spaceName} integrations`,
       ownerModel: 'Space',
-      query: ownerIntegrationsQueryOptions(integrationOwnerQueries.Space(project.spaceId)),
+      query: ownerIntegrationsQueryOptions(
+        integrationOwnerQueries(ownerOperationTargetFor('Space', project.spaceId)),
+      ),
     });
   }
 
@@ -202,7 +211,7 @@ export const projectToConnectableIntegrationScopes = (
         label: `Your integrations in ${orgName}`,
         ownerModel: 'OrganizationUser',
         query: ownerIntegrationsQueryOptions(
-          integrationOwnerQueries.OrganizationUser(orgMember.id),
+          integrationOwnerQueries(ownerOperationTargetFor('OrganizationUser', orgMember.id)),
         ),
       });
     }
@@ -214,7 +223,7 @@ export const projectToConnectableIntegrationScopes = (
       label: `${orgName} integrations`,
       ownerModel: 'Organization',
       query: ownerIntegrationsQueryOptions(
-        integrationOwnerQueries.Organization(project.organizationId),
+        integrationOwnerQueries(ownerOperationTargetFor('Organization', project.organizationId)),
       ),
     });
   }

@@ -40,6 +40,10 @@ export const findFirstTenantContextThatCanOpenPath = ({
     fallbacks.push({ type: 'user' });
   }
 
+  if (context.type !== 'unscoped') {
+    fallbacks.push({ type: 'unscoped' });
+  }
+
   if (context.type !== 'public') {
     fallbacks.push({ type: 'public' });
   }

@@ -25,6 +25,27 @@ export type OwnerOperationTarget<
   path?: { id: string };
 };
 
+const OWNER_MODULE_BY_MODEL = {
+  User: 'me',
+  Organization: 'organization',
+  OrganizationUser: 'organizationUser',
+  Space: 'space',
+  SpaceUser: 'spaceUser',
+} as const satisfies Record<OwnerModel, OwnerModule>;
+
+export function ownerOperationTargetFor(ownerModel: 'User'): OwnerOperationTarget<'User', 'me'>;
+export function ownerOperationTargetFor<M extends Exclude<OwnerModel, 'User'>>(
+  ownerModel: M,
+  id: string,
+): OwnerOperationTarget<M, (typeof OWNER_MODULE_BY_MODEL)[M]> & { path: { id: string } };
+export function ownerOperationTargetFor(ownerModel: OwnerModel, id?: string): OwnerOperationTarget {
+  if (ownerModel === 'User') {
+    return { module: OWNER_MODULE_BY_MODEL.User, ownerModel: 'User' };
+  }
+  if (!id) throw new Error(`Missing id for owner model: ${ownerModel}`);
+  return { module: OWNER_MODULE_BY_MODEL[ownerModel], ownerModel, path: { id } };
+}
+
 export function ownerOperationTarget(
   context: TenantContext,
 ): OwnerOperationTarget<TenantOwnerModel, TenantOwnerModule>;
@@ -41,37 +62,22 @@ export function ownerOperationTarget(
       throw new Error('No scope registered for context: user');
     }
     contextTypeToOwnerModel('user', ownerModel);
-    return { module: 'me', ownerModel: 'User' };
+    return ownerOperationTargetFor('User');
   }
 
   if (context.type === 'organization' && context.organization) {
     const resolved = contextTypeToOwnerModel('organization', ownerModel);
-    return resolved === 'Organization'
-      ? {
-          module: 'organization',
-          ownerModel: resolved,
-          path: { id: context.organization.id },
-        }
-      : {
-          module: 'organizationUser',
-          ownerModel: resolved,
-          path: { id: myOrganizationUser(context.organization.id).id },
-        };
+    const id =
+      resolved === 'Organization'
+        ? context.organization.id
+        : myOrganizationUser(context.organization.id).id;
+    return ownerOperationTargetFor(resolved, id);
   }
 
   if (context.type === 'space' && context.space) {
     const resolved = contextTypeToOwnerModel('space', ownerModel);
-    return resolved === 'Space'
-      ? {
-          module: 'space',
-          ownerModel: resolved,
-          path: { id: context.space.id },
-        }
-      : {
-          module: 'spaceUser',
-          ownerModel: resolved,
-          path: { id: mySpaceUser(context.space.id).id },
-        };
+    const id = resolved === 'Space' ? context.space.id : mySpaceUser(context.space.id).id;
+    return ownerOperationTargetFor(resolved, id);
   }
 
   throw new Error(`No scope registered for context: ${context.type}`);
