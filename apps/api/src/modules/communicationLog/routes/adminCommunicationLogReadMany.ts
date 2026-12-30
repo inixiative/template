@@ -4,9 +4,9 @@
  * @partOf feature:email, superadmin
  * @uses primitive:routeTemplates
  */
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { adminCommunicationLogResponseSchema } from '#/modules/communicationLog/schemas/adminCommunicationLogResponseSchema';
+import { communicationLogListFilterLens } from '#/modules/communicationLog/schemas/communicationLogListFilterLens';
+import { communicationLogReadResponseSchema } from '#/modules/communicationLog/schemas/communicationLogReadResponseSchema';
 import { Modules } from '#/modules/modules';
 
 export const adminCommunicationLogReadManyRoute = readRoute({
@@ -14,6 +14,6 @@ export const adminCommunicationLogReadManyRoute = readRoute({
   many: true,
   paginate: true,
   admin: true,
-  filterLens: { parent: lensFor('CommunicationLog') },
-  responseSchema: adminCommunicationLogResponseSchema,
+  filterLens: communicationLogListFilterLens,
+  responseSchema: communicationLogReadResponseSchema,
 });

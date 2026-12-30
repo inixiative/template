@@ -509,15 +509,15 @@ export const PolymorphismRegistry = {
   CommunicationLog: {
     axes: [
       {
-        field: 'senderModel',
+        field: 'ownerModel',
         fkMap: {
           platform: [],
           admin: [],
-          User: ['senderUserId'],
-          Organization: ['senderOrganizationId'],
-          Space: ['senderOrganizationId', 'senderSpaceId'],
-          OrganizationUser: ['senderOrganizationId', 'senderUserId'],
-          SpaceUser: ['senderOrganizationId', 'senderSpaceId', 'senderUserId'],
+          User: ['userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
         },
       },
     ],

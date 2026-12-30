@@ -41,14 +41,14 @@ describe('conditionPolymorphicAxisPointsAtBoundRow', () => {
     ).not.toBe(true);
   });
 
-  it("an organization does not read what is on its spaces: a Space sender's organizationId is its owner chain", () => {
-    const condition = conditionPolymorphicAxisPointsAtBoundRow('CommunicationLog', 'senderModel');
-    const space = { senderModel: 'Space', senderOrganizationId: 'org-1', senderSpaceId: 'space-1' };
-    const spaceUser = { ...space, senderModel: 'SpaceUser', senderUserId: 'user-1' };
+  it("an organization does not read what is on its spaces: a Space owner's organizationId is its owner chain", () => {
+    const condition = conditionPolymorphicAxisPointsAtBoundRow('CommunicationLog', 'ownerModel');
+    const space = { ownerModel: 'Space', organizationId: 'org-1', spaceId: 'space-1' };
+    const spaceUser = { ...space, ownerModel: 'SpaceUser', userId: 'user-1' };
     const organizationUser = {
-      senderModel: 'OrganizationUser',
-      senderOrganizationId: 'org-1',
-      senderUserId: 'user-1',
+      ownerModel: 'OrganizationUser',
+      organizationId: 'org-1',
+      userId: 'user-1',
     };
     const asOrganization = bindRule(condition, polymorphicBindings('Organization', 'org-1'));
     expect(check(asOrganization, space)).not.toBe(true);

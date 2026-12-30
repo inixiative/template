@@ -10,6 +10,7 @@ import { Button, EditorHistoryControls } from '@template/ui/components/primitive
 import { useConfirmation } from '@template/ui/hooks/useConfirmation';
 import type { EditorHandle } from '@template/ui/hooks/useEditor';
 import type { ModelPermissions } from '@template/ui/hooks/usePermissions';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import {
   type EmailComponentRecord,
   emailComponentQueries,
@@ -46,6 +47,7 @@ export const emailEditorMode = (
 
 type CommonControlsProps = {
   mode: EmailEditorMode;
+  ownerModel?: OwnerModel;
   canCustomize?: boolean;
   onCustomize: () => void;
   onCancel?: () => void;
@@ -74,6 +76,7 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
     model,
     record,
     mode,
+    ownerModel,
     canCustomize = false,
     onCustomize,
     onCancel,
@@ -96,12 +99,14 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
   }, []);
 
   const queries =
-    model === 'emailTemplate' ? emailTemplateQueries(context) : emailComponentQueries(context);
+    model === 'emailTemplate'
+      ? emailTemplateQueries(context, { ownerModel })
+      : emailComponentQueries(context, { ownerModel });
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (props.model === 'emailTemplate') {
-        const templateQueries = emailTemplateQueries(context);
+        const templateQueries = emailTemplateQueries(context, { ownerModel });
         const submitted = props.editor.value;
         if (mode === 'edit' && props.record) {
           const saved = await templateQueries.update(
@@ -119,7 +124,7 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
         return { kind: 'created' as const, id: created.id };
       }
 
-      const componentQueries = emailComponentQueries(context);
+      const componentQueries = emailComponentQueries(context, { ownerModel });
       const submitted = props.editor.value;
       if (mode === 'edit' && props.record) {
         const saved = await componentQueries.update(
@@ -187,13 +192,17 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
       let description: string;
       try {
         if (props.model === 'emailTemplate') {
-          const impact = await emailTemplateQueries(context).deleteImpact(record.id);
+          const impact = await emailTemplateQueries(context, { ownerModel }).deleteImpact(
+            record.id,
+          );
           title = `Delete ${props.record?.name ?? ''}?`;
           description = impact.overrideTemplateCount
             ? `${impact.overrideTemplateCount} child workspace override(s) inherit from this template.`
             : 'This template will be removed from this workspace.';
         } else {
-          const impact = await emailComponentQueries(context).deleteImpact(record.id);
+          const impact = await emailComponentQueries(context, { ownerModel }).deleteImpact(
+            record.id,
+          );
           title = `Delete ${props.record?.slug ?? ''}?`;
           const notes = compact([
             impact.degradedTemplateCount &&

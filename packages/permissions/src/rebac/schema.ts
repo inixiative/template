@@ -18,6 +18,7 @@ import {
   actorIsUser,
   actorIsUserOrDelegateOfUser,
   actorMayCreateTokenAtOwnerWithRole,
+  actorMayPerformActionOnOwner,
   actorOperatesOwnerUserOrManagesOwnerTenant,
   chainedStandardActions,
   integrationAccess,
@@ -25,6 +26,8 @@ import {
   memberOwnedActions,
   memberOwnedRead,
   memberRowActions,
+  members,
+  notIntegration,
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
@@ -54,7 +57,14 @@ const emailResourceActions: ResourcePermission['actions'] = {
       },
     ],
   },
-  create: actorOperatesOwnerUserOrManagesOwnerTenant,
+  create: integrationAdministering.create,
+};
+
+const communicationLogRead: ActionRule = {
+  any: [
+    actorMayPerformActionOnOwner('operate', '', notIntegration),
+    actorMayPerformActionOnOwner('own', '', members),
+  ],
 };
 
 const actorsIntegrationOnSharedProject: ActionRule = {
@@ -149,6 +159,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:EmailTemplate': { actions: emailResourceActions },
     'db:EmailComponent': { actions: emailResourceActions },
+    'db:CommunicationLog': { actions: { read: communicationLogRead } },
     'db:SegmentMember': {
       actions: chainedStandardActions({
         own: { rel: 'segment', action: 'own' },

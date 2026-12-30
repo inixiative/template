@@ -4,7 +4,7 @@ import type { Space, User } from '@template/db/generated/client/client';
 import {
   CommunicationChannel,
   CommunicationKind,
-  CommunicationLogSenderModel,
+  CommunicationLogOwnerModel,
   CommunicationStatus,
 } from '@template/db/generated/client/enums';
 import { createCommunicationLog } from '@template/db/test';
@@ -31,9 +31,9 @@ export const createEmailFromSpace = (space: Space, recipient: User, daysAgo: num
     channel: CommunicationChannel.email,
     kind: CommunicationKind.marketing,
     status: CommunicationStatus.sent,
-    senderModel: CommunicationLogSenderModel.Space,
-    senderOrganizationId: space.organizationId,
-    senderSpaceId: space.id,
+    ownerModel: CommunicationLogOwnerModel.Space,
+    organizationId: space.organizationId,
+    spaceId: space.id,
     recipientUserId: recipient.id,
     sentAt: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000),
   });

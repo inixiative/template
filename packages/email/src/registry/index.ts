@@ -15,5 +15,5 @@ export {
   renderPolicyFor,
 } from './emailTemplateRegistry';
 export { type EmailTemplateLensSurface, fetchEmailTemplateLens } from './fetchEmailTemplateLens';
-export type { CommunicationLogSenderModel, Sender } from './sender';
+export type { CommunicationLogOwnerModel, Sender } from './sender';
 export { senderLensOwner } from './senderLensOwner';

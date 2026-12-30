@@ -268,7 +268,7 @@ A polymorphic or junction slot is a **party** (`R-2026-12-26-15`), named for the
 
 | Party | Meaning | Example |
 |------|---------|---------|
-| `owner` | Tenancy only — who the row belongs to | `Contact.ownerModel` |
+| `owner` | Tenancy — who the row belongs to (for `CommunicationLog`, who the message was sent as) | `Contact.ownerModel`, `CommunicationLog.ownerModel` |
 | `source` / `target` | The two ends of a directed edge | `Inquiry`, `Entitlement`, `RuleReference` `sourceModel` / `targetModel` |
 | `customer` / `provider` | The two parties of a customer relationship | `CustomerRelationship` `customerModel` / `providerModel` |
 | `grantee` | Who receives a grant | `ArtifactPermission.granteeModel` |
@@ -287,7 +287,7 @@ what it was; the required-FK rule accepts it in the key's place. CI rule
 
 Every party's columns follow its name (CI rule `polymorphic-parties-follow-their-name`). The discriminator is
 `<party>Model`; each key column of a party other than `owner` is `<party><Column>` (`resourceUserId`,
-`senderSpaceId`, `recordCustomerRelationshipId`); `owner` alone keys on the tenancy columns
+`targetSpaceId`, `recordCustomerRelationshipId`); `owner` alone keys on the tenancy columns
 (`organizationId`, `spaceId`, `userId`, and the delegate owners' `integrationId`, `projectId`), because
 those name the tenant a row lives in on every model, polymorphic or not. A lowercase value (`default`,
 `admin`, `platform`) names no row and has no key columns; a PascalCase value is a model and has some. A

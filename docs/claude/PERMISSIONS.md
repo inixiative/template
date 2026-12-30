@@ -1048,15 +1048,15 @@ const { data, pagination } = await paginate(c, db.token, {
 });
 ```
 
-A member's non-visibility list (integrations, tokens) is read by the member and by the organization's owner, never by an admin or another member (`memberOwnedLists.test.ts`); member `Project` lists return `200` filtered to the caller's visibility (`private` hidden from admins, coworkers, and outsiders). In the UI, an organization or space page shows two lists: yours there (the membership's) and the tenant's (`tokenContextQueries` / `integrationContextQueries` with `{ ownerModel: 'OrganizationUser' | 'SpaceUser' }`).
+A member's non-visibility list (integrations, tokens, communication logs) is read by the member and by the organization's owner, never by an admin or another member (`memberOwnedLists.test.ts`); `db:CommunicationLog.read` grants `operate` on `User`/`Organization`/`Space` owners, `operate` or tenant `own` on `OrganizationUser`/`SpaceUser` owners, and keeps `platform`/`admin` superadmin-only. `GET /v1/communicationLog/readLens` is registered under `selfAuthorizedRoutes` (`queryScoped`) because its owner perspective arrives in polymorphic query params (`ownerModel` + owner FKs). Member `Project` lists return `200` filtered to the caller's visibility (`private` hidden from admins, coworkers, and outsiders). In the UI, an organization or space page shows two lists: yours there (the membership's) and the tenant's (`tokenContextQueries` / `integrationContextQueries` / `communicationLogQueries` / `emailTemplateQueries` / `emailComponentQueries` with `{ ownerModel: 'OrganizationUser' | 'SpaceUser' }`).
 
 ### The user as a resource
 
 `/me/*` routes check their action like any other route; `meResourceMiddleware` loads `actingUser(c)` as the resource, typed `user`. `actingUser(c)` is the request's user (a user JWT or a spoof), or the user of a User-owned token; anything else has no me and gets 401.
 
 ```typescript
-submodelPermission: 'read'     // meReadManyContacts, -EmailComponents, -EmailTemplates, -Integrations, -WebhookSubscriptions, -Tokens
-submodelPermission: 'create'   // meCreateArtifact, -Contact, -EmailComponent, -EmailTemplate (+ lens/preview), -Flow, -Integration, -IntegrationFamily, -Project, -Segment (+ estimateReach), -Token, -WebhookSubscription
+submodelPermission: 'read'     // meReadManyCommunicationLogs, -Contacts, -EmailComponents, -EmailTemplates, -Integrations, -WebhookSubscriptions, -Tokens
+submodelPermission: 'create'   // meCreateArtifact, -Contact, -EmailComponent, -EmailTemplate (+ readLens/preview), -Flow, -Integration, -IntegrationFamily, -Project, -Segment (+ estimateReach), -Token, -WebhookSubscription
 permission: 'read'             // the other meReadMany*
 permission: 'operate'          // meCreateInquiry
 ```

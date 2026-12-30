@@ -4,9 +4,9 @@
  * @partOf feature:email
  * @uses none
  */
-import type { CommunicationLogSenderModel } from '@template/db/generated/client/client';
+import type { CommunicationLogOwnerModel } from '@template/db/generated/client/client';
 
-export type { CommunicationLogSenderModel };
+export type { CommunicationLogOwnerModel };
 
 export type Sender =
   | { type: 'platform' }

@@ -73,16 +73,16 @@ describe('nestIncludedRelations', () => {
     expect(partial.targetToken).not.toHaveProperty('user');
   });
 
-  it('never uses a recipient as a missing sender on a communication log', () => {
+  it('never uses a recipient as a missing owner on a communication log', () => {
     const log = nestIncludedRelations('CommunicationLog', {
-      senderModel: 'OrganizationUser',
-      senderOrganizationId: keys.organizationId,
-      senderUserId: keys.userId,
-      senderOrganizationUser: { organizationId: keys.organizationId, userId: keys.userId },
+      ownerModel: 'OrganizationUser',
+      organizationId: keys.organizationId,
+      userId: keys.userId,
+      organizationUser: { organizationId: keys.organizationId, userId: keys.userId },
       recipientUserId: keys.userId,
       recipientUser: token.user,
     });
-    expect(log.senderOrganizationUser).not.toHaveProperty('user');
+    expect(log.organizationUser).not.toHaveProperty('user');
   });
 
   it('keeps audit context separate from both the actor and the subject', () => {

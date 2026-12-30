@@ -53,19 +53,19 @@ export type PlanEmailDeliveriesPayload = {
   data: Record<string, unknown>;
 };
 
-const senderRow = (sender: Sender): Record<string, unknown> | null => {
+const ownerRow = (sender: Sender): Record<string, unknown> | null => {
   const { type, ...keys } = sender;
-  if (!polymorphicFkColumns('CommunicationLog', 'senderModel', type).length) return null;
+  if (!polymorphicFkColumns('CommunicationLog', 'ownerModel', type).length) return null;
   const row: Record<string, unknown> = keys;
   return isBindableOwnerModel(type) ? { ...row, id: row[BIND_NAME_BY_OWNER_MODEL[type]] } : row;
 };
 
-const senderColumns = (sender: Sender) => {
-  const row = senderRow(sender);
+const ownerColumns = (sender: Sender) => {
+  const row = ownerRow(sender);
   return {
-    senderModel: sender.type,
-    ...emptyPartyFkColumns(polymorphicAxis('CommunicationLog', 'senderModel')),
-    ...(row ? polymorphicArmColumnValues('CommunicationLog', 'senderModel', sender.type, row) : {}),
+    ownerModel: sender.type,
+    ...emptyPartyFkColumns(polymorphicAxis('CommunicationLog', 'ownerModel')),
+    ...(row ? polymorphicArmColumnValues('CommunicationLog', 'ownerModel', sender.type, row) : {}),
   };
 };
 
@@ -137,7 +137,7 @@ export const planEmailDeliveries = makeJob<PlanEmailDeliveriesPayload>(async (_c
       address: p.recipient.email,
       recipientUserId: p.recipient.id,
       recipientContactId: contactByUser.get(p.recipient.id) ?? null,
-      ...senderColumns(sender),
+      ...ownerColumns(sender),
     })),
     skipDuplicates: true,
   });

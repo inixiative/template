@@ -73,7 +73,7 @@ describe('softDeleteScope extension', () => {
       { user },
     );
     const { entity: log } = await createCommunicationLog({
-      senderModel: 'platform',
+      ownerModel: 'platform',
       recipientContactId: contact.id,
     });
     await tombstone('contact', contact.id);
@@ -85,7 +85,7 @@ describe('softDeleteScope extension', () => {
     const [retry] = await db.communicationLog.createManyAndReturn({
       data: [
         {
-          ...pick(log, ['channel', 'address', 'senderModel', 'recipientContactId', 'sendKey']),
+          ...pick(log, ['channel', 'address', 'ownerModel', 'recipientContactId', 'sendKey']),
           idempotencyKey: `${log.idempotencyKey}-retry`,
         },
       ],

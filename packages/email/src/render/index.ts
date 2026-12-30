@@ -66,9 +66,11 @@ export {
 } from './nodes';
 export {
   type EmailOwnerRef,
+  emailCascadeBindings,
   emailLensOwnerOf,
   fetchersPerOwnerTier,
   ownerCascade,
+  ownerCascadeBindCondition,
   ownerScopeKey,
   ownerScopeOfRow,
   ownerWhere,

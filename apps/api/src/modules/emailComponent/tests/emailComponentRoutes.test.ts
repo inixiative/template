@@ -69,6 +69,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
 
     spaceAdminFetch = createTestApp({
       mockUser: spaceSetup.context.user,
+      mockOrganizationUsers: [spaceSetup.context.organizationUser],
       mockSpaceUsers: [spaceUser],
       mount,
     }).fetch;

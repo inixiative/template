@@ -48,7 +48,7 @@ model Space {
   inquiriesReceived               Inquiry[]              @relation("InquiryTarget")
   auditLogsAsContext              AuditLog[]             @relation("AuditLogContextSpace")
   auditLogsAsSubject              AuditLog[]             @relation("AuditLogSubjectSpace")
-  communicationsSent              CommunicationLog[]     @relation("CommunicationSenderSpace")
+  communicationLogs               CommunicationLog[]     @relation("CommunicationLogOwnerSpace")
   segments                        Segment[]
   settings                        Setting[]
   artifacts                       Artifact[]             @relation("ArtifactOwnerSpace")

@@ -7,5 +7,6 @@
 export {
   type SelfAuthorizedRouteCategory,
   type SelfAuthorizedRouteId,
+  selfAuthorizedRouteRequiresAuthentication,
   selfAuthorizedRoutes,
 } from '#/modules/selfAuthorizedRoutes/registry';

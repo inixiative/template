@@ -15,6 +15,9 @@ import type {
   OrganizationPreviewEmailTemplateResponse,
   OrganizationReadLensEmailTemplateResponse,
   OrganizationReadManyEmailTemplatesResponse,
+  OrganizationUserPreviewEmailTemplateResponse,
+  OrganizationUserReadLensEmailTemplateResponse,
+  OrganizationUserReadManyEmailTemplatesResponse,
 } from '@template/sdk';
 import { EmailTemplatesPage } from '@template/ui/pages/EmailTemplatesPage';
 import { useAppStore } from '@template/ui/store';
@@ -689,6 +692,90 @@ describe('EmailTemplatesPage', () => {
           releasePostCreateList();
           releasePostDeleteList();
         }
+      },
+    );
+  });
+
+  it('splits tenant and member templates via TenantOwnerTabs and lets a member author in Yours in <Tenant>', async () => {
+    matchMediaSpy = mockViewportWidth(1440);
+    const actor = await buildActorInSpace({ organization: 'member' });
+    const { organizationId } = actor;
+    const organizationUserId = actor.me.organizationUsers[0].id;
+
+    const orgTemplate = await buildTemplateRow({
+      name: 'Org Broadcast',
+      slug: 'org-broadcast',
+      subject: 'Org subject',
+      ownerModel: 'Organization',
+      organizationId,
+    });
+    const memberTemplate = await buildTemplateRow({
+      name: 'Member Note',
+      slug: 'member-note',
+      subject: 'Member subject',
+      ownerModel: 'OrganizationUser',
+      organizationId,
+      userId: actor.me.id,
+    });
+    let createdMemberPayload: Record<string, unknown> | null = null;
+    let memberRows: TemplateRow[] = [memberTemplate];
+
+    await withPage(
+      <EmailTemplatesPage />,
+      {
+        actor,
+        path: `/communications/emails/templates?org=${organizationId}`,
+        routes: {
+          [`GET /api/v1/organization/${organizationId}/emailTemplates`]: () =>
+            jsonResponse<OrganizationReadManyEmailTemplatesResponse>(
+              paginatedBody([orgTemplate], { pageSize: 10 }),
+            ),
+          [`GET /api/v1/organizationUser/${organizationUserId}/emailTemplates`]: () =>
+            jsonResponse<OrganizationUserReadManyEmailTemplatesResponse>(
+              paginatedBody(memberRows, { pageSize: 10 }),
+            ),
+          [`GET /api/v1/organizationUser/${organizationUserId}/emailTemplate/readLens`]: () =>
+            jsonResponse<OrganizationUserReadLensEmailTemplateResponse>({ data: sampleLens }),
+          [`POST /api/v1/organizationUser/${organizationUserId}/emailTemplates/preview`]: async (
+            request,
+          ) =>
+            jsonResponse<OrganizationUserPreviewEmailTemplateResponse>({
+              data: samplePreview((await request.json()) as { subject?: string }),
+            }),
+          [`POST /api/v1/organizationUser/${organizationUserId}/emailTemplates`]: async (
+            request,
+          ) => {
+            createdMemberPayload = (await request.json()) as Record<string, unknown>;
+            const created = await buildTemplateRow({
+              name: String(createdMemberPayload.name),
+              slug: String(createdMemberPayload.slug),
+              subject: String(createdMemberPayload.subject ?? ''),
+              ownerModel: 'OrganizationUser',
+              organizationId,
+              userId: actor.me.id,
+            });
+            memberRows = [...memberRows, created];
+            return jsonResponse<EmailTemplateReadResponse>({ data: created });
+          },
+        },
+      },
+      async () => {
+        expect(await screen.findByRole('heading', { name: 'Org Broadcast' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'New template' })).toBeNull();
+
+        fireEvent.click(screen.getByRole('tab', { name: /Yours in/ }));
+        expect(await screen.findByRole('heading', { name: 'Member Note' })).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: 'New template' }));
+        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Personal Intro' } });
+        fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'personal-intro' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create template' }));
+
+        await waitFor(() => expect(createdMemberPayload).not.toBeNull());
+        expect(createdMemberPayload).toMatchObject({
+          name: 'Personal Intro',
+          slug: 'personal-intro',
+        });
       },
     );
   });

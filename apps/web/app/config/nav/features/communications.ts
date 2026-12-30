@@ -14,11 +14,11 @@ export const communicationsItem: NavItem = {
   access: (permissions, context) =>
     permissions.check(...tenantContextToPermissionCheckTarget(context), 'read'),
   items: [
+    { label: 'Outbox', path: '/outbox' },
     {
       label: 'Emails',
       path: '/emails',
       items: [
-        { label: 'Outbox', path: '/outbox' },
         { label: 'Templates', path: '/templates' },
         { label: 'Components', path: '/components' },
       ],

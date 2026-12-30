@@ -131,7 +131,8 @@ export const composeScopedFindMany = async <T extends AnyDelegate>(
       message: `paginate: lens requires bindings not provided: ${missing.join(', ')}`,
     });
   }
-  const filterLens = required.length ? bindLens(declaredLens, bindings ?? {}) : declaredLens;
+  const filterLens =
+    required.length || bindings ? bindLens(declaredLens, bindings ?? {}) : declaredLens;
   const superadmin = isSuperadmin(c);
 
   const model = getLensRoot(filterLens).model;

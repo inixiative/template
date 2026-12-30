@@ -56,7 +56,7 @@ describe('deliverEmail — send-time component version closure', () => {
   const ctx = () => ({ db, log: () => {} }) as never;
 
   const createLog = async (data: Parameters<typeof createCommunicationLog>[0] = {}) =>
-    (await createCommunicationLog({ senderModel: 'platform', address: 'fan@example.com', ...data }))
+    (await createCommunicationLog({ ownerModel: 'platform', address: 'fan@example.com', ...data }))
       .entity;
 
   const payloadFor = (
@@ -93,9 +93,9 @@ describe('deliverEmail — send-time component version closure', () => {
       ownerModel: 'default',
     });
     const log = await createLog({
-      senderModel: 'Space',
-      senderOrganizationId: space.organizationId,
-      senderSpaceId: space.id,
+      ownerModel: 'Space',
+      organizationId: space.organizationId,
+      spaceId: space.id,
     });
 
     await deliverEmail(

@@ -14,6 +14,7 @@ import {
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 
@@ -39,8 +40,11 @@ const sharedMutations = {
     (await apiMutation(sdk.emailComponent.deleteImpact)({ path: { id } })).data,
 };
 
-export const emailComponentQueries = (context: TenantContext): EmailComponentQueries => {
-  const { module, path } = ownerOperationTarget(context);
+export const emailComponentQueries = (
+  context: TenantContext,
+  options?: { ownerModel?: OwnerModel },
+): EmailComponentQueries => {
+  const { module, path } = ownerOperationTarget(context, options?.ownerModel);
   const boundPath = path ? { path } : undefined;
   const createComponent = apiMutation(sdk[module].emailComponent.create, boundPath);
   return {

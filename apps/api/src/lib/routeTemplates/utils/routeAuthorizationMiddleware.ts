@@ -12,6 +12,7 @@ import { validateInternalSecret } from '#/middleware/validations/validateInterna
 import { validatePermission } from '#/middleware/validations/validatePermission';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
+import { selfAuthorizedRouteRequiresAuthentication } from '#/modules/selfAuthorizedRoutes';
 
 export const routeAuthorizationMiddleware = (routeArgs: ResolvedRouteArgs): MiddlewareHandler[] => {
   if (routeArgs.admin) return [validateSuperadmin];
@@ -21,5 +22,10 @@ export const routeAuthorizationMiddleware = (routeArgs: ResolvedRouteArgs): Midd
   if (routeArgs.permission) return [validatePermission(routeArgs.permission)];
   if (routeArgs.submodelPermission)
     return [validateSubmodelPermission(routeArgs.submodelPermission)];
+  if (
+    routeArgs.selfAuthorized &&
+    selfAuthorizedRouteRequiresAuthentication(routeArgs.selfAuthorized)
+  )
+    return [validateAuthenticatedMiddleware];
   return [];
 };

@@ -45,12 +45,12 @@ const tagAttachments: ModelNarrowing = {
   },
 };
 
-const communicationsReceived: ModelNarrowing = {
+const communicationLogsAsRecipient: ModelNarrowing = {
   picks: ['channel', 'kind', 'status', 'sentAt', 'createdAt'],
   where: {
     any: [
-      { field: 'senderModel', operator: Operator.in, value: ['platform', 'admin'] },
-      conditionPolymorphicAxisPointsAtBoundRow('CommunicationLog', 'senderModel'),
+      { field: 'ownerModel', operator: Operator.in, value: ['platform', 'admin'] },
+      conditionPolymorphicAxisPointsAtBoundRow('CommunicationLog', 'ownerModel'),
     ],
   },
 };
@@ -72,7 +72,7 @@ export const customerRelationshipLens: LensNarrowing = omitForeignKeys({
       customerUser: {
         picks: ['id', 'name', 'email', 'emailVerified', 'lastLoginAt', 'createdAt'],
         where: notDeleted,
-        relations: { contacts, tagAttachments, communicationsReceived },
+        relations: { contacts, tagAttachments, communicationLogsAsRecipient },
       },
       customerOrganization: {
         picks: ['id', 'name', 'createdAt'],

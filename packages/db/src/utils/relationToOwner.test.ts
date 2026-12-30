@@ -25,6 +25,29 @@ describe('relationToOwner', () => {
     });
   });
 
+  it('finds the owner relation of a CommunicationLog for every kind of owner', () => {
+    expect(relationToOwner('CommunicationLog', 'User')).toEqual({
+      relation: 'user',
+      axisField: 'ownerModel',
+    });
+    expect(relationToOwner('CommunicationLog', 'Organization')).toEqual({
+      relation: 'organization',
+      axisField: 'ownerModel',
+    });
+    expect(relationToOwner('CommunicationLog', 'OrganizationUser')).toEqual({
+      relation: 'organizationUser',
+      axisField: 'ownerModel',
+    });
+    expect(relationToOwner('CommunicationLog', 'Space')).toEqual({
+      relation: 'space',
+      axisField: 'ownerModel',
+    });
+    expect(relationToOwner('CommunicationLog', 'SpaceUser')).toEqual({
+      relation: 'spaceUser',
+      axisField: 'ownerModel',
+    });
+  });
+
   it('finds an owner relation, polymorphic or plain', () => {
     expect(relationToOwner('Contact', 'Organization')).toEqual({
       relation: 'organization',

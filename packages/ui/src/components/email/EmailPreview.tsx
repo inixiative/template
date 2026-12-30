@@ -9,6 +9,7 @@ import type { EmailTemplatePreview } from '@template/sdk';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useDebounce } from '@template/ui/hooks/useDebounce';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import {
   type EmailTemplatePreviewBody,
   emailTemplateQueries,
@@ -97,9 +98,10 @@ const EmailPreviewCard = ({ preview }: { preview?: EmailTemplatePreview }) => {
 
 export type EmailPreviewProps = {
   draft: EmailTemplatePreviewBody;
+  ownerModel?: OwnerModel;
 };
 
-export const EmailPreview = ({ draft }: EmailPreviewProps) => {
+export const EmailPreview = ({ draft, ownerModel }: EmailPreviewProps) => {
   const context = useAppStore((state) => state.tenant.context);
   const authUserId = useAppStore((state) => state.auth.user?.id ?? null);
 
@@ -116,7 +118,7 @@ export const EmailPreview = ({ draft }: EmailPreviewProps) => {
   const debouncedDraft = useDebounce(normalizedDraft, 300);
 
   const previewSlot = isAuthenticatedTenantContext(context, authUserId)
-    ? emailTemplateQueries(context).preview(debouncedDraft)
+    ? emailTemplateQueries(context, { ownerModel }).preview(debouncedDraft)
     : null;
 
   let content: React.ReactNode = null;

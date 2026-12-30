@@ -67,15 +67,17 @@ describe('polymorphicPartyKey', () => {
       }),
     ).toBe('target:SpaceUser:targetOrganizationId:o1:targetSpaceId:s1:targetUserId:u1');
 
-    const senderAxis = polymorphicAxis('CommunicationLog', 'senderModel');
+    const communicationOwnerAxis = polymorphicAxis('CommunicationLog', 'ownerModel');
     expect(
-      polymorphicPartyKey(senderAxis, {
-        senderModel: 'Space',
-        senderOrganizationId: 'o1',
-        senderSpaceId: 's1',
+      polymorphicPartyKey(communicationOwnerAxis, {
+        ownerModel: 'Space',
+        organizationId: 'o1',
+        spaceId: 's1',
       }),
-    ).toBe('sender:Space:senderOrganizationId:o1:senderSpaceId:s1');
-    expect(polymorphicPartyKey(senderAxis, { senderModel: 'platform' })).toBe('sender:platform');
+    ).toBe('owner:Space:organizationId:o1:spaceId:s1');
+    expect(polymorphicPartyKey(communicationOwnerAxis, { ownerModel: 'platform' })).toBe(
+      'owner:platform',
+    );
 
     const sourceAxis = polymorphicAxis('Inquiry', 'sourceModel');
     expect(

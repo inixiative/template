@@ -256,7 +256,7 @@ describe('planEmailDeliveries handler', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('sent');
     expect(rows[0].channel).toBe('email');
-    expect(rows[0].senderModel).toBe('platform');
+    expect(rows[0].ownerModel).toBe('platform');
     expect(rows[0].address).toBe(u.email);
     expect(rows[0].recipientContactId).not.toBeNull();
     expect(rows[0].emailTemplateId).not.toBeNull();

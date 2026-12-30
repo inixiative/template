@@ -4,8 +4,6 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
-import type { SourceValues } from '@inixiative/json-rules';
-import type { Decoration, RuleBuilderSource } from '@inixiative/rules-builder';
 import {
   type EmailTemplateDeleteImpactResponse,
   type EmailTemplatePreview,
@@ -18,6 +16,8 @@ import {
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
+import { type NormalizedLensData, normalizeLens } from '@template/ui/lib/email/normalizeLens';
 import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';
@@ -27,11 +27,7 @@ export type EmailTemplateCreateBody = MeCreateEmailTemplateData['body'];
 export type EmailTemplateUpdateBody = EmailTemplateUpdateData['body'];
 export type EmailTemplatePreviewBody = MePreviewEmailTemplateData['body'];
 
-export type EmailTemplateLensData = {
-  source: RuleBuilderSource;
-  sourceValues: SourceValues[];
-  decoration: Decoration;
-};
+export type EmailTemplateLensData = NormalizedLensData;
 
 export type EmailTemplateQueries = {
   list: QuerySlot<MeReadManyEmailTemplatesResponse>;
@@ -53,18 +49,11 @@ const sharedMutations = {
     (await apiMutation(sdk.emailTemplate.deleteImpact)({ path: { id } })).data,
 };
 
-const normalizeLens = (raw: {
-  source: unknown;
-  sourceValues: unknown;
-  decoration: unknown;
-}): EmailTemplateLensData => ({
-  source: raw.source as RuleBuilderSource,
-  sourceValues: raw.sourceValues as SourceValues[],
-  decoration: raw.decoration as Decoration,
-});
-
-export const emailTemplateQueries = (context: TenantContext): EmailTemplateQueries => {
-  const { module, path } = ownerOperationTarget(context);
+export const emailTemplateQueries = (
+  context: TenantContext,
+  options?: { ownerModel?: OwnerModel },
+): EmailTemplateQueries => {
+  const { module, ownerModel, path } = ownerOperationTarget(context, options?.ownerModel);
   const boundPath = path ? { path } : undefined;
   const createTemplate = apiMutation(sdk[module].emailTemplate.create, boundPath);
   const previewTemplate = apiMutation(sdk[module].emailTemplate.preview, boundPath);
@@ -85,7 +74,7 @@ export const emailTemplateQueries = (context: TenantContext): EmailTemplateQueri
       };
     },
     preview: (body) => ({
-      queryKey: ['emailTemplatePreview', context.type, ownerId, body] as const,
+      queryKey: ['emailTemplatePreview', ownerModel, ownerId, body] as const,
       queryFn: async ({ signal }) => (await previewTemplate({ body, signal })).data,
     }),
   };

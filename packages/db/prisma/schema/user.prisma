@@ -57,8 +57,8 @@ model User {
   auditLogsAsSpoofActor           AuditLog[]             @relation("AuditLogActorSpoofUser")
   auditLogsAsSubject              AuditLog[]             @relation("AuditLogSubjectUser")
   auditLogsAsContextUser          AuditLog[]             @relation("AuditLogContextUser")
-  communicationsSent              CommunicationLog[]     @relation("CommunicationSenderUser")
-  communicationsReceived          CommunicationLog[]     @relation("CommunicationRecipientUser")
+  communicationLogs               CommunicationLog[]     @relation("CommunicationLogOwnerUser")
+  communicationLogsAsRecipient    CommunicationLog[]     @relation("CommunicationLogRecipientUser")
   segments                        Segment[]
   flows                           Flow[]
   settings                        Setting[]

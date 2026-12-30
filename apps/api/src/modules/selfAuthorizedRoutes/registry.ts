@@ -6,11 +6,13 @@
  */
 import { bodyScopedRoutes } from '#/modules/selfAuthorizedRoutes/bodyScoped';
 import { filteredListRoutes } from '#/modules/selfAuthorizedRoutes/filteredList';
+import { queryScopedRoutes } from '#/modules/selfAuthorizedRoutes/queryScoped';
 import { transitionRoutes } from '#/modules/selfAuthorizedRoutes/transition';
 
 const routesByCategory = {
   filteredList: filteredListRoutes,
   bodyScoped: bodyScopedRoutes,
+  queryScoped: queryScopedRoutes,
   transition: transitionRoutes,
 } as const;
 
@@ -46,3 +48,10 @@ const buildSelfAuthorizedRoutes = (): Readonly<
 };
 
 export const selfAuthorizedRoutes = buildSelfAuthorizedRoutes();
+
+const PUBLIC_SELF_AUTHORIZED_CATEGORIES: ReadonlySet<SelfAuthorizedRouteCategory> = new Set([
+  'filteredList',
+]);
+
+export const selfAuthorizedRouteRequiresAuthentication = (id: SelfAuthorizedRouteId): boolean =>
+  !PUBLIC_SELF_AUTHORIZED_CATEGORIES.has(selfAuthorizedRoutes[id].category);

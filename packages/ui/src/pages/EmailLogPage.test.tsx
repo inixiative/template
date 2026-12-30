@@ -5,29 +5,70 @@
  * @uses none
  */
 import { expect, it } from 'bun:test';
-import type { AdminCommunicationLogReadManyResponse } from '@template/sdk';
+import {
+  CommunicationChannel,
+  CommunicationLogOwnerModel,
+  CommunicationReasonCode,
+  CommunicationStatus,
+} from '@template/db/generated/client/enums';
+import { buildCommunicationLog } from '@template/db/test';
+import type {
+  AdminCommunicationLogReadManyResponse,
+  CommunicationLogReadLensResponse,
+} from '@template/sdk';
 import { EmailLogPage } from '@template/ui/pages/EmailLogPage';
 import { buildActor } from '@template/ui/test/buildActor';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { type PageRun, withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { omit } from 'es-toolkit';
 import { type ReactElement, useState } from 'react';
 
-const failed: AdminCommunicationLogReadManyResponse['data'][number] = {
-  id: '01900000-0000-7000-8000-000000000001',
-  createdAt: '2026-12-25T17:00:00.000Z',
-  sendKey: 'user.passwordResetRequested:password-reset:synthetic',
-  address: 'failed@example.com',
-  status: 'failed',
-  reasonCode: 'permanent',
-  error: 'The mailbox does not exist',
+const TEMPLATE_ID = '01900000-0000-7000-8000-000000000010';
+const TEMPLATE_SLUG = 'password-reset';
+const COMPONENT_SLUG = 'brand-footer';
+
+const buildFailedLog = async (): Promise<AdminCommunicationLogReadManyResponse['data'][number]> => {
+  const { entity } = await buildCommunicationLog({
+    ownerModel: CommunicationLogOwnerModel.platform,
+    channel: CommunicationChannel.email,
+    sendKey: 'user.passwordResetRequested:password-reset:synthetic',
+    address: 'failed@example.com',
+    status: CommunicationStatus.failed,
+    reasonCode: CommunicationReasonCode.permanent,
+    error: 'The mailbox does not exist',
+    emailTemplateId: TEMPLATE_ID,
+  });
+  return omit(entity.__serialize(), [
+    'evaluatedMjml',
+    'variables',
+    'renderIssues',
+  ]) as AdminCommunicationLogReadManyResponse['data'][number];
+};
+
+const sampleLens: CommunicationLogReadLensResponse['data'] = {
+  source: { maps: {}, mapName: 'prisma', model: 'CommunicationLog' },
+  sourceValues: [
+    {
+      model: 'EmailTemplate',
+      field: 'slug',
+      options: [{ value: TEMPLATE_SLUG, label: 'Password Reset' }],
+    },
+    {
+      model: 'EmailComponent',
+      field: 'slug',
+      options: [{ value: COMPONENT_SLUG }],
+    },
+  ],
+  decoration: { facets: [] },
 };
 
 const run = async (
   page: ReactElement,
-  check: (requests: URLSearchParams[]) => ReturnType<PageRun>,
+  check: (requests: URLSearchParams[], failedSendKey: string) => ReturnType<PageRun>,
 ) => {
+  const failed = await buildFailedLog();
   const requests: URLSearchParams[] = [];
   await withPage(
     page,
@@ -41,25 +82,51 @@ const run = async (
             paginatedBody([failed], { pageSize: 20, total: 41 }),
           );
         },
+        'GET /api/v1/communicationLog/readLens': () =>
+          jsonResponse<CommunicationLogReadLensResponse>({ data: sampleLens }),
       },
     },
-    () => check(requests),
+    () => check(requests, failed.sendKey),
   );
 };
 
-it('says why an email failed, and starts on page 1 when the status filter changes', async () => {
-  await run(<EmailLogPage />, async (requests) => {
+it('says why a message failed and filters by status, channel, template, and component', async () => {
+  await run(<EmailLogPage />, async (requests, sendKey) => {
     await screen.findByText('failed@example.com');
     expect(screen.getByText('The mailbox does not exist')).toBeTruthy();
     expect(screen.getByText('Permanent')).toBeTruthy();
-    expect(screen.getByText(failed.sendKey)).toBeTruthy();
+    expect(screen.getByText(sendKey)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => expect(requests.at(-1)?.get('page')).toBe('2'));
 
     fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'failed' } });
-    await waitFor(() => expect(requests.at(-1)?.get('searchFields[status]')).toBe('failed'));
+    await waitFor(() =>
+      expect(requests.at(-1)?.get('searchFields[status][equals]')).toBe('failed'),
+    );
     expect(requests.at(-1)?.get('page')).toBe('1');
+
+    fireEvent.change(screen.getByLabelText('Filter by channel'), { target: { value: 'email' } });
+    await waitFor(() =>
+      expect(requests.at(-1)?.get('searchFields[channel][equals]')).toBe('email'),
+    );
+
+    await screen.findByRole('option', { name: 'Password Reset' });
+    fireEvent.change(screen.getByLabelText('Filter by template'), {
+      target: { value: TEMPLATE_SLUG },
+    });
+    await waitFor(() =>
+      expect(requests.at(-1)?.get('searchFields[emailTemplate][slug][equals]')).toBe(TEMPLATE_SLUG),
+    );
+
+    fireEvent.change(screen.getByLabelText('Filter by component'), {
+      target: { value: COMPONENT_SLUG },
+    });
+    await waitFor(() =>
+      expect(
+        requests.at(-1)?.get('searchFields[componentVersions][some][emailComponent][slug][equals]'),
+      ).toBe(COMPONENT_SLUG),
+    );
   });
 });
 
@@ -79,7 +146,9 @@ it('keeps the search when you leave the page and come back', async () => {
 
   await run(<ReopeningPage />, async (requests) => {
     await screen.findByText('failed@example.com');
-    fireEvent.change(screen.getByLabelText('Search emails'), { target: { value: 'mailbox' } });
+    fireEvent.change(screen.getByLabelText('Search communications'), {
+      target: { value: 'mailbox' },
+    });
     await waitFor(() => expect(requests.at(-1)?.get('search')).toBe('mailbox'));
     await waitFor(() => expect(JSON.stringify(window.history.state)).toContain('mailbox'));
 

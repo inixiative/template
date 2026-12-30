@@ -17,7 +17,7 @@ import type {
 } from '@template/db/generated/client/client';
 import {
   CommunicationKind,
-  CommunicationLogSenderModel,
+  CommunicationLogOwnerModel,
   ContactType,
   ProviderModel,
   SegmentType,
@@ -217,7 +217,7 @@ describe('segment reconcile', () => {
 
   it('a rule on a date counted back from today saves, and follows a customer as they change', async () => {
     const emailedInLast30Days = {
-      field: 'customerUser.communicationsReceived',
+      field: 'customerUser.communicationLogsAsRecipient',
       arrayOperator: 'any',
       condition: { field: 'sentAt', dateOperator: 'within', value: { ago: { days: 30 } } },
     };
@@ -421,7 +421,7 @@ describe('segment reconcile', () => {
         ownerModel: ProviderModel.Space,
         type: SegmentType.dynamic,
         conditions: {
-          field: 'customerUser.communicationsReceived',
+          field: 'customerUser.communicationLogsAsRecipient',
           arrayOperator: 'any',
           condition: {
             field: 'kind',
@@ -435,20 +435,20 @@ describe('segment reconcile', () => {
     const elsewhere = (await createSpace({}, { organization })).entity;
     const foreign = await createCommunicationLog({
       kind: CommunicationKind.marketing,
-      senderModel: CommunicationLogSenderModel.Space,
+      ownerModel: CommunicationLogOwnerModel.Space,
       recipientUserId: other.id,
-      senderOrganizationId: organization.id,
-      senderSpaceId: elsewhere.id,
+      organizationId: organization.id,
+      spaceId: elsewhere.id,
     });
     await emitAppEvent('communication.outcomeRecorded', { communicationLog: foreign.entity });
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([]);
 
     const ours = await createCommunicationLog({
       kind: CommunicationKind.marketing,
-      senderModel: CommunicationLogSenderModel.Space,
+      ownerModel: CommunicationLogOwnerModel.Space,
       recipientUserId: other.id,
-      senderOrganizationId: organization.id,
-      senderSpaceId: space.id,
+      organizationId: organization.id,
+      spaceId: space.id,
     });
     await emitAppEvent('communication.outcomeRecorded', { communicationLog: ours.entity });
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([otherRelationship.id]);
