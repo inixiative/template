@@ -12,7 +12,7 @@ const IDS = ['00000000-0000-7000-8000-0000000000b1', '00000000-0000-7000-8000-00
 const OWNER_MODELS = ['Organization', 'Space', 'User'] as const;
 
 const DECLARED_BY_THE_DELETED_CUSTOMER_BUILDER =
-  '0db117a351980990de285cc1039c30132f371996cb7d14b9ed35c30b24f9f19e';
+  '7beb6626aaec3f7a7ffa3bb6834b213481d84154383bc447e62efa9389a4acd9';
 
 const sortedKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(sortedKeys);

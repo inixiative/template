@@ -6,7 +6,6 @@
  */
 import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
 import { polymorphicBodyRefinement, readRoute } from '#/lib/routeTemplates';
-import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { communicationLogReadLensQuerySchema } from '#/modules/communicationLog/schemas/communicationLogReadLensQuerySchema';
 import { Modules } from '#/modules/modules';
 
@@ -15,7 +14,6 @@ export const communicationLogReadLensRoute = readRoute({
   action: 'readLens',
   skipId: true,
   selfAuthorized: 'communicationLogReadLens',
-  middleware: [validateAuthenticatedMiddleware],
   query: communicationLogReadLensQuerySchema,
   queryRefinement: polymorphicBodyRefinement('CommunicationLog', 'ownerModel'),
   responseSchema: lensResponseSchema,
