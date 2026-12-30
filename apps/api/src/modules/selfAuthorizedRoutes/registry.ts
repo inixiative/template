@@ -48,3 +48,10 @@ const buildSelfAuthorizedRoutes = (): Readonly<
 };
 
 export const selfAuthorizedRoutes = buildSelfAuthorizedRoutes();
+
+const PUBLIC_SELF_AUTHORIZED_CATEGORIES: ReadonlySet<SelfAuthorizedRouteCategory> = new Set([
+  'filteredList',
+]);
+
+export const selfAuthorizedRouteRequiresAuthentication = (id: SelfAuthorizedRouteId): boolean =>
+  !PUBLIC_SELF_AUTHORIZED_CATEGORIES.has(selfAuthorizedRoutes[id].category);

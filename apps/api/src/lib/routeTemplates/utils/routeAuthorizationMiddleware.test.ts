@@ -89,10 +89,19 @@ describe('routeAuthorizationMiddleware', () => {
     expect(routeAuthorizationMiddlewareFor({ public: true })).toEqual([]);
   });
 
-  it('returns no middleware for a matching registered selfAuthorized route', () => {
+  it('returns no middleware for filteredList selfAuthorized routes and validateAuthenticatedMiddleware for authenticated selfAuthorized categories', () => {
+    expect(
+      routeAuthorizationMiddlewareFor({ selfAuthorized: 'organizationReadManyProjects' }),
+    ).toEqual([]);
     expect(
       routeAuthorizationMiddlewareFor({ selfAuthorized: 'projectCreateProjectIntegration' }),
-    ).toEqual([]);
+    ).toEqual([validateAuthenticatedMiddleware]);
+    expect(routeAuthorizationMiddlewareFor({ selfAuthorized: 'communicationLogReadLens' })).toEqual(
+      [validateAuthenticatedMiddleware],
+    );
+    expect(routeAuthorizationMiddlewareFor({ selfAuthorized: 'organizationUserUpdate' })).toEqual([
+      validateAuthenticatedMiddleware,
+    ]);
   });
 
   it('returns validateInternalSecret for internal routes', () => {

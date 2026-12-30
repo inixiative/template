@@ -8,7 +8,6 @@ import { bindLens } from '@inixiative/json-rules';
 import { builderSource } from '@inixiative/rules-builder';
 import { emptyPartyFkColumns, fetchSourceValues, polymorphicAxis } from '@template/db';
 import { emailCascadeBindings } from '@template/email/render/owner';
-import { makeError } from '#/lib/errors';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { makeController } from '#/lib/utils/makeController';
@@ -21,9 +20,6 @@ import {
 export const communicationLogReadLensController = makeController(
   communicationLogReadLensRoute,
   async (c, respond) => {
-    if (!c.get('user') && !c.get('token')) {
-      throw makeError({ status: 401, message: 'Authentication required' });
-    }
     const query = c.req.valid('query');
     const pseudoRecord = {
       ...emptyPartyFkColumns(polymorphicAxis('CommunicationLog', 'ownerModel')),
