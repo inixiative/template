@@ -14,11 +14,14 @@ export const spaceReadLensCommunicationLogController = makeController(
   async (c, respond) => {
     const space = contextResource<'space'>(c);
     return respond.ok(
-      await fetchCommunicationLogLens({
-        ownerModel: 'Space',
-        organizationId: space.organizationId,
-        spaceId: space.id,
-      }),
+      await fetchCommunicationLogLens(
+        {
+          ownerModel: 'Space',
+          organizationId: space.organizationId,
+          spaceId: space.id,
+        },
+        c.get('permix'),
+      ),
     );
   },
 );

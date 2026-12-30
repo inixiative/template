@@ -346,4 +346,91 @@ describe('member-scoped email template and component routes', () => {
       (await outsiderFetch(get(`/api/v1/spaceUser/${memberSpaceUser.id}/emailTemplates`))).status,
     ).toBe(403);
   });
+
+  it('never leaks private User-tier or OrganizationUser-tier rows to org/space owners listing a member cascade', async () => {
+    const privateUserSlug = slug('private-user');
+    const orgUserSlug = slug('member-ou');
+    const spaceUserSlug = slug('member-su');
+
+    await createEmailTemplate({
+      ownerModel: 'User',
+      userId: memberUser.id,
+      slug: privateUserSlug,
+      mjml: CLEAN_TEMPLATE,
+    });
+    await createEmailTemplate({
+      ownerModel: 'OrganizationUser',
+      organizationId: org.id,
+      userId: memberUser.id,
+      slug: orgUserSlug,
+      mjml: CLEAN_TEMPLATE,
+    });
+    await createEmailTemplate({
+      ownerModel: 'SpaceUser',
+      organizationId: org.id,
+      spaceId: space.id,
+      userId: memberUser.id,
+      slug: spaceUserSlug,
+      mjml: CLEAN_TEMPLATE,
+    });
+    await createEmailComponent({
+      ownerModel: 'User',
+      userId: memberUser.id,
+      slug: privateUserSlug,
+      mjml: CLEAN_COMPONENT,
+    });
+    await createEmailComponent({
+      ownerModel: 'OrganizationUser',
+      organizationId: org.id,
+      userId: memberUser.id,
+      slug: orgUserSlug,
+      mjml: CLEAN_COMPONENT,
+    });
+
+    const orgOwnerSetup = await createOrganizationUser({ role: 'owner' }, { organization: org });
+    const spaceOwnerOrgSetup = await createOrganizationUser(
+      { role: 'member' },
+      { organization: org },
+    );
+    const spaceOwnerSpaceSetup = await createSpaceUser(
+      { role: 'owner' },
+      {
+        organization: org,
+        space,
+        user: spaceOwnerOrgSetup.context.user,
+        organizationUser: spaceOwnerOrgSetup.entity,
+      },
+    );
+
+    const orgOwnerFetch = fetchAs(orgOwnerSetup.context.user, [orgOwnerSetup.entity]);
+    const orgOwnerOuTemplates = (
+      await parseSuccessBody<EmailTemplate[]>(
+        await orgOwnerFetch(get(`/api/v1/organizationUser/${memberOrgUser.id}/emailTemplates`)),
+      )
+    ).data.map((row) => row.slug);
+    expect(orgOwnerOuTemplates).toContain(orgUserSlug);
+    expect(orgOwnerOuTemplates).not.toContain(privateUserSlug);
+
+    const orgOwnerOuComponents = (
+      await parseSuccessBody<EmailComponent[]>(
+        await orgOwnerFetch(get(`/api/v1/organizationUser/${memberOrgUser.id}/emailComponents`)),
+      )
+    ).data.map((row) => row.slug);
+    expect(orgOwnerOuComponents).toContain(orgUserSlug);
+    expect(orgOwnerOuComponents).not.toContain(privateUserSlug);
+
+    const spaceOwnerFetch = fetchAs(
+      spaceOwnerOrgSetup.context.user,
+      [spaceOwnerOrgSetup.entity],
+      [spaceOwnerSpaceSetup.entity],
+    );
+    const spaceOwnerSuTemplates = (
+      await parseSuccessBody<EmailTemplate[]>(
+        await spaceOwnerFetch(get(`/api/v1/spaceUser/${memberSpaceUser.id}/emailTemplates`)),
+      )
+    ).data.map((row) => row.slug);
+    expect(spaceOwnerSuTemplates).toContain(spaceUserSlug);
+    expect(spaceOwnerSuTemplates).not.toContain(orgUserSlug);
+    expect(spaceOwnerSuTemplates).not.toContain(privateUserSlug);
+  });
 });

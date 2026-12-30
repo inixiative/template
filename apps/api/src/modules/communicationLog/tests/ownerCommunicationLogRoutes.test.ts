@@ -326,4 +326,74 @@ describe('owner-scoped communicationLog routes and readLens', () => {
     expect(memberComponentIds).toContain(memberComponent.id);
     expect(memberComponentIds).not.toContain(orgComponent.id);
   });
+
+  it('never leaks private User-tier or OrganizationUser-tier sourceValues to org/space owners on member readLens', async () => {
+    const { entity: privateUserTemplate } = await createEmailTemplate({
+      ownerModel: 'User',
+      userId: memberUser.id,
+      name: 'Private Personal Template',
+      slug: 'private-user-lens-tpl',
+    });
+    const { entity: privateUserComponent } = await createEmailComponent({
+      ownerModel: 'User',
+      userId: memberUser.id,
+      slug: 'private-user-lens-comp',
+    });
+    const { entity: orgUserTemplate } = await createEmailTemplate({
+      ownerModel: 'OrganizationUser',
+      organizationId: org.id,
+      userId: memberUser.id,
+      name: 'Member Org Template',
+      slug: 'ou-lens-tpl',
+    });
+    const { entity: spaceUserTemplate } = await createEmailTemplate({
+      ownerModel: 'SpaceUser',
+      organizationId: org.id,
+      spaceId: space.id,
+      userId: memberUser.id,
+      name: 'Member Space Template',
+      slug: 'su-lens-tpl',
+    });
+
+    const spaceOwnerOrgSetup = await createOrganizationUser(
+      { role: 'member' },
+      { organization: org },
+    );
+    const spaceOwnerSpaceSetup = await createSpaceUser(
+      { role: 'owner' },
+      {
+        organization: org,
+        space,
+        user: spaceOwnerOrgSetup.context.user,
+        organizationUser: spaceOwnerOrgSetup.entity,
+      },
+    );
+
+    const orgOwnerFetch = fetchAs(ownerUser, [ownerOrgUser]);
+    const orgOwnerLensRes = await orgOwnerFetch(
+      get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLens`),
+    );
+    expect(orgOwnerLensRes.status).toBe(200);
+    const { data: orgOwnerLens } = await parseSuccessBody<LensBody>(orgOwnerLensRes);
+    const orgOwnerTplIds = optionsOf(orgOwnerLens, 'EmailTemplate').map(({ value }) => value);
+    const orgOwnerCompIds = optionsOf(orgOwnerLens, 'EmailComponent').map(({ value }) => value);
+    expect(orgOwnerTplIds).toContain(orgUserTemplate.id);
+    expect(orgOwnerTplIds).not.toContain(privateUserTemplate.id);
+    expect(orgOwnerCompIds).not.toContain(privateUserComponent.id);
+
+    const spaceOwnerFetch = fetchAs(
+      spaceOwnerOrgSetup.context.user,
+      [spaceOwnerOrgSetup.entity],
+      [spaceOwnerSpaceSetup.entity],
+    );
+    const spaceOwnerLensRes = await spaceOwnerFetch(
+      get(`/api/v1/spaceUser/${memberSpaceUser.id}/communicationLog/readLens`),
+    );
+    expect(spaceOwnerLensRes.status).toBe(200);
+    const { data: spaceOwnerLens } = await parseSuccessBody<LensBody>(spaceOwnerLensRes);
+    const spaceOwnerTplIds = optionsOf(spaceOwnerLens, 'EmailTemplate').map(({ value }) => value);
+    expect(spaceOwnerTplIds).toContain(spaceUserTemplate.id);
+    expect(spaceOwnerTplIds).not.toContain(orgUserTemplate.id);
+    expect(spaceOwnerTplIds).not.toContain(privateUserTemplate.id);
+  });
 });

@@ -12,5 +12,10 @@ import { meReadLensCommunicationLogRoute } from '#/modules/me/routes/meReadLensC
 export const meReadLensCommunicationLogController = makeController(
   meReadLensCommunicationLogRoute,
   async (c, respond) =>
-    respond.ok(await fetchCommunicationLogLens({ ownerModel: 'User', userId: actingUser(c)!.id })),
+    respond.ok(
+      await fetchCommunicationLogLens(
+        { ownerModel: 'User', userId: actingUser(c)!.id },
+        c.get('permix'),
+      ),
+    ),
 );

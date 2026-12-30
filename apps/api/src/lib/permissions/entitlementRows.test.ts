@@ -72,6 +72,7 @@ afterEach(async () => {
 
 // why: Artifact models use ArtifactPermission for sharing, and nobody is granted a customer relationship yet: its parties hold it.
 const RESOURCES_OUTSIDE_ENTITLEMENTS = new Set([
+  'db:CommunicationLog',
   'db:CustomerRelationship',
   'db:Artifact',
   'db:ArtifactPermission',

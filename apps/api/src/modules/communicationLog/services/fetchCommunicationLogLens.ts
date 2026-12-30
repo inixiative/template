@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf feature:email
- * @uses infrastructure:prisma
+ * @uses infrastructure:prisma, primitive:authz
  */
 import type { Condition, LensNarrowing, SourceValues } from '@inixiative/json-rules';
 import { builderSource, type Decoration, type LensBuilderSource } from '@inixiative/rules-builder';
@@ -20,6 +20,8 @@ import {
   ownerCascade,
   tierRequiresInheritToSpaces,
 } from '@template/email/render/owner';
+import type { Permix } from '@template/permissions/client';
+import { admittedRecords } from '@template/permissions/rebac';
 import { fieldIs, notDeleted } from '@template/shared/rules';
 import { communicationLogRuleDecoration } from '#/modules/communicationLog/lib/communicationLogRuleDecoration';
 
@@ -45,22 +47,31 @@ const ownerTierCondition = (
   ],
 });
 
-const ownerCascadeCondition = (model: EmailOwnedModel, owner: EmailOwnerRef): Condition => ({
-  all: [
-    notDeleted,
-    {
-      any: ownerCascade(owner.ownerModel).map((tier) => ownerTierCondition(model, owner, tier)),
-    },
-  ],
-});
+const ownerCascadeCondition = (
+  model: EmailOwnedModel,
+  owner: EmailOwnerRef,
+  permix: Permix,
+): Condition => {
+  const accessor = model === 'EmailTemplate' ? 'emailTemplate' : 'emailComponent';
+  return {
+    all: [
+      notDeleted,
+      {
+        any: ownerCascade(owner.ownerModel).map((tier) => ownerTierCondition(model, owner, tier)),
+      },
+      admittedRecords(permix, accessor, 'read'),
+    ],
+  };
+};
 
-const communicationLogReadLensFor = (owner: EmailOwnerRef | null): LensNarrowing => {
-  const templateWhere: Condition = owner
-    ? ownerCascadeCondition('EmailTemplate', owner)
-    : notDeleted;
-  const componentWhere: Condition = owner
-    ? ownerCascadeCondition('EmailComponent', owner)
-    : notDeleted;
+const communicationLogReadLensFor = (
+  owner: EmailOwnerRef | null,
+  permix?: Permix,
+): LensNarrowing => {
+  const templateWhere: Condition =
+    owner && permix ? ownerCascadeCondition('EmailTemplate', owner, permix) : notDeleted;
+  const componentWhere: Condition =
+    owner && permix ? ownerCascadeCondition('EmailComponent', owner, permix) : notDeleted;
 
   return omitSensitiveFieldsAndForeignKeys({
     parent: lensFor('CommunicationLog'),
@@ -69,11 +80,11 @@ const communicationLogReadLensFor = (owner: EmailOwnerRef | null): LensNarrowing
         models: {
           EmailTemplate: {
             where: templateWhere,
-            sources: { id: { label: 'name', where: templateWhere } },
+            sources: { id: { label: 'name' } },
           },
           EmailComponent: {
             where: componentWhere,
-            sources: { id: { label: 'slug', where: componentWhere } },
+            sources: { id: { label: 'slug' } },
           },
         },
       },
@@ -95,8 +106,9 @@ const communicationLogReadLensFor = (owner: EmailOwnerRef | null): LensNarrowing
 
 export const fetchCommunicationLogLens = async (
   owner: EmailOwnerRef | null,
+  permix?: Permix,
 ): Promise<CommunicationLogLensSurface> => {
-  const lens = communicationLogReadLensFor(owner);
+  const lens = communicationLogReadLensFor(owner, permix);
   return {
     source: builderSource(lens),
     sourceValues: await fetchSourceValues(lens),
