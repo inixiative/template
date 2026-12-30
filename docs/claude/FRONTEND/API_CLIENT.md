@@ -230,7 +230,7 @@ const list = usePaginatedData(apiQueryOptions(sdk.admin.inquiry.readMany), {
 </Skeleton>
 ```
 
-`<ListFilters>` (`packages/ui/src/components/primitives/ListFilters.tsx`) wires debounced search, static SDK enum selects (auto-narrowed per route from OpenAPI `enumFilters`, with optional custom `labels`), optional DB-backed `sourceValues` selects (`sourceValues?: QuerySlot<{ data: SourceValues[] }>`), and optional extra inline controls via `children`.
+`<ListFilters>` (`packages/ui/src/components/primitives/ListFilters.tsx`) wires debounced search, static SDK enum selects (auto-narrowed per route from OpenAPI `enumFilters`, with optional custom `labels`), and optional DB-backed `sourceValues` selects (`sourceValues?: QuerySlot<{ data: SourceValues[] }>`).
 
 Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `capabilities`, `hasFilters`, `pagination`, `sort`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`. Add `sortKey` on sortable `Table` columns and pass `sort={paginated.sort}` (also returned by `useInfiniteData`) to cycle `none → asc → desc → none`.
 

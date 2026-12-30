@@ -34,9 +34,7 @@ const EnumOnlyListFixture = () => {
           },
           { field: 'emailTemplate.slug', label: 'Filter by template', allLabel: 'All templates' },
         ]}
-      >
-        <span>extra-control</span>
-      </ListFilters>
+      />
       <Skeleton query={list.query}>
         {(logs) => <span>{`rows:${logs?.data.length ?? 0}`}</span>}
       </Skeleton>
@@ -45,7 +43,7 @@ const EnumOnlyListFixture = () => {
 };
 
 describe('ListFilters', () => {
-  it('auto-derives enum capabilities from the list SDK queryKey _id, supports custom labels and children, and omits sourced selects without sourceValues', async () => {
+  it('auto-derives enum capabilities from the list SDK queryKey _id, supports custom labels, and omits sourced selects without sourceValues', async () => {
     const requests: URLSearchParams[] = [];
 
     await withPage(
@@ -66,7 +64,6 @@ describe('ListFilters', () => {
         await screen.findByText('rows:0');
         expect(screen.queryByLabelText('Filter by template')).toBeNull();
         expect(screen.getByRole('option', { name: 'Delivery failed' })).toBeTruthy();
-        expect(screen.getByText('extra-control')).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('Filter by status'), {
           target: { value: 'failed' },
@@ -78,7 +75,7 @@ describe('ListFilters', () => {
     );
   });
 
-  it('renders nothing when capabilities are absent and children are falsy', async () => {
+  it('renders nothing when capabilities are absent and no controls match', async () => {
     const EmptyFixture = () => (
       <div data-testid="wrapper">
         <ListFilters
@@ -90,10 +87,7 @@ describe('ListFilters', () => {
             capabilities: undefined,
           }}
           searchPlaceholder="Search…"
-        >
-          {false}
-          {null}
-        </ListFilters>
+        />
       </div>
     );
 

@@ -19,7 +19,6 @@ import {
 } from '@template/ui/lib/listFilterOptions';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { cn } from '@template/ui/lib/utils';
-import { Children, type ReactNode } from 'react';
 
 export type ListFiltersListHandle = Pick<
   ListSearchFilterAndOrderState,
@@ -34,7 +33,6 @@ export type ListFiltersProps = {
   searchLabel?: string;
   searchPlaceholder?: string;
   filters?: readonly ListFilterField[];
-  children?: ReactNode;
   className?: string;
 };
 
@@ -52,7 +50,6 @@ export const ListFilters = ({
   searchLabel = 'Search',
   searchPlaceholder,
   filters = [],
-  children,
   className,
 }: ListFiltersProps) => {
   const searchFor = useDebouncedCallback(list.setSearch);
@@ -61,9 +58,8 @@ export const ListFilters = ({
   const enumFilters = filters.filter(({ field }) => isEnumFilterField(list.capabilities, field));
   const sourceFilters = filters.filter(({ field }) => !isEnumFilterField(list.capabilities, field));
   const activeSourceValues = sourceFilters.length > 0 ? sourceValues : undefined;
-  const hasChildren = Children.toArray(children).length > 0;
 
-  if (!showSearch && enumFilters.length === 0 && !activeSourceValues && !hasChildren) return null;
+  if (!showSearch && enumFilters.length === 0 && !activeSourceValues) return null;
 
   const handleSelectChange = (field: string) => (next: string) => {
     list.setFilter(field, next ? { operator: 'equals', value: next } : null);
@@ -109,7 +105,6 @@ export const ListFilters = ({
           )}
         </Skeleton>
       )}
-      {children}
     </div>
   );
 };

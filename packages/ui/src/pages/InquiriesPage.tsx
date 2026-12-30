@@ -125,12 +125,14 @@ const InquiriesList = ({ listSlot, direction, filters, emptyMessage }: Inquiries
 
   return (
     <div className="space-y-4">
-      <ListFilters
-        list={paginatedInquiries}
-        searchLabel="Search inquiries"
-        searchPlaceholder="Search inquiries…"
-        filters={inquiryFilterFields(filters)}
-      >
+      <div className="flex flex-wrap items-center gap-3">
+        <ListFilters
+          className="flex-1"
+          list={paginatedInquiries}
+          searchLabel="Search inquiries"
+          searchPlaceholder="Search inquiries…"
+          filters={inquiryFilterFields(filters)}
+        />
         {filters?.includeExpired === undefined && (
           <Checkbox
             labelClassName="flex items-center gap-2 text-sm cursor-pointer select-none"
@@ -145,7 +147,7 @@ const InquiriesList = ({ listSlot, direction, filters, emptyMessage }: Inquiries
             Hide expired
           </Checkbox>
         )}
-      </ListFilters>
+      </div>
       <Skeleton query={paginatedInquiries.query}>
         {(inquiries) => (
           <Table
