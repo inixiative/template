@@ -12,7 +12,7 @@ export const lockInquiryAtVersion = async (
   inquiryId: string,
   expectedUpdatedAt?: Date,
 ): Promise<Inquiry> => {
-  const [fresh] = await db.findForUpdate<Inquiry>('Inquiry', { id: inquiryId });
+  const [fresh] = await db.findForUpdate('Inquiry', { id: inquiryId });
   if (!fresh) throw makeError({ status: 404, message: 'Inquiry not found' });
   if (expectedUpdatedAt && new Date(fresh.updatedAt).getTime() !== expectedUpdatedAt.getTime())
     throw makeError({

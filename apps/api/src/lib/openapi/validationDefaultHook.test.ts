@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createUser } from '@template/db/test';
+import { API_VERSION_HEADER } from '@template/shared/utils/apiVersionHeader';
 import { app as productionApp } from '#/app';
 import { validationDefaultHook } from '#/lib/openapi/validationDefaultHook';
 import { actionRoute, readRoute } from '#/lib/routeTemplates';
@@ -77,6 +78,7 @@ describe('validationDefaultHook', () => {
     expect(body).toMatchObject({ error: 'VALIDATION_ERROR', message: 'Validation failed' });
     expect(Object.keys(body.fieldErrors ?? {}).length).toBeGreaterThan(0);
     expect(response.headers.get('request-id')).toBe(body.requestId);
+    expect(response.headers.get(API_VERSION_HEADER)).toBeTruthy();
   });
 
   it('answers a body validation failure with the 422 envelope', async () => {

@@ -31,11 +31,7 @@ export const findOrCreateIntegrationFamilyIdToJoin = async (
       ...polymorphicFkColumns('IntegrationFamily', 'ownerModel', integration.ownerModel),
     ]),
   } as Pick<IntegrationFamily, 'key' | 'ownerModel'>;
-  const families = await db.findForUpdate<Pick<IntegrationFamily, 'id'>>(
-    'IntegrationFamily',
-    owner,
-    { upserting: true },
-  );
+  const families = await db.findForUpdate('IntegrationFamily', owner, { upserting: true });
   const [only, ...others] = families;
   if (others.length)
     throw makeError({

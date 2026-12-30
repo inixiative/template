@@ -328,10 +328,7 @@ An option may carry an `icon` (text, such as an emoji, drawn before the label) a
 
 ```typescript
 const [search, setSearch] = useState('');
-const contactsQuery = {
-  queryKey: adminContactReadManyQueryKey({ query: { search } }),
-  queryFn: apiQuery(adminContactReadMany<true>),
-};
+const contactsQuery = apiQueryOptions(sdk.admin.contact.readMany, { query: { search } });
 const contacts = useLoadedData(contactsQuery);
 
 <SearchableSelect

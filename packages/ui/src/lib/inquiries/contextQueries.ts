@@ -4,67 +4,32 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import {
-  meReceivedManyInquiries,
-  meReceivedManyInquiriesQueryKey,
-  meSentManyInquiries,
-  meSentManyInquiriesQueryKey,
-  organizationReceivedManyInquiries,
-  organizationReceivedManyInquiriesQueryKey,
-  organizationSentManyInquiries,
-  organizationSentManyInquiriesQueryKey,
-  spaceReceivedManyInquiries,
-  spaceReceivedManyInquiriesQueryKey,
-  spaceSentManyInquiries,
-  spaceSentManyInquiriesQueryKey,
-} from '@template/sdk';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { sdk } from '@template/sdk';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
-import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 
 type InquiryQueryParams = { query?: Record<string, unknown> };
 
-export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>()({
-  user: (_args, params) =>
-    inquiryQuery({
-      queryKey: meSentManyInquiriesQueryKey({ query: params?.query }),
-      queryFn: apiQuery(meSentManyInquiries<true>),
-    }),
-  organization: ({ organization }, params) =>
-    inquiryQuery({
-      queryKey: organizationSentManyInquiriesQueryKey({
-        path: { id: organization.id },
-        query: params?.query,
-      }),
-      queryFn: apiQuery(organizationSentManyInquiries<true>),
-    }),
-  space: ({ space }, params) =>
-    inquiryQuery({
-      queryKey: spaceSentManyInquiriesQueryKey({ path: { id: space.id }, query: params?.query }),
-      queryFn: apiQuery(spaceSentManyInquiries<true>),
-    }),
-});
+const buildInquiryContextQuery = (
+  direction: 'sentMany' | 'receivedMany',
+  context: TenantContext,
+  params?: InquiryQueryParams,
+) => {
+  const { module, path } = ownerOperationTarget(context);
+  return inquiryQuery(
+    apiQueryOptions(
+      sdk[module].inquiry[direction],
+      path ? { path, query: params?.query } : { query: params?.query },
+    ),
+  );
+};
 
-export const receivedInquiryContextQueries = makeContextQueries<InquiryQueryParams>()({
-  user: (_args, params) =>
-    inquiryQuery({
-      queryKey: meReceivedManyInquiriesQueryKey({ query: params?.query }),
-      queryFn: apiQuery(meReceivedManyInquiries<true>),
-    }),
-  organization: ({ organization }, params) =>
-    inquiryQuery({
-      queryKey: organizationReceivedManyInquiriesQueryKey({
-        path: { id: organization.id },
-        query: params?.query,
-      }),
-      queryFn: apiQuery(organizationReceivedManyInquiries<true>),
-    }),
-  space: ({ space }, params) =>
-    inquiryQuery({
-      queryKey: spaceReceivedManyInquiriesQueryKey({
-        path: { id: space.id },
-        query: params?.query,
-      }),
-      queryFn: apiQuery(spaceReceivedManyInquiries<true>),
-    }),
-});
+export const sentInquiryContextQueries = (context: TenantContext, params?: InquiryQueryParams) =>
+  buildInquiryContextQuery('sentMany', context, params);
+
+export const receivedInquiryContextQueries = (
+  context: TenantContext,
+  params?: InquiryQueryParams,
+) => buildInquiryContextQuery('receivedMany', context, params);

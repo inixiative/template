@@ -300,5 +300,49 @@ describe('mutationLifeCycle', () => {
         }),
       ).rejects.toThrow('Hook error');
     });
+
+    it('infers model row and action args for single-model registrations', async () => {
+      const seenEmails: string[] = [];
+
+      registerDbHook(
+        'test-hook-typed-single',
+        'User',
+        HookTiming.after,
+        [DbAction.update],
+        async ({ previous, result }) => {
+          if (previous?.email) seenEmails.push(previous.email);
+          if (result?.email) seenEmails.push(result.email);
+        },
+      );
+
+      registerDbHook(
+        'test-hook-typed-many',
+        'User',
+        HookTiming.after,
+        [DbAction.createManyAndReturn],
+        async ({ result }) => {
+          for (const user of result ?? []) seenEmails.push(user.email);
+        },
+      );
+
+      await executeHooks(HookTiming.after, {
+        model: 'User',
+        operation: 'update',
+        action: DbAction.update,
+        args: { where: { id: 'u1' }, data: { email: 'new@example.com' } },
+        previous: { id: 'u1', email: 'old@example.com' },
+        result: { id: 'u1', email: 'new@example.com' },
+      });
+
+      await executeHooks(HookTiming.after, {
+        model: 'User',
+        operation: 'createManyAndReturn',
+        action: DbAction.createManyAndReturn,
+        args: { data: [{ email: 'batch@example.com' }] },
+        result: [{ id: 'u2', email: 'batch@example.com' }],
+      });
+
+      expect(seenEmails).toEqual(['old@example.com', 'new@example.com', 'batch@example.com']);
+    });
   });
 });

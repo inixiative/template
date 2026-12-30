@@ -9,7 +9,7 @@ import type { TwoFactor } from '@template/db/generated/client/client';
 
 export const ensureTwoFactorRow = async (userId: string): Promise<TwoFactor> => {
   const [locked] = await db.withDeleted(() =>
-    db.findForUpdate<TwoFactor>('TwoFactor', { userId }, { upserting: true }),
+    db.findForUpdate('TwoFactor', { userId }, { upserting: true }),
   );
   if (locked && locked.deletedAt == null) return locked;
   if (locked) {

@@ -24,7 +24,7 @@ export const transferSpace = async ({
   slug: requestedSlug,
 }: TransferSpaceParams): Promise<Space> =>
   db.txn(async () => {
-    const [space] = await db.findForUpdate<Space>('Space', { id: spaceId }, { changesKey: true });
+    const [space] = await db.findForUpdate('Space', { id: spaceId }, { changesKey: true });
     if (!space) throw makeError({ status: 404, message: 'The space being transferred is gone' });
 
     const slug = requestedSlug ?? space.slug;

@@ -84,7 +84,7 @@ export const upsertResourceSettings = async (
         key: item.key,
       };
 
-      const locked = await db.findForUpdate<Setting>('Setting', whereKey, { upserting: true });
+      const locked = await db.findForUpdate('Setting', whereKey, { upserting: true });
       const notDeleted = locked.find((row) => row.deletedAt === null);
 
       const resolvedDisabled = item.disabled ?? (notDeleted?.disabled ? false : undefined);

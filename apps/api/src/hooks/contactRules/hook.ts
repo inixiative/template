@@ -1,11 +1,4 @@
-import {
-  DbAction,
-  type HookOptions,
-  HookTiming,
-  type Prisma,
-  registerDbHook,
-  type SingleAction,
-} from '@template/db';
+import { DbAction, HookTiming, type Prisma, registerDbHook } from '@template/db';
 import { ContactRegistry } from '@template/shared/contact';
 import { castArray } from '@template/shared/utils/castArray';
 import { normalizeContactValue } from '#/hooks/contactRules/normalizeContactValue';
@@ -66,14 +59,6 @@ const processContactRow = async (row: ContactRow): Promise<void> => {
   // all flow through that hook automatically. Nothing for us to do here.
 };
 
-// Returns a contact row from createMany / create args (data: T | T[] form).
-const extractCreateRows = (args: unknown): ContactRow[] => {
-  if (!args || typeof args !== 'object') return [];
-  const a = args as Record<string, unknown>;
-  if (a.data === undefined) return [];
-  return castArray(a.data) as ContactRow[];
-};
-
 const mirrorComputed = (target: ContactRow, source: ContactRow): void => {
   if (source.valueKey !== undefined) target.valueKey = source.valueKey;
   if (source.value !== undefined && target.value !== undefined) target.value = source.value;
@@ -87,7 +72,7 @@ export const registerContactRulesHook = () => {
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ args }) => {
-      for (const row of extractCreateRows(args)) await processContactRow(row);
+      for (const row of castArray(args.data) as ContactRow[]) await processContactRow(row);
     },
   );
 
@@ -100,16 +85,12 @@ export const registerContactRulesHook = () => {
     'Contact',
     HookTiming.before,
     [DbAction.upsert],
-    async (options) => {
-      const { args, previous } = options as HookOptions & { action: SingleAction };
-      if (!args || typeof args !== 'object') return;
-      const a = args as Record<string, unknown>;
-      const create = a.create as ContactRow | undefined;
-      const update = a.update as ContactRow | undefined;
+    async ({ args, previous }) => {
+      const create = args.create as ContactRow | undefined;
+      const update = args.update as ContactRow | undefined;
       if (create) await processContactRow(create);
       if (update) {
-        const prev = previous as ContactRow | undefined;
-        const merged: ContactRow = { ...(prev ?? {}), ...update };
+        const merged: ContactRow = { ...(previous ?? {}), ...update };
         await processContactRow(merged);
         mirrorComputed(update, merged);
       }
@@ -124,15 +105,12 @@ export const registerContactRulesHook = () => {
     HookTiming.before,
     [DbAction.update, DbAction.updateManyAndReturn],
     async (options) => {
-      const { args, previous } = options as HookOptions & { action: SingleAction };
-      if (!args || typeof args !== 'object') return;
-      const a = args as Record<string, unknown>;
-      const data = a.data as ContactRow | undefined;
+      const data = options.args.data as ContactRow | undefined;
       if (!data) return;
       // Metadata-only updates (e.g. deliverability) don't touch value/type/subtype — nothing to
       // validate or normalize, and re-parsing a stale stored value here would throw spuriously.
       if (data.value === undefined && data.type === undefined && data.subtype === undefined) return;
-      const prev = previous as ContactRow | undefined;
+      const prev = options.action === DbAction.update ? options.previous : undefined;
       const merged: ContactRow = { ...(prev ?? {}), ...data };
       await processContactRow(merged);
       mirrorComputed(data, merged);

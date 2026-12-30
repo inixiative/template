@@ -4,14 +4,8 @@
  * @partOf feature:project, primitive:ui
  * @uses primitive:sdk
  */
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  type OrganizationReadManyUsersResponse,
-  organizationReadManyUsers,
-  organizationReadManyUsersQueryKey,
-  organizationUserCreateManyEntitlements,
-  organizationUserDeleteManyEntitlements,
-} from '@template/sdk';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type OrganizationReadManyUsersResponse, sdk } from '@template/sdk';
 import {
   Button,
   Card,
@@ -26,7 +20,7 @@ import {
 } from '@template/ui/components/primitives';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { describeError } from '@template/ui/lib/describeError';
 import { compact, partition } from 'es-toolkit';
 import { useState } from 'react';
@@ -44,12 +38,7 @@ export const ProjectMembersCard = ({ projectId, organizationId }: ProjectMembers
   const [selectedId, setSelectedId] = useState('');
   const path = { id: organizationId };
   const query = { pageSize: 1000 };
-  const membersQuery = queryOptions({
-    queryKey: organizationReadManyUsersQueryKey({ path, query }),
-    queryFn: apiQuery((opts: Parameters<typeof organizationReadManyUsers>[0]) =>
-      organizationReadManyUsers({ ...opts, path, query, throwOnError: true }),
-    ),
-  });
+  const membersQuery = apiQueryOptions(sdk.organization.user.readMany, { path, query });
 
   const projectEntitlementIdsOf = ({ organizationUser }: Member) =>
     organizationUser.targetEntitlements
@@ -65,11 +54,11 @@ export const ProjectMembersCard = ({ projectId, organizationId }: ProjectMembers
       .map(({ id }) => id);
 
   const refreshMembers = () =>
-    queryClient.invalidateQueries({ queryKey: organizationReadManyUsersQueryKey({ path }) });
+    queryClient.invalidateQueries({ queryKey: sdk.organization.user.readMany.queryKey({ path }) });
 
   const addMutation = useMutation({
     mutationFn: (organizationUserId: string) =>
-      apiMutation(organizationUserCreateManyEntitlements<true>)({
+      apiMutation(sdk.organizationUser.entitlement.createMany)({
         path: { id: organizationUserId },
         body: [
           {
@@ -88,7 +77,7 @@ export const ProjectMembersCard = ({ projectId, organizationId }: ProjectMembers
   });
   const removeMutation = useMutation({
     mutationFn: (member: Member) =>
-      apiMutation(organizationUserDeleteManyEntitlements<true>)({
+      apiMutation(sdk.organizationUser.entitlement.deleteMany)({
         path: { id: member.organizationUser.id },
         body: projectEntitlementIdsOf(member),
         throwOnError: true,

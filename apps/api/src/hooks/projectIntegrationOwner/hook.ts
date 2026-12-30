@@ -19,11 +19,7 @@ export const registerProjectIntegrationOwnerHook = () => {
     HookTiming.before,
     CREATE_ACTIONS,
     async ({ args }) => {
-      await validateProjectIntegrationOwner(
-        castArray(
-          (args as { data: ProjectIntegrationCreateRow | ProjectIntegrationCreateRow[] }).data,
-        ),
-      );
+      await validateProjectIntegrationOwner(castArray(args.data) as ProjectIntegrationCreateRow[]);
     },
   );
 
@@ -33,8 +29,8 @@ export const registerProjectIntegrationOwnerHook = () => {
     HookTiming.before,
     [DbAction.upsert],
     async ({ args }) => {
-      const { create } = args as { create?: ProjectIntegrationCreateRow };
-      if (create) await validateProjectIntegrationOwner([create]);
+      if (args.create)
+        await validateProjectIntegrationOwner([args.create as ProjectIntegrationCreateRow]);
     },
   );
 };

@@ -4,34 +4,21 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
-import type { QueryKey } from '@tanstack/react-query';
 import {
   type AdminCommunicationLogReadManyResponses,
-  adminCommunicationLogReadMany,
-  adminCommunicationLogReadManyQueryKey,
   type CommunicationLogReadLensData,
-  communicationLogReadLens,
-  communicationLogReadLensQueryKey,
   type MeReadManyCommunicationLogsResponse,
-  meReadManyCommunicationLogs,
-  meReadManyCommunicationLogsQueryKey,
-  organizationReadManyCommunicationLogs,
-  organizationReadManyCommunicationLogsQueryKey,
-  organizationUserReadManyCommunicationLogs,
-  organizationUserReadManyCommunicationLogsQueryKey,
-  spaceReadManyCommunicationLogs,
-  spaceReadManyCommunicationLogsQueryKey,
-  spaceUserReadManyCommunicationLogs,
-  spaceUserReadManyCommunicationLogsQueryKey,
+  sdk,
 } from '@template/sdk';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import {
-  contextTypeToOwnerModel,
+  authenticatedContextToOwnerColumns,
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { type NormalizedLensData, normalizeLens } from '@template/ui/lib/email/normalizeLens';
-import { makeContextQueries, type QuerySlot } from '@template/ui/lib/makeContextQueries';
-import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import { useAppStore } from '@template/ui/store';
+import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
 export type ListedCommunicationLog = AdminCommunicationLogReadManyResponses[200]['data'][number];
 
@@ -45,78 +32,44 @@ export type CommunicationLogQueries = {
 
 const communicationLogReadLensSlot = (
   query: CommunicationLogReadLensData['query'],
-): QuerySlot<CommunicationLogLensData> => ({
-  queryKey: communicationLogReadLensQueryKey({ query }),
-  queryFn: async (ctx) => normalizeLens((await apiQuery(communicationLogReadLens<true>)(ctx)).data),
-});
+): QuerySlot<CommunicationLogLensData> => {
+  const slot = apiQueryOptions(sdk.communicationLog.readLens, { query });
+  return {
+    queryKey: slot.queryKey,
+    queryFn: async (ctx) => normalizeLens((await slot.queryFn(ctx)).data),
+  };
+};
 
-const buildCommunicationLogQueries = (
-  operationId: string,
-  listQueryKey: QueryKey,
-  listQueryFn: QuerySlot<MeReadManyCommunicationLogsResponse>['queryFn'],
-  lensQuery: CommunicationLogReadLensData['query'],
-): CommunicationLogQueries => ({
-  operationId,
-  list: { queryKey: listQueryKey, queryFn: listQueryFn },
-  readLens: communicationLogReadLensSlot(lensQuery),
-});
+const OPERATION_ID_BY_MODULE = {
+  me: 'meReadManyCommunicationLogs',
+  organization: 'organizationReadManyCommunicationLogs',
+  organizationUser: 'organizationUserReadManyCommunicationLogs',
+  space: 'spaceReadManyCommunicationLogs',
+  spaceUser: 'spaceUserReadManyCommunicationLogs',
+} as const;
 
-export const adminCommunicationLogQueries: CommunicationLogQueries = buildCommunicationLogQueries(
-  'adminCommunicationLogReadMany',
-  adminCommunicationLogReadManyQueryKey(),
-  apiQuery(adminCommunicationLogReadMany<true>),
-  { ownerModel: 'platform' },
-);
+export const adminCommunicationLogQueries: CommunicationLogQueries = {
+  operationId: 'adminCommunicationLogReadMany',
+  list: apiQueryOptions(sdk.admin.communicationLog.readMany),
+  readLens: communicationLogReadLensSlot({ ownerModel: 'platform' }),
+};
 
-export const communicationLogQueries = makeContextQueries<{
-  ownerModel?: OwnerModel;
-}>()<CommunicationLogQueries>({
-  user: ({ user }, options) => {
-    contextTypeToOwnerModel('user', options?.ownerModel);
-    return buildCommunicationLogQueries(
-      'meReadManyCommunicationLogs',
-      meReadManyCommunicationLogsQueryKey(),
-      apiQuery(meReadManyCommunicationLogs<true>),
-      { ownerModel: 'User', userId: user.id },
-    );
-  },
-  organization: ({ organization }, options) => {
-    if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
-      return buildCommunicationLogQueries(
-        'organizationReadManyCommunicationLogs',
-        organizationReadManyCommunicationLogsQueryKey({ path: { id: organization.id } }),
-        apiQuery(organizationReadManyCommunicationLogs<true>),
-        { ownerModel: 'Organization', organizationId: organization.id },
-      );
-    }
-    const member = myOrganizationUser(organization.id);
-    return buildCommunicationLogQueries(
-      'organizationUserReadManyCommunicationLogs',
-      organizationUserReadManyCommunicationLogsQueryKey({ path: { id: member.id } }),
-      apiQuery(organizationUserReadManyCommunicationLogs<true>),
-      { ownerModel: 'OrganizationUser', organizationId: organization.id, userId: member.userId },
-    );
-  },
-  space: ({ space }, options) => {
-    if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
-      return buildCommunicationLogQueries(
-        'spaceReadManyCommunicationLogs',
-        spaceReadManyCommunicationLogsQueryKey({ path: { id: space.id } }),
-        apiQuery(spaceReadManyCommunicationLogs<true>),
-        { ownerModel: 'Space', organizationId: space.organizationId, spaceId: space.id },
-      );
-    }
-    const member = mySpaceUser(space.id);
-    return buildCommunicationLogQueries(
-      'spaceUserReadManyCommunicationLogs',
-      spaceUserReadManyCommunicationLogsQueryKey({ path: { id: member.id } }),
-      apiQuery(spaceUserReadManyCommunicationLogs<true>),
-      {
-        ownerModel: 'SpaceUser',
-        organizationId: space.organizationId,
-        spaceId: space.id,
-        userId: member.userId,
-      },
-    );
-  },
-});
+export const communicationLogQueries = (
+  context: AuthenticatedContext,
+  options?: { ownerModel?: OwnerModel },
+): CommunicationLogQueries => {
+  const { module, ownerModel, path } = ownerOperationTarget(context, options?.ownerModel);
+  const boundPath = path ? { path } : undefined;
+  const userId = useAppStore.getState().auth.user?.id ?? null;
+  const ownerColumns = authenticatedContextToOwnerColumns(context, userId, ownerModel);
+  return {
+    operationId: OPERATION_ID_BY_MODULE[module],
+    list: apiQueryOptions(sdk[module].communicationLog.readMany, boundPath),
+    readLens: communicationLogReadLensSlot({
+      ownerModel: ownerColumns.ownerModel,
+      ...(ownerColumns.userId ? { userId: ownerColumns.userId } : {}),
+      ...(ownerColumns.organizationId ? { organizationId: ownerColumns.organizationId } : {}),
+      ...(ownerColumns.spaceId ? { spaceId: ownerColumns.spaceId } : {}),
+    }),
+  };
+};

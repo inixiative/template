@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { spaceCreateInquiry } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import type { UpdateSpaceContent } from '@template/shared/inquiry';
 import {
   Button,
@@ -60,7 +60,7 @@ export const SpaceUpdateInquiryPage = () => {
           targetOrganizationId: '',
         },
         call: () =>
-          apiMutation(spaceCreateInquiry<true>)({
+          apiMutation(sdk.space.inquiry.create)({
             path: { id: spaceId },
             body: {
               type: 'updateSpace',

@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz, infrastructure:prisma
  */
 import { db, type Prisma } from '@template/db';
-import type { IntegrationResource } from '@template/db/generated/client/client';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { assertTransition } from '#/lib/permissions/assertTransition';
@@ -26,7 +25,7 @@ export const integrationCreateIntegrationResourceController = makeController(
     const fields = { ...body, metadata: metadata as Prisma.InputJsonValue };
     const resource = await db.txn(async () => {
       const [existing] = await db.withDeleted(() =>
-        db.findForUpdate<IntegrationResource>('IntegrationResource', key, { upserting: true }),
+        db.findForUpdate('IntegrationResource', key, { upserting: true }),
       );
       const registering = {
         ...fields,

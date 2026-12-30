@@ -3,6 +3,8 @@
  * @kind middleware
  * @uses infrastructure:env, primitive:errors
  */
+
+import { API_VERSION_HEADER } from '@template/shared/utils/apiVersionHeader';
 import { appUrls } from '@template/shared/utils/appUrls';
 import { exactHttpOrigin } from '@template/shared/utils/exactHttpOrigin';
 import { uniq } from 'es-toolkit';
@@ -103,6 +105,6 @@ export const corsMiddleware = cors({
     'traceparent',
     'tracestate',
   ],
-  exposeHeaders: ['request-id', 'traceparent'],
+  exposeHeaders: ['request-id', 'traceparent', API_VERSION_HEADER],
   credentials: true,
 });

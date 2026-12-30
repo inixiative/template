@@ -71,11 +71,7 @@ const assertSlugsAvailable = async (bySlug: Record<string, TemplateWrite[]>): Pr
     // Fence every slug in the batch under its single-row Redis key and lock all existing rows
     // (live and soft-deleted) in one ordered SELECT ... FOR NO KEY UPDATE.
     const locked = await db.withDeleted(() =>
-      db.findForUpdate<EmailTemplate>(
-        'EmailTemplate',
-        { slug: { in: slugChunk } },
-        { upserting: true },
-      ),
+      db.findForUpdate('EmailTemplate', { slug: { in: slugChunk } }, { upserting: true }),
     );
     const lockedBySlug = groupBy(locked, (row) => row.slug);
 
@@ -98,7 +94,7 @@ const assertSlugsAvailable = async (bySlug: Record<string, TemplateWrite[]>): Pr
 };
 
 export const registerEmailTemplateSlugReservationHook = () => {
-  registerDbHook<EmailTemplate>(
+  registerDbHook(
     'emailTemplateSlugReservation',
     'EmailTemplate',
     HookTiming.before,

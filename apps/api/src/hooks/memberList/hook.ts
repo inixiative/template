@@ -58,37 +58,8 @@ const emitMembersChanged = async (changes: MemberListChange[]) => {
 const collectChange = (change: MemberListChange) =>
   db.onCommitCollect('memberList', change, emitMembersChanged);
 
-const changedRows = (options: HookOptions): HookRow[] =>
+const changedRows = <T extends HookRow & { id?: string }>(options: HookOptions<T>): T[] =>
   changedPairs(options, { skipNoOp: true }).flatMap(({ result }) => (result ? [result] : []));
-
-const collectChangedOrganizationUsers = async (options: HookOptions) => {
-  for (const row of changedRows(options))
-    collectChange({ organizationId: row.organizationId as string });
-};
-
-const collectChangedSpaceUsers = async (options: HookOptions) => {
-  for (const row of changedRows(options)) collectChange({ spaceId: row.spaceId as string });
-};
-
-const collectChangedMemberEntitlements = async (options: HookOptions) => {
-  for (const row of changedRows(options)) {
-    if (row.targetModel === EntitlementTargetModel.OrganizationUser)
-      collectChange({ organizationId: row.targetOrganizationId as string });
-    if (row.targetModel === EntitlementTargetModel.SpaceUser)
-      collectChange({ spaceId: row.targetSpaceId as string });
-  }
-};
-
-// why: a space's organization reaches its members' rows by ON UPDATE CASCADE, which no hook sees.
-const collectTransferredSpaces = async (options: HookOptions) => {
-  for (const { previous, result } of changedPairs(options))
-    if (previous && result && previous.organizationId !== result.organizationId)
-      collectChange({ spaceId: result.id });
-};
-
-const collectChangedUsers = async (options: HookOptions) => {
-  for (const row of changedRows(options)) collectChange({ userId: row.id as string });
-};
 
 export const registerMemberListHook = () => {
   registerDbHook(
@@ -96,34 +67,52 @@ export const registerMemberListHook = () => {
     'OrganizationUser',
     HookTiming.after,
     WRITE_ACTIONS,
-    collectChangedOrganizationUsers,
+    async (options) => {
+      for (const row of changedRows(options)) collectChange({ organizationId: row.organizationId });
+    },
   );
   registerDbHook(
     'memberList:spaceUser',
     'SpaceUser',
     HookTiming.after,
     WRITE_ACTIONS,
-    collectChangedSpaceUsers,
+    async (options) => {
+      for (const row of changedRows(options)) collectChange({ spaceId: row.spaceId });
+    },
   );
   registerDbHook(
     'memberList:entitlement',
     'Entitlement',
     HookTiming.after,
     WRITE_ACTIONS,
-    collectChangedMemberEntitlements,
+    async (options) => {
+      for (const row of changedRows(options)) {
+        if (row.targetModel === EntitlementTargetModel.OrganizationUser && row.targetOrganizationId)
+          collectChange({ organizationId: row.targetOrganizationId });
+        if (row.targetModel === EntitlementTargetModel.SpaceUser && row.targetSpaceId)
+          collectChange({ spaceId: row.targetSpaceId });
+      }
+    },
   );
+  // why: a space's organization reaches its members' rows by ON UPDATE CASCADE, which no hook sees.
   registerDbHook(
     'memberList:space',
     'Space',
     HookTiming.after,
     UPDATE_AND_UPSERT_ACTIONS,
-    collectTransferredSpaces,
+    async (options) => {
+      for (const { previous, result } of changedPairs(options))
+        if (previous && result && previous.organizationId !== result.organizationId)
+          collectChange({ spaceId: result.id });
+    },
   );
   registerDbHook(
     'memberList:user',
     'User',
     HookTiming.after,
     UPDATE_AND_UPSERT_ACTIONS,
-    collectChangedUsers,
+    async (options) => {
+      for (const row of changedRows(options)) collectChange({ userId: row.id });
+    },
   );
 };

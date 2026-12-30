@@ -15,7 +15,7 @@ export const integrationResourceCreateBodySchema = IntegrationResourceScalarInpu
   integrationId: true,
   status: true,
 }).extend({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().min(1).max(120),
   kind: z.string().min(1).max(80),
   externalId: z
     .string()

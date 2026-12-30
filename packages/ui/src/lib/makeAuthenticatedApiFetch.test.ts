@@ -203,7 +203,7 @@ describe('api transport wrappers', () => {
     }));
 
     const sdkFn = mock(async (opts: SdkOpts) => opts);
-    const queryFn = apiQuery(sdkFn);
+    const queryFn = apiQuery({ fn: sdkFn });
 
     await queryFn({
       queryKey: [
@@ -237,7 +237,7 @@ describe('api transport wrappers', () => {
     }));
 
     const sdkFn = mock(async (opts: SdkOpts) => opts);
-    const mutationFn = apiMutation(sdkFn);
+    const mutationFn = apiMutation({ fn: sdkFn });
 
     await mutationFn({
       path: { id: 'org-user-123' },

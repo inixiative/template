@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { HookTiming, registerDbHook } from '@template/db';
-import type { ProjectIntegrationResource } from '@template/db/generated/client/client';
 import { changedPairs, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import {
   type ProjectIntegrationResourceCheckRow,
@@ -22,7 +21,7 @@ export const registerProjectIntegrationResourceHook = () => {
       const toValidate: ProjectIntegrationResourceCheckRow[] = [];
 
       for (const pair of changedPairs(options)) {
-        const written = pair.result as ProjectIntegrationResource | undefined;
+        const written = pair.result;
         if (!written || written.deletedAt !== null) continue;
         toValidate.push({
           projectId: written.projectId,

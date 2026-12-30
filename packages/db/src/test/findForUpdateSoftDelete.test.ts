@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
-import type { IntegrationResource } from '@template/db/generated/client/client';
 import {
   createIntegration,
   createIntegrationResource,
@@ -14,8 +13,7 @@ const createResource = async () => {
   return createIntegrationResource({}, { integration });
 };
 
-const lockResource = (id: string) =>
-  db.txn(() => db.findForUpdate<IntegrationResource>('IntegrationResource', { id }));
+const lockResource = (id: string) => db.txn(() => db.findForUpdate('IntegrationResource', { id }));
 
 describe('db.findForUpdate on a soft-delete model', () => {
   afterEach(async () => {
@@ -43,9 +41,7 @@ describe('db.findForUpdate on a soft-delete model', () => {
 
     expect(await db.withDeleted(() => lockResource(removed.id))).toHaveLength(1);
     const lockDeleted = () =>
-      db.txn(() =>
-        db.findForUpdate<IntegrationResource>('IntegrationResource', { id: removed.id, deletedAt }),
-      );
+      db.txn(() => db.findForUpdate('IntegrationResource', { id: removed.id, deletedAt }));
     expect(await lockDeleted()).toEqual([]);
     expect(await db.withDeleted(lockDeleted)).toHaveLength(1);
   });
@@ -107,7 +103,7 @@ describe('db.findForUpdate on a soft-delete model', () => {
     const { entity: notDeleted } = await createResource();
     expect(
       await db.txn(() =>
-        db.findForUpdate<IntegrationResource>('IntegrationResource', {
+        db.findForUpdate('IntegrationResource', {
           id: notDeleted.id,
           deletedAt: null,
         }),

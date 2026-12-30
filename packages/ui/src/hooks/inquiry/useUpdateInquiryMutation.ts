@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { inquiryUpdate } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import { useOptimisticMutation } from '@template/ui/hooks/useOptimisticMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import type { InquiryMeta } from '@template/ui/lib/inquiries/queryKeys';
@@ -18,7 +18,7 @@ type UpdateVars = {
 export const useUpdateInquiryMutation = () => {
   return useOptimisticMutation<unknown, Error, UpdateVars>({
     mutationFn: ({ inquiry, body }: UpdateVars) =>
-      apiMutation(inquiryUpdate<true>)({
+      apiMutation(sdk.inquiry.update)({
         path: { id: inquiry.id },
         body: { ...body, expectedUpdatedAt: inquiry.updatedAt },
       }),

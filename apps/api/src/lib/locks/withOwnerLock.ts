@@ -4,7 +4,7 @@
  * @partOf mutex
  * @uses infrastructure:redis
  */
-import { db, makeLock } from '@template/db';
+import { db } from '@template/db';
 import { makeError } from '#/lib/errors';
 
 // One scope per owner-wide invariant that row locks cannot protect. `rules` is the first: an
@@ -30,10 +30,9 @@ export const OWNER_LOCK_WAIT_MS = 3_000;
  * the lock, so the second waits for the first to commit, then validates against the graph the first
  * wrote. Other owners, and writes outside the scope, never wait.
  *
- * The lock is held until the writes made under it commit. Outside a transaction it is taken before
- * `fn` opens its own and released when `fn` returns, and it is not re-entrant. Inside one (a
- * `transactionAll` batch's sub-request), `fn`'s writes commit with that transaction, so the lock
- * goes through `db.withLockUntilSettled` and drops when the transaction settles
+ * The lock is held until the writes made under it commit through `db.withLock`: outside a
+ * transaction it is released when `fn` returns (not re-entrant), and inside one (a
+ * `transactionAll` batch's sub-request) it stays held until the transaction settles
  * (docs/claude/DATABASE.md).
  *
  * Waiting longer than `waitMs` ends in a 409 with a retry message rather than a hung request; these
@@ -59,13 +58,5 @@ export const withOwnerLock = async <T>(
       }),
   };
 
-  if (db.isInTxn()) return db.withLockUntilSettled(lockOptions, fn, acquireOptions);
-
-  const lock = makeLock(lockOptions);
-  await lock.acquire(acquireOptions);
-  try {
-    return await fn();
-  } finally {
-    await lock.release();
-  }
+  return db.withLock(lockOptions, fn, acquireOptions);
 };

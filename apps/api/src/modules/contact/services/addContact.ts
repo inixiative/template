@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma
  */
 import { db, Prisma } from '@template/db';
-import type { Contact } from '@template/db/generated/client/client';
 import { CommunicationKind, type ContactType } from '@template/db/generated/client/enums';
 import { normalizeContactValue } from '#/hooks/contactRules/normalizeContactValue';
 import { makeError } from '#/lib/errors';
@@ -48,11 +47,7 @@ export const addContact = async <B extends ContactCreateBody>(owner: ContactOwne
   const { valueKey } = normalizeContactValue(body.type, body.value);
   return db.txn(async () => {
     const [existing] = await db.withDeleted(() =>
-      db.findForUpdate<Contact>(
-        'Contact',
-        { ...owner, type: body.type, valueKey },
-        { upserting: true },
-      ),
+      db.findForUpdate('Contact', { ...owner, type: body.type, valueKey }, { upserting: true }),
     );
     if (existing && !existing.deletedAt)
       throw makeError({ status: 409, message: 'This contact already exists' });

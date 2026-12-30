@@ -10,7 +10,7 @@ import { adminCommunicationLogQueries } from '@template/ui/lib/email/communicati
 export const EmailLogPage = () => (
   <Page
     title="Email log"
-    description="Every outbound communication across the platform, newest first, with its status and any error."
+    description="Every message across the platform, newest first, with its status and any error."
   >
     <CommunicationLogTable queries={adminCommunicationLogQueries} />
   </Page>

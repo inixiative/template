@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { inquiryResolve } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import { useInquiryResolutionEffects } from '@template/ui/hooks/inquiry/useInquiryResolutionEffects';
 import { useOptimisticMutation } from '@template/ui/hooks/useOptimisticMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -22,7 +22,7 @@ export const useResolveInquiryMutation = () => {
 
   return useOptimisticMutation<unknown, Error, ResolveVars>({
     mutationFn: ({ inquiry, status, resolution }: ResolveVars) =>
-      apiMutation(inquiryResolve<true>)({
+      apiMutation(sdk.inquiry.resolve)({
         path: { id: inquiry.id },
         body: { ...resolution, status, expectedUpdatedAt: inquiry.updatedAt },
       }),

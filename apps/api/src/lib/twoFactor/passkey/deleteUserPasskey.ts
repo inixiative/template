@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { db } from '@template/db';
-import type { TwoFactor } from '@template/db/generated/client/client';
 import { makeError } from '#/lib/errors';
 import { isTwoFactorRequired } from '#/lib/twoFactor/isTwoFactorRequired';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
@@ -16,7 +15,7 @@ export const deleteUserPasskey = async (
   options?: { allowRemovingLastFactor?: boolean },
 ): Promise<void> => {
   await db.txn(async () => {
-    const [row] = await db.findForUpdate<TwoFactor>('TwoFactor', { userId }, { upserting: true });
+    const [row] = await db.findForUpdate('TwoFactor', { userId }, { upserting: true });
     const passkey = await db.passkey.findFirst({ where: { id: passkeyId, userId } });
     if (!passkey) throw makeError({ status: 404, message: 'Passkey not found' });
 

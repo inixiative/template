@@ -4,26 +4,15 @@
  * @partOf primitive:ui
  * @uses none
  */
+import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
+import { buildIntegrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
+import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 
-import {
-  contextTypeToOwnerModel,
-  type OwnerModel,
-} from '@template/ui/lib/authenticatedContextToOwner';
-import { integrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
-import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
-import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
-
-export const integrationContextQueries = makeContextQueries<{ ownerModel?: OwnerModel }>()({
-  user: (_args, options) => {
-    contextTypeToOwnerModel('user', options?.ownerModel);
-    return integrationOwnerQueries.User();
-  },
-  organization: ({ organization }, options) =>
-    contextTypeToOwnerModel('organization', options?.ownerModel) === 'OrganizationUser'
-      ? integrationOwnerQueries.OrganizationUser(myOrganizationUser(organization.id).id)
-      : integrationOwnerQueries.Organization(organization.id),
-  space: ({ space }, options) =>
-    contextTypeToOwnerModel('space', options?.ownerModel) === 'SpaceUser'
-      ? integrationOwnerQueries.SpaceUser(mySpaceUser(space.id).id)
-      : integrationOwnerQueries.Space(space.id),
-});
+export const integrationContextQueries = (
+  context: TenantContext,
+  options?: { ownerModel?: OwnerModel },
+) => {
+  const { ownerModel, module, path } = ownerOperationTarget(context, options?.ownerModel);
+  return buildIntegrationOwnerQueries(ownerModel, module, path);
+};

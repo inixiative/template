@@ -6,94 +6,41 @@
  */
 import type { QueryKey } from '@tanstack/react-query';
 import type { IntegrationOwnerModel } from '@template/db';
-import {
-  integrationDelete,
-  type MeReadManyIntegrationsData,
-  meCreateIntegration,
-  meReadManyIntegrations,
-  meReadManyIntegrationsQueryKey,
-  organizationCreateIntegration,
-  organizationReadManyIntegrations,
-  organizationReadManyIntegrationsQueryKey,
-  organizationUserCreateIntegration,
-  organizationUserReadManyIntegrations,
-  organizationUserReadManyIntegrationsQueryKey,
-  spaceCreateIntegration,
-  spaceReadManyIntegrations,
-  spaceReadManyIntegrationsQueryKey,
-  spaceUserCreateIntegration,
-  spaceUserReadManyIntegrations,
-  spaceUserReadManyIntegrationsQueryKey,
-} from '@template/sdk';
+import { type MeReadManyIntegrationsData, sdk } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { mutation } from '@template/ui/lib/makeContextQueries';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
+import type { OwnerModule } from '@template/ui/lib/ownerOperationTarget';
 
 export type IntegrationListQuery = NonNullable<MeReadManyIntegrationsData['query']>;
-export type IntegrationOwnerQueries = ReturnType<typeof ownerQueries>;
-type ReadManyOptions = Parameters<typeof meReadManyIntegrations>[0];
-type CreateOptions = Parameters<typeof meCreateIntegration>[0];
 
-const deleteIntegration = mutation({
-  mutationFn: apiMutation((opts: Parameters<typeof integrationDelete>[0]) =>
-    integrationDelete(opts),
-  ),
-});
+const deleteIntegration = {
+  mutationFn: apiMutation(sdk.integration.delete),
+};
 
-const ownerQueries = (
+export const buildIntegrationOwnerQueries = (
   ownerModel: IntegrationOwnerModel,
-  readManyQueryKey: (query?: IntegrationListQuery) => QueryKey,
-  readMany: (opts: ReadManyOptions) => ReturnType<typeof meReadManyIntegrations<true>>,
-  create: (opts: CreateOptions) => ReturnType<typeof meCreateIntegration>,
-) => ({
-  owner: { ownerModel },
-  readManyQueryKey,
-  readMany: apiMutation(readMany),
-  create: mutation({ mutationFn: apiMutation(create) }),
-  delete: deleteIntegration,
-});
+  module: OwnerModule,
+  path?: { id: string },
+) => {
+  const boundPath = path ? { path } : undefined;
+  return {
+    owner: { ownerModel },
+    readManyQueryKey: (query?: IntegrationListQuery): QueryKey =>
+      apiQueryOptions(sdk[module].integration.readMany, { ...boundPath, query }).queryKey,
+    readMany: apiMutation(sdk[module].integration.readMany, boundPath),
+    create: { mutationFn: apiMutation(sdk[module].integration.create, boundPath) },
+    delete: deleteIntegration,
+  };
+};
+
+export type IntegrationOwnerQueries = ReturnType<typeof buildIntegrationOwnerQueries>;
 
 export const integrationOwnerQueries = {
-  User: () =>
-    ownerQueries(
-      'User',
-      (query) => meReadManyIntegrationsQueryKey({ query }),
-      (opts) => meReadManyIntegrations({ ...opts, throwOnError: true }),
-      (opts) => meCreateIntegration(opts),
-    ),
-  Organization: (id: string) => {
-    const path = { id };
-    return ownerQueries(
-      'Organization',
-      (query) => organizationReadManyIntegrationsQueryKey({ path, query }),
-      (opts) => organizationReadManyIntegrations({ ...opts, path, throwOnError: true }),
-      (opts) => organizationCreateIntegration({ ...opts, path }),
-    );
-  },
-  OrganizationUser: (id: string) => {
-    const path = { id };
-    return ownerQueries(
-      'OrganizationUser',
-      (query) => organizationUserReadManyIntegrationsQueryKey({ path, query }),
-      (opts) => organizationUserReadManyIntegrations({ ...opts, path, throwOnError: true }),
-      (opts) => organizationUserCreateIntegration({ ...opts, path }),
-    );
-  },
-  Space: (id: string) => {
-    const path = { id };
-    return ownerQueries(
-      'Space',
-      (query) => spaceReadManyIntegrationsQueryKey({ path, query }),
-      (opts) => spaceReadManyIntegrations({ ...opts, path, throwOnError: true }),
-      (opts) => spaceCreateIntegration({ ...opts, path }),
-    );
-  },
-  SpaceUser: (id: string) => {
-    const path = { id };
-    return ownerQueries(
-      'SpaceUser',
-      (query) => spaceUserReadManyIntegrationsQueryKey({ path, query }),
-      (opts) => spaceUserReadManyIntegrations({ ...opts, path, throwOnError: true }),
-      (opts) => spaceUserCreateIntegration({ ...opts, path }),
-    );
-  },
+  User: () => buildIntegrationOwnerQueries('User', 'me'),
+  Organization: (id: string) =>
+    buildIntegrationOwnerQueries('Organization', 'organization', { id }),
+  OrganizationUser: (id: string) =>
+    buildIntegrationOwnerQueries('OrganizationUser', 'organizationUser', { id }),
+  Space: (id: string) => buildIntegrationOwnerQueries('Space', 'space', { id }),
+  SpaceUser: (id: string) => buildIntegrationOwnerQueries('SpaceUser', 'spaceUser', { id }),
 } satisfies Record<IntegrationOwnerModel, (id: string) => IntegrationOwnerQueries>;

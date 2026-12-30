@@ -9,17 +9,7 @@ import {
   startRegistration,
 } from '@simplewebauthn/browser';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  type MeTwoFactorResponse,
-  meTwoFactorBackupCodesRegenerate,
-  meTwoFactorPasskeyConfirm,
-  meTwoFactorPasskeyDelete,
-  meTwoFactorPasskeyOptions,
-  meTwoFactorPasskeyRename,
-  meTwoFactorTotpConfirm,
-  meTwoFactorTotpDisable,
-  meTwoFactorTotpStart,
-} from '@template/sdk';
+import { type MeTwoFactorPasskeyConfirmData, type MeTwoFactorResponse, sdk } from '@template/sdk';
 import { BackupCodesRevealModal } from '@template/ui/components/auth/BackupCodesRevealModal';
 import type { TotpSetupState } from '@template/ui/components/auth/TotpEnrollForm';
 import { Badge } from '@template/ui/components/primitives/Badge';
@@ -108,49 +98,33 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
 
   const handleStartTotp = () =>
     actionMutation.mutate(async () => {
-      const res = await apiMutation((opts: Parameters<typeof meTwoFactorTotpStart>[0]) =>
-        meTwoFactorTotpStart({
-          ...opts,
-          throwOnError: true,
-          body: needsPassword ? { currentPassword } : {},
-        }),
-      )();
+      const res = await apiMutation(sdk.me.twoFactorTotpStart)({
+        body: needsPassword ? { currentPassword } : {},
+      });
       setTotpSetup({ secret: res.data.secret, otpauthUri: res.data.otpauthUri });
       setCurrentPassword('');
     });
 
   const handleConfirmTotp = async (code: string) => {
-    const res = await apiMutation((opts: Parameters<typeof meTwoFactorTotpConfirm>[0]) =>
-      meTwoFactorTotpConfirm({ ...opts, throwOnError: true, body: { code } }),
-    )();
+    const res = await apiMutation(sdk.me.twoFactorTotpConfirm)({ body: { code } });
     setTotpSetup(null);
     await finishEnrollment(res.data.jwt, res.data.backupCodes);
   };
 
   const handleAddPasskey = (name: string) =>
     actionMutation.mutateAsync(async () => {
-      const optsRes = await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyOptions>[0]) =>
-        meTwoFactorPasskeyOptions({
-          ...opts,
-          throwOnError: true,
-          body: needsPassword ? { currentPassword } : {},
-        }),
-      )();
+      const optsRes = await apiMutation(sdk.me.twoFactorPasskeyOptions)({
+        body: needsPassword ? { currentPassword } : {},
+      });
       const response = await startRegistration({
         optionsJSON: optsRes.data.options as unknown as PublicKeyCredentialCreationOptionsJSON,
       });
-      const res = await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyConfirm>[0]) =>
-        meTwoFactorPasskeyConfirm({
-          ...opts,
-          throwOnError: true,
-          body: {
-            name,
-            response: response as unknown as Parameters<
-              typeof meTwoFactorPasskeyConfirm
-            >[0]['body']['response'],
-          },
-        }),
-      )();
+      const res = await apiMutation(sdk.me.twoFactorPasskeyConfirm)({
+        body: {
+          name,
+          response: response as unknown as MeTwoFactorPasskeyConfirmData['body']['response'],
+        },
+      });
       setCurrentPassword('');
       await finishEnrollment(res.data.jwt, res.data.backupCodes);
     });
@@ -194,9 +168,7 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
         onCancelSetup={() => setTotpSetup(null)}
         onDisable={() =>
           actionMutation.mutate(async () => {
-            await apiMutation((opts: Parameters<typeof meTwoFactorTotpDisable>[0]) =>
-              meTwoFactorTotpDisable(opts),
-            )();
+            await apiMutation(sdk.me.twoFactorTotpDisable)();
             await refreshStatus();
           })
         }
@@ -208,17 +180,13 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
         onAdd={handleAddPasskey}
         onRename={(passkeyId, name) =>
           actionMutation.mutateAsync(async () => {
-            await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyRename>[0]) =>
-              meTwoFactorPasskeyRename({ ...opts, body: { passkeyId, name } }),
-            )();
+            await apiMutation(sdk.me.twoFactorPasskeyRename)({ body: { passkeyId, name } });
             await refreshStatus();
           })
         }
         onDelete={(passkeyId) =>
           actionMutation.mutateAsync(async () => {
-            await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyDelete>[0]) =>
-              meTwoFactorPasskeyDelete({ ...opts, body: { passkeyId } }),
-            )();
+            await apiMutation(sdk.me.twoFactorPasskeyDelete)({ body: { passkeyId } });
             await refreshStatus();
           })
         }
@@ -229,10 +197,7 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
         isBusy={actionMutation.isPending}
         onRegenerate={() =>
           actionMutation.mutateAsync(async () => {
-            const res = await apiMutation(
-              (opts: Parameters<typeof meTwoFactorBackupCodesRegenerate>[0]) =>
-                meTwoFactorBackupCodesRegenerate({ ...opts, throwOnError: true }),
-            )();
+            const res = await apiMutation(sdk.me.twoFactorBackupCodesRegenerate)();
             if (res.data.backupCodes.length) onBackupCodes(res.data.backupCodes);
             await refreshStatus();
           })

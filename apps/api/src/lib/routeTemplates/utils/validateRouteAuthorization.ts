@@ -34,4 +34,7 @@ export const validateRouteAuthorization = (routeArgs: ResolvedRouteArgs): void =
     refuse(
       `selfAuthorized '${routeArgs.selfAuthorized}' must match operationId '${routeArgs.operationId}'`,
     );
+  if (routeArgs.static && !routeArgs.public) refuse('static requires public: true');
+  if (routeArgs.static && routeArgs.operation !== 'read')
+    refuse('static is only allowed on read routes');
 };

@@ -11,10 +11,7 @@ import { Role } from '@template/db/generated/client/enums';
 import {
   type OrganizationReadManyUsersResponse,
   type OrganizationUserDeleteData,
-  organizationCreateInquiry,
-  organizationReadManyUsers,
-  organizationReadManyUsersQueryKey,
-  organizationUserDelete,
+  sdk,
 } from '@template/sdk';
 import {
   ActionButtonsSkeleton,
@@ -34,7 +31,7 @@ import {
 } from '@template/ui/hooks';
 import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateInquiryMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
@@ -70,21 +67,16 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     ),
   );
 
-  const membersQueryKey = organizationReadManyUsersQueryKey({ path: { id: organizationId } });
-  const paginatedMembers = usePaginatedData({
-    queryKey: membersQueryKey,
-    queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
-      organizationReadManyUsers({ ...requestOptions, path: { id: organizationId } }),
-    ),
+  const membersQuery = apiQueryOptions(sdk.organization.user.readMany, {
+    path: { id: organizationId },
   });
+  const paginatedMembers = usePaginatedData(membersQuery);
 
   const deleteMutation = useOptimisticMutation({
-    mutationFn: apiMutation((requestOptions: Parameters<typeof organizationUserDelete>[0]) =>
-      organizationUserDelete(requestOptions),
-    ),
+    mutationFn: apiMutation(sdk.organizationUser.delete),
     targets: [
       createOptimisticListTarget<OrganizationUser, Omit<OrganizationUserDeleteData, 'url'>>({
-        queryKey: membersQueryKey,
+        queryKey: membersQuery.queryKey,
         operation: 'delete',
         itemId: (member) => member.organizationUser.id,
       }),
@@ -174,7 +166,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
           targetOrganizationId: null,
         },
         call: () =>
-          apiMutation(organizationCreateInquiry)({
+          apiMutation(sdk.organization.inquiry.create)({
             path: { id: organizationId },
             body: {
               type: 'inviteOrganizationUser',

@@ -87,13 +87,6 @@ const validateOwnerMatchesCategory = async (row: TagRow): Promise<void> => {
   validateRowAgainstCategory(row, category ? (category as unknown as CategoryOwner) : undefined);
 };
 
-const extractCreateRows = (args: unknown): TagRow[] => {
-  if (!args || typeof args !== 'object') return [];
-  const a = args as Record<string, unknown>;
-  if (a.data === undefined) return [];
-  return castArray(a.data) as TagRow[];
-};
-
 export const registerTagOwnerCategoryHook = () => {
   registerDbHook(
     'tagOwnerCategory:create',
@@ -101,7 +94,7 @@ export const registerTagOwnerCategoryHook = () => {
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ args }) => {
-      const rows = extractCreateRows(args);
+      const rows = castArray(args.data) as TagRow[];
       if (rows.length === 0) return;
       await validateRowsBatch(rows);
     },
@@ -113,8 +106,7 @@ export const registerTagOwnerCategoryHook = () => {
     HookTiming.before,
     [DbAction.upsert],
     async ({ args }) => {
-      const create = (args as { create?: TagRow } | undefined)?.create;
-      if (create) await validateOwnerMatchesCategory(create);
+      if (args.create) await validateOwnerMatchesCategory(args.create as TagRow);
     },
   );
 };
