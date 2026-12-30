@@ -9,18 +9,36 @@ import { formatEnumLabel, type SelectOption } from '@template/ui/lib/enumOptions
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { uniqBy } from 'es-toolkit';
 
+const RELATION_QUANTIFIERS = new Set(['some', 'every', 'none']);
+
+const stripRelationQuantifiers = (field: string): string =>
+  field
+    .split('.')
+    .filter((segment) => !RELATION_QUANTIFIERS.has(segment))
+    .join('.');
+
 const sourceFieldPath = (source: Pick<SourceValues, 'path' | 'field'>): string => {
   const dot = source.path.indexOf('.');
   const relationPath = dot === -1 ? '' : source.path.slice(dot + 1);
   return relationPath ? `${relationPath}.${source.field}` : source.field;
 };
 
+export const isEnumFilterField = (
+  capabilities: Pick<ListQueryCapabilities, 'enumFilters'> | undefined,
+  field: string,
+): boolean => {
+  const normalized = stripRelationQuantifiers(field);
+  return capabilities?.enumFilters.some((filter) => filter.field === normalized) ?? false;
+};
+
 export const enumFilterSelectOptions = (
-  capabilities: Pick<ListQueryCapabilities, 'enumFilters'>,
+  capabilities: Pick<ListQueryCapabilities, 'enumFilters'> | undefined,
   field: string,
   allLabel?: string,
 ): SelectOption<string>[] => {
-  const values = capabilities.enumFilters.find((filter) => filter.field === field)?.values ?? [];
+  const normalized = stripRelationQuantifiers(field);
+  const values =
+    capabilities?.enumFilters.find((filter) => filter.field === normalized)?.values ?? [];
   const items = values.map((value) => ({ value, label: formatEnumLabel(value) }));
   return allLabel ? [{ value: '', label: allLabel }, ...items] : items;
 };
@@ -30,7 +48,8 @@ export const sourceFilterSelectOptions = (
   field: string,
   allLabel?: string,
 ): SelectOption<string>[] => {
-  const source = sources?.find((entry) => sourceFieldPath(entry) === field);
+  const normalized = stripRelationQuantifiers(field);
+  const source = sources?.find((entry) => sourceFieldPath(entry) === normalized);
   const items = uniqBy(
     (source?.options ?? []).map((option) => ({
       value: option.value,

@@ -55,7 +55,11 @@ describe('listFilterOptions', () => {
       { value: 'welcome', label: 'Welcome' },
     ]);
     expect(
-      sourceFilterSelectOptions(sources, 'componentVersions.emailComponent.slug', 'All components'),
+      sourceFilterSelectOptions(
+        sources,
+        'componentVersions.some.emailComponent.slug',
+        'All components',
+      ),
     ).toEqual([
       { value: '', label: 'All components' },
       { value: 'brand-footer', label: 'brand-footer' },

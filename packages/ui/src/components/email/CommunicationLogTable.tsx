@@ -7,25 +7,18 @@
 import {
   Badge,
   type BadgeTone,
-  Input,
-  Select,
+  type ListFilterField,
+  ListFilters,
   SkeletonText,
   Table,
 } from '@template/ui/components/primitives';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { usePaginatedData } from '@template/ui/hooks';
-import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import type {
   CommunicationLogQueries,
   ListedCommunicationLog,
 } from '@template/ui/lib/email/communicationLogQueries';
 import { formatEnumLabel } from '@template/ui/lib/enumOptions';
-import {
-  enumFilterSelectOptions,
-  sourceFilterSelectOptions,
-} from '@template/ui/lib/listFilterOptions';
-import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
-import { useMemo, useState } from 'react';
 
 const communicationLogStatusTones: Record<ListedCommunicationLog['status'], BadgeTone> = {
   queued: 'muted',
@@ -87,117 +80,41 @@ const communicationLogColumns = [
   },
 ];
 
+const communicationLogFilterFields: readonly ListFilterField[] = [
+  { field: 'channel', label: 'Filter by channel', allLabel: 'All channels' },
+  { field: 'status', label: 'Filter by status', allLabel: 'All statuses' },
+  { field: 'emailTemplate.slug', label: 'Filter by template', allLabel: 'All templates' },
+  {
+    field: 'componentVersions.some.emailComponent.slug',
+    label: 'Filter by component',
+    allLabel: 'All components',
+  },
+];
+
 export type CommunicationLogTableProps = {
   queries: CommunicationLogQueries;
 };
 
 export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) => {
-  const [channel, setChannel] = useState('');
-  const [status, setStatus] = useState('');
-  const [templateSlug, setTemplateSlug] = useState('');
-  const [componentSlug, setComponentSlug] = useState('');
-
-  const capabilities = useMemo(
-    () => queryCapabilitiesFromOpenApi(queries.operationId),
-    [queries.operationId],
-  );
-  const channelFilterOptions = useMemo(
-    () => enumFilterSelectOptions(capabilities, 'channel', 'All channels'),
-    [capabilities],
-  );
-  const statusFilterOptions = useMemo(
-    () => enumFilterSelectOptions(capabilities, 'status', 'All statuses'),
-    [capabilities],
-  );
-
-  const { query, pagination, search, setSearch, setFilter } = usePaginatedData(queries.list, {
-    config: capabilities,
-  });
-  const searchFor = useDebouncedCallback(setSearch);
-
-  const handleChannelChange = (next: string) => {
-    setChannel(next);
-    setFilter('channel', next ? { operator: 'equals', value: next } : null);
-  };
-
-  const handleStatusChange = (next: string) => {
-    setStatus(next);
-    setFilter('status', next ? { operator: 'equals', value: next } : null);
-  };
-
-  const handleTemplateChange = (next: string) => {
-    setTemplateSlug(next);
-    setFilter('emailTemplate.slug', next ? { operator: 'equals', value: next } : null);
-  };
-
-  const handleComponentChange = (next: string) => {
-    setComponentSlug(next);
-    setFilter(
-      'componentVersions.some.emailComponent.slug',
-      next ? { operator: 'equals', value: next } : null,
-    );
-  };
-
-  const hasFilters = Boolean(search || channel || status || templateSlug || componentSlug);
+  const list = usePaginatedData(queries.list);
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Input
-          aria-label="Search communications"
-          placeholder="Search by address, template, send key or error…"
-          defaultValue={search}
-          onChange={(event) => searchFor(event.target.value)}
-        />
-        <Select
-          aria-label="Filter by channel"
-          options={channelFilterOptions}
-          value={channel}
-          onChange={handleChannelChange}
-        />
-        <Select
-          aria-label="Filter by status"
-          options={statusFilterOptions}
-          value={status}
-          onChange={handleStatusChange}
-        />
-        <Skeleton query={{ ...queries.sourceValues, staleTime: Number.POSITIVE_INFINITY }}>
-          {(sources) => (
-            <>
-              <Select
-                aria-label="Filter by template"
-                disabled={!sources}
-                options={sourceFilterSelectOptions(
-                  sources?.data,
-                  'emailTemplate.slug',
-                  'All templates',
-                )}
-                value={templateSlug}
-                onChange={handleTemplateChange}
-              />
-              <Select
-                aria-label="Filter by component"
-                disabled={!sources}
-                options={sourceFilterSelectOptions(
-                  sources?.data,
-                  'componentVersions.emailComponent.slug',
-                  'All components',
-                )}
-                value={componentSlug}
-                onChange={handleComponentChange}
-              />
-            </>
-          )}
-        </Skeleton>
-      </div>
-      <Skeleton query={query}>
+      <ListFilters
+        list={list}
+        sourceValues={queries.sourceValues}
+        searchLabel="Search communications"
+        searchPlaceholder="Search by address, template, send key or error…"
+        filters={communicationLogFilterFields}
+      />
+      <Skeleton query={list.query}>
         {(communicationLogs) => (
           <Table
             columns={communicationLogColumns}
             data={communicationLogs?.data}
             keyExtractor={({ id }) => id}
-            pagination={pagination}
-            emptyMessage={hasFilters ? 'No messages match' : 'No messages yet'}
+            pagination={list.pagination}
+            emptyMessage={list.hasFilters ? 'No messages match' : 'No messages yet'}
             empty={{ icon: 'lucide:mail' }}
           />
         )}

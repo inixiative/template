@@ -18,21 +18,11 @@ import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 export type ListedCommunicationLog = AdminCommunicationLogReadManyResponses[200]['data'][number];
 
 export type CommunicationLogQueries = {
-  operationId: string;
   list: QuerySlot<MeReadManyCommunicationLogsResponse>;
-  sourceValues: QuerySlot<MeReadSourceValuesCommunicationLogResponse>;
+  sourceValues?: QuerySlot<MeReadSourceValuesCommunicationLogResponse>;
 };
 
-const OPERATION_ID_BY_MODULE = {
-  me: 'meReadManyCommunicationLogs',
-  organization: 'organizationReadManyCommunicationLogs',
-  organizationUser: 'organizationUserReadManyCommunicationLogs',
-  space: 'spaceReadManyCommunicationLogs',
-  spaceUser: 'spaceUserReadManyCommunicationLogs',
-} as const;
-
 export const adminCommunicationLogQueries: CommunicationLogQueries = {
-  operationId: 'adminCommunicationLogReadMany',
   list: apiQueryOptions(sdk.admin.communicationLog.readMany),
   sourceValues: apiQueryOptions(sdk.admin.communicationLog.readSourceValues),
 };
@@ -44,7 +34,6 @@ export const communicationLogQueries = (
   const { module, path } = ownerOperationTarget(context, options?.ownerModel);
   const boundPath = path ? { path } : undefined;
   return {
-    operationId: OPERATION_ID_BY_MODULE[module],
     list: apiQueryOptions(sdk[module].communicationLog.readMany, boundPath),
     sourceValues: apiQueryOptions(sdk[module].communicationLog.readSourceValues, boundPath),
   };
