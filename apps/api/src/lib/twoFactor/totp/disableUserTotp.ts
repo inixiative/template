@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { db, Prisma } from '@template/db';
-import type { TwoFactor } from '@template/db/generated/client/client';
 import { makeError } from '#/lib/errors';
 import { isTwoFactorRequired } from '#/lib/twoFactor/isTwoFactorRequired';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
@@ -15,7 +14,7 @@ export const disableUserTotp = async (
   options?: { allowRemovingLastFactor?: boolean },
 ): Promise<void> => {
   await db.txn(async () => {
-    const [row] = await db.findForUpdate<TwoFactor>('TwoFactor', { userId });
+    const [row] = await db.findForUpdate('TwoFactor', { userId });
     if (!row?.totpVerifiedAt)
       throw makeError({ status: 400, message: 'Authenticator app is not enabled' });
 

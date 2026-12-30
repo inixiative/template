@@ -20,9 +20,7 @@ export const registerIntegrationFamilyMembershipHook = () => {
     CREATE_ACTIONS,
     async ({ args }) => {
       await validateIntegrationFamilyMembership(
-        castArray(
-          (args as { data: IntegrationFamilyMemberRow | IntegrationFamilyMemberRow[] }).data,
-        ),
+        castArray(args.data) as IntegrationFamilyMemberRow[],
       );
     },
   );
@@ -33,8 +31,8 @@ export const registerIntegrationFamilyMembershipHook = () => {
     HookTiming.before,
     [DbAction.upsert],
     async ({ args }) => {
-      const { create } = args as { create?: IntegrationFamilyMemberRow };
-      if (create) await validateIntegrationFamilyMembership([create]);
+      if (args.create)
+        await validateIntegrationFamilyMembership([args.create as IntegrationFamilyMemberRow]);
     },
   );
 };

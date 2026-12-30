@@ -68,7 +68,7 @@ export const upsertProjectIntegration = async (
     await validateNoOtherOnePerProjectLink(projectId, integration);
 
     const [prior] = await db.withDeleted(() =>
-      db.findForUpdate<ProjectIntegration>('ProjectIntegration', pair, { upserting: true }),
+      db.findForUpdate('ProjectIntegration', pair, { upserting: true }),
     );
     const revivingDeletedLink = Boolean(prior?.deletedAt);
 

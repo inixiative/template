@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
 import { db } from '@template/db';
-import type { AuthProvider } from '@template/db/generated/client/client';
 import { encryptField } from '@template/db/lib/encryption/fieldEncryption';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -20,7 +19,7 @@ export const organizationCreateAuthProviderController = makeController(
     const provider = await db.txn(async () => {
       const key = { organizationId: org.id, provider: body.provider, type: body.type };
       const [existing] = await db.withDeleted(() =>
-        db.findForUpdate<AuthProvider>('AuthProvider', key, { upserting: true }),
+        db.findForUpdate('AuthProvider', key, { upserting: true }),
       );
       const data = {
         enabled: true,

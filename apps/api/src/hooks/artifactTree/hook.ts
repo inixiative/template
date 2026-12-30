@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import { type HookOptions, HookTiming, registerDbHook } from '@template/db';
+import { HookTiming, registerDbHook } from '@template/db';
 import { reparentOrphanedArtifacts } from '#/hooks/artifactTree/reparentOrphanedArtifacts';
 import { syncArtifactAncestors } from '#/hooks/artifactTree/syncArtifactAncestors';
 import { syncPermissionDescendants } from '#/hooks/artifactTree/syncPermissionDescendants';
@@ -16,12 +16,12 @@ export const registerArtifactTreeHook = () => {
     'ArtifactPlacement',
     HookTiming.after,
     ALL_MUTATION_ACTIONS,
-    async (options: HookOptions) => {
+    async (options) => {
       const pairs = changedPairs(options);
       const isDelete = isDeleteAction(options.action);
       const artifactIds = pairs.flatMap(({ result, previous }) => {
         const id = result?.artifactId ?? previous?.artifactId;
-        return typeof id === 'string' ? [id] : [];
+        return id ? [id] : [];
       });
 
       const reparentedIds = isDelete
@@ -37,10 +37,10 @@ export const registerArtifactTreeHook = () => {
     'ArtifactPermission',
     HookTiming.after,
     ALL_MUTATION_ACTIONS,
-    async (options: HookOptions) => {
+    async (options) => {
       const permissionIds = changedPairs(options).flatMap(({ result, previous }) => {
         const id = result?.id ?? previous?.id;
-        return typeof id === 'string' ? [id] : [];
+        return id ? [id] : [];
       });
       await syncPermissionDescendants(permissionIds);
     },

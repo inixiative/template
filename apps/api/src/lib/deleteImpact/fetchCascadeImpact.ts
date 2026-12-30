@@ -62,7 +62,7 @@ export const fetchCascadeImpact = async (
     const fields = requiredFieldsForModel(model);
     if (!fields) {
       if (EXCLUDED_IMPACT_MODELS.has(model)) continue;
-      const count = (await db.delegate(model).count({ where })) as number;
+      const count = await db.delegate(model).count({ where });
       if (count > 0) removed[model] = count;
       continue;
     }

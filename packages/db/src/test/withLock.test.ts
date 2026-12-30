@@ -34,17 +34,11 @@ const isFree = async (options: ReturnType<typeof lockOptions>) => {
   return acquired;
 };
 
-describe('db.withLockUntilSettled', () => {
-  it('requires a transaction', async () => {
-    await expect(db.withLockUntilSettled(lockOptions(), async () => 'ran')).rejects.toThrow(
-      'db.withLockUntilSettled() requires db.txn()',
-    );
-  });
-
+describe('db.withLock inside db.txn()', () => {
   it('releases the lock when the transaction rolls back', async () => {
     const options = lockOptions();
     const failure = db.txn(async () => {
-      await db.withLockUntilSettled(options, async () => 'ran');
+      await db.withLock(options, async () => 'ran');
       throw new Error('roll back');
     });
 
@@ -59,7 +53,7 @@ describe('db.withLockUntilSettled', () => {
     const order: string[] = [];
 
     const holding = db.txn(async () => {
-      await db.withLockUntilSettled(options, async () => order.push('first'));
+      await db.withLock(options, async () => order.push('first'));
       fnReturned.open();
       await commit.opened;
       order.push('first committed');
@@ -67,7 +61,7 @@ describe('db.withLockUntilSettled', () => {
     await fnReturned.opened;
 
     const waiting = db.txn(() =>
-      db.withLockUntilSettled(options, async () => order.push('second'), { waitMs: 2_000 }),
+      db.withLock(options, async () => order.push('second'), { waitMs: 2_000 }),
     );
     const waitedForCommit = !(await settles(waiting, 300));
     commit.open();
@@ -83,14 +77,14 @@ describe('db.withLockUntilSettled', () => {
     const commit = gate();
 
     const holding = db.txn(async () => {
-      await db.withLockUntilSettled(options, async () => 'ran');
+      await db.withLock(options, async () => 'ran');
       fnReturned.open();
       await commit.opened;
     });
     await fnReturned.opened;
 
     const waiting = db.txn(() =>
-      db.withLockUntilSettled(options, async () => 'ran', { waitMs: 100, onTimeout: timedOut }),
+      db.withLock(options, async () => 'ran', { waitMs: 100, onTimeout: timedOut }),
     );
     await expect(waiting).rejects.toThrow('timed out waiting for the lock');
 
@@ -107,9 +101,7 @@ describe('db.withLockUntilSettled', () => {
 
     let late: Promise<unknown> = Promise.resolve();
     const failure = db.txn(async () => {
-      late = db
-        .withLockUntilSettled(options, async () => 'ran', { waitMs: 2_000 })
-        .catch(() => null);
+      late = db.withLock(options, async () => 'ran', { waitMs: 2_000 }).catch(() => null);
       await sleep(20);
       throw new Error('roll back');
     });
@@ -138,10 +130,8 @@ describe('db.withLockUntilSettled', () => {
     const started = Date.now();
 
     const result = await db.txn(async () => {
-      await db.withLockUntilSettled(options, async () => 'first', { waitMs: 1_000 });
-      return db.txn(() =>
-        db.withLockUntilSettled(options, async () => 'second', { waitMs: 1_000 }),
-      );
+      await db.withLock(options, async () => 'first', { waitMs: 1_000 });
+      return db.txn(() => db.withLock(options, async () => 'second', { waitMs: 1_000 }));
     });
 
     expect(result).toBe('second');
@@ -152,9 +142,7 @@ describe('db.withLockUntilSettled', () => {
     const options = lockOptions();
 
     const result = await db.txn(() =>
-      db.withLockUntilSettled(options, () =>
-        db.withLockUntilSettled(options, async () => 'nested', { waitMs: 1_000 }),
-      ),
+      db.withLock(options, () => db.withLock(options, async () => 'nested', { waitMs: 1_000 })),
     );
 
     expect(result).toBe('nested');
@@ -164,7 +152,7 @@ describe('db.withLockUntilSettled', () => {
     const options = lockOptions();
     const events: string[] = [];
     const hold = (name: string) =>
-      db.withLockUntilSettled(options, async () => {
+      db.withLock(options, async () => {
         events.push(`${name} start`);
         await sleep(50);
         events.push(`${name} end`);
@@ -180,10 +168,10 @@ describe('db.withLockUntilSettled', () => {
 
     const outcomes = await db.txn(() =>
       Promise.allSettled([
-        db.withLockUntilSettled(options, async () => {
+        db.withLock(options, async () => {
           throw new Error('first failed');
         }),
-        db.withLockUntilSettled(options, async () => 'second ran'),
+        db.withLock(options, async () => 'second ran'),
       ]),
     );
 
@@ -200,11 +188,11 @@ describe('db.withLockUntilSettled', () => {
     let queued: Promise<unknown> = Promise.resolve();
 
     const failure = db.txn(async () => {
-      first = db.withLockUntilSettled(options, async () => {
+      first = db.withLock(options, async () => {
         firstRunning.open();
         await firstDone.opened;
       });
-      queued = db.withLockUntilSettled(options, async () => {
+      queued = db.withLock(options, async () => {
         queuedRan = true;
       });
       await firstRunning.opened;
@@ -239,7 +227,7 @@ describe('db.withLockUntilSettled', () => {
 
       const result = await db.txn(async () => {
         await db.findForUpdate('User', { email: { in: [a, b] } }, { upserting: true });
-        return db.withLockUntilSettled(fenceOptions(b), async () => 'joined', { waitMs: 0 });
+        return db.withLock(fenceOptions(b), async () => 'joined', { waitMs: 0 });
       });
 
       expect(result).toBe('joined');
@@ -247,13 +235,13 @@ describe('db.withLockUntilSettled', () => {
       expect(await isFree(fenceOptions(b))).toBe(true);
     });
 
-    it('a findForUpdate set joins a key withLockUntilSettled already holds and takes only the rest', async () => {
+    it('a findForUpdate set joins a key db.withLock already holds and takes only the rest', async () => {
       const [a, b] = emails();
       const held = gate();
       const commit = gate();
 
       const holding = db.txn(async () => {
-        await db.withLockUntilSettled(fenceOptions(a), async () => {
+        await db.withLock(fenceOptions(a), async () => {
           const rows = await db.findForUpdate(
             'User',
             { email: { in: [a, b] } },
@@ -273,5 +261,83 @@ describe('db.withLockUntilSettled', () => {
       expect(await isFree(fenceOptions(a))).toBe(true);
       expect(await isFree(fenceOptions(b))).toBe(true);
     });
+  });
+});
+
+describe('db.withLock outside db.txn()', () => {
+  it('acquires and releases around fn outside a transaction', async () => {
+    const options = lockOptions();
+    let heldDuringFn = false;
+
+    const result = await db.withLock(options, async () => {
+      heldDuringFn = !(await isFree(options));
+      return 'ran';
+    });
+
+    expect(result).toBe('ran');
+    expect(heldDuringFn).toBe(true);
+    expect(await isFree(options)).toBe(true);
+  });
+
+  it('releases outside a transaction when fn throws', async () => {
+    const options = lockOptions();
+
+    await expect(
+      db.withLock(options, async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await isFree(options)).toBe(true);
+  });
+
+  it('throws and does not run fn when contended outside a transaction (with or without onTimeout)', async () => {
+    const options = lockOptions();
+    const holder = makeLock(options);
+    await holder.acquire();
+    let ran = false;
+
+    try {
+      await expect(
+        db.withLock(
+          options,
+          async () => {
+            ran = true;
+          },
+          { waitMs: 50 },
+        ),
+      ).rejects.toThrow('is held by another holder');
+      expect(ran).toBe(false);
+
+      await expect(
+        db.withLock(
+          options,
+          async () => {
+            ran = true;
+          },
+          { waitMs: 50, onTimeout: timedOut },
+        ),
+      ).rejects.toThrow('timed out waiting for the lock');
+      expect(ran).toBe(false);
+    } finally {
+      await holder.release();
+    }
+  });
+
+  it('holds until the transaction settles when called inside db.txn()', async () => {
+    const options = lockOptions();
+    const fnReturned = gate();
+    const commit = gate();
+
+    const holding = db.txn(async () => {
+      await db.withLock(options, async () => 'ran');
+      fnReturned.open();
+      await commit.opened;
+    });
+    await fnReturned.opened;
+
+    expect(await isFree(options)).toBe(false);
+    commit.open();
+    await holding;
+    expect(await isFree(options)).toBe(true);
   });
 });

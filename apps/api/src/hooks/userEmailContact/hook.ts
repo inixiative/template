@@ -3,8 +3,6 @@ import { ContactOwnerModel, ContactSource, ContactType } from '@template/db/gene
 import { castArray } from '@template/shared/utils/castArray';
 import { CREATE_ACTIONS } from '#/hooks/shared/hookRows';
 
-type CreatedUser = { id: string; email: string };
-
 export const registerUserEmailContactHook = () => {
   registerDbHook(
     'userEmailContact:create',
@@ -12,7 +10,7 @@ export const registerUserEmailContactHook = () => {
     HookTiming.after,
     CREATE_ACTIONS,
     async ({ result }) => {
-      const users = castArray(result) as CreatedUser[];
+      const users = castArray(result ?? []);
       if (!users.length) return;
       await db.contact.createManyAndReturn({
         data: users.map((user) => ({

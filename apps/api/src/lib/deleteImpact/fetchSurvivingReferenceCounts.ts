@@ -34,7 +34,7 @@ export const fetchSurvivingReferenceCounts = async (
     const where = parentRemovedWhere
       ? andWhere([referenceWhere, { NOT: parentRemovedWhere }])
       : referenceWhere;
-    const count = (await db.delegate(referenceModel).count({ where })) as number;
+    const count = await db.delegate(referenceModel).count({ where });
     if (count > 0) references[referenceModel] = count;
   }
 

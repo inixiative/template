@@ -14,6 +14,7 @@ export {
   type HookOptions,
   HookTiming,
   type ManyAction,
+  type ModelHookOptions,
   registerDbHook,
   type SingleAction,
   snapshotHookRegistry,

@@ -109,7 +109,7 @@ export const withArtifactOwnersLock = <T>(
 
 const lockArtifactsInTxn = async (ids: string[]): Promise<Map<string, Artifact>> => {
   const uniqueIds = uniq(ids);
-  const rows = await db.findForUpdate<Artifact>('Artifact', { id: { in: uniqueIds } });
+  const rows = await db.findForUpdate('Artifact', { id: { in: uniqueIds } });
   if (rows.length !== uniqueIds.length)
     throw makeError({ status: 404, message: 'Artifact not found' });
   return indexBy(rows, (row) => row.id);

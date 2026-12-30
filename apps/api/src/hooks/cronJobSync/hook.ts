@@ -4,9 +4,7 @@
  * @partOf feature:cronJob, primitive:jobs
  * @uses infrastructure:prisma, infrastructure:redis
  */
-import type { HookOptions } from '@template/db';
 import { DbAction, db, HookTiming, registerDbHook } from '@template/db';
-import type { CronJob } from '@template/db/generated/client/client';
 import { ConcurrencyType } from '@template/shared/utils';
 import { queue } from '#/jobs/queue';
 import { withCronJobsLock } from '#/jobs/withCronJobsLock';
@@ -23,13 +21,13 @@ export const registerCronJobSyncHook = () => {
     'CronJob',
     HookTiming.after,
     [DbAction.create, DbAction.update, DbAction.upsert, DbAction.delete],
-    async (options: HookOptions) => {
+    async (options) => {
       // Lazy: the handler registry imports handlers that emit through hooks — a static import cycles.
       const { validateCronJob } = await import(
         '#/modules/admin/cronJob/validations/validateCronJob'
       );
       const { syncCronJobScheduler } = await import('#/jobs/syncCronJobScheduler');
-      const previous = (options.previous ?? null) as CronJob | null;
+      const previous = options.previous ?? null;
 
       if (options.action === DbAction.delete) {
         if (!previous) return;
@@ -41,7 +39,8 @@ export const registerCronJobSyncHook = () => {
         return;
       }
 
-      const current = options.result as CronJob;
+      const current = options.result;
+      if (!current) return;
       if (current.enabled) validateCronJob(current);
       db.onCommit([() => syncCronJobScheduler(current.id, previous?.jobId)], ConcurrencyType.queue);
     },

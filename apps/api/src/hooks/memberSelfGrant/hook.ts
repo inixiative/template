@@ -60,9 +60,9 @@ const writeSelfGrants = async (model: MemberModel, members: Member[]) => {
   });
 };
 
-const tombstonedRows = ({ result, previous }: HookOptions): Entitlement[] => {
-  const before = keyBy(castArray(previous ?? []) as Entitlement[], (item) => item.id);
-  return (castArray(result ?? []) as Entitlement[]).filter(
+const tombstonedRows = ({ result, previous }: HookOptions<Entitlement>): Entitlement[] => {
+  const before = keyBy(castArray(previous ?? []), (item) => item.id);
+  return castArray(result ?? []).filter(
     (row) => row.deletedAt != null && before[row.id]?.deletedAt == null,
   );
 };

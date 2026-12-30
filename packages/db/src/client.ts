@@ -37,7 +37,7 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import { auditActorContext } from '@template/db/lib/auditActorContext';
 import { acquireFindForUpdateLock } from '@template/db/lock/acquireFindForUpdateLock';
 import type { AcquireOptions, LockOptions, LockTarget } from '@template/db/lock/types';
-import { withLockUntilSettled } from '@template/db/lock/withLockUntilSettled';
+import { withLock } from '@template/db/lock/withLock';
 import { cacheAccessor } from '@template/db/redis/cache/telemetry/cacheAccessor';
 import {
   type CacheOverlay,
@@ -385,15 +385,11 @@ const dbMethods = {
     return locked.filter((row) => (row as Record<string, unknown>)[deletedAtColumn] == null);
   },
 
-  withLockUntilSettled: async <T>(
+  withLock: <T>(
     options: LockOptions & LockTarget,
     fn: () => Promise<T>,
     acquireOptions?: AcquireOptions,
-  ): Promise<T> => {
-    const openTransaction = store.getStore()?.openTransaction;
-    if (!openTransaction) throw new Error('db.withLockUntilSettled() requires db.txn()');
-    return withLockUntilSettled(openTransaction, options, fn, acquireOptions);
-  },
+  ): Promise<T> => withLock(store.getStore()?.openTransaction, options, fn, acquireOptions),
 };
 
 // Re-enters the caller's scope first, so the ambient db proxy resolves to the executing transaction
