@@ -14,16 +14,11 @@ import type { QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import {
   enumFilterSelectOptions,
   isEnumFilterField,
+  type ListFilterField,
   sourceFilterSelectOptions,
 } from '@template/ui/lib/listFilterOptions';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { cn } from '@template/ui/lib/utils';
-
-export type ListFilterField = {
-  field: string;
-  label: string;
-  allLabel: string;
-};
 
 export type ListFiltersListHandle = Pick<
   ListSearchFilterAndOrderState,
@@ -58,41 +53,47 @@ export const ListFilters = ({
   className,
 }: ListFiltersProps) => {
   const searchFor = useDebouncedCallback(list.setSearch);
-  const showSearch = Boolean(searchPlaceholder) && list.capabilities?.canSearch !== false;
+  const showSearch = Boolean(searchPlaceholder) && Boolean(list.capabilities?.canSearch);
 
   const enumFilters = filters.filter(({ field }) => isEnumFilterField(list.capabilities, field));
   const sourceFilters = filters.filter(({ field }) => !isEnumFilterField(list.capabilities, field));
+  const activeSourceValues = sourceFilters.length > 0 ? sourceValues : undefined;
+
+  if (!showSearch && enumFilters.length === 0 && !activeSourceValues) return null;
 
   const handleSelectChange = (field: string) => (next: string) => {
     list.setFilter(field, next ? { operator: 'equals', value: next } : null);
   };
 
   return (
-    <div className={cn('grid gap-3 sm:grid-cols-2 lg:grid-cols-5', className)}>
+    <div className={cn('flex flex-wrap items-center gap-3', className)}>
       {showSearch && (
         <Input
+          className="min-w-[14rem] flex-1"
           aria-label={searchLabel}
           placeholder={searchPlaceholder}
           defaultValue={list.search}
           onChange={(event) => searchFor(event.target.value)}
         />
       )}
-      {enumFilters.map(({ field, label, allLabel }) => (
+      {enumFilters.map(({ field, label, allLabel, labels }) => (
         <Select
           key={field}
+          className="w-full sm:w-auto sm:min-w-[11rem]"
           aria-label={label}
-          options={enumFilterSelectOptions(list.capabilities, field, allLabel)}
+          options={enumFilterSelectOptions(list.capabilities, field, allLabel, labels)}
           value={filterStringValue(list.filters, field)}
           onChange={handleSelectChange(field)}
         />
       ))}
-      {sourceValues && sourceFilters.length > 0 && (
-        <Skeleton query={{ ...sourceValues, staleTime: Number.POSITIVE_INFINITY }}>
+      {activeSourceValues && (
+        <Skeleton query={{ ...activeSourceValues, staleTime: Number.POSITIVE_INFINITY }}>
           {(sources) => (
             <>
               {sourceFilters.map(({ field, label, allLabel }) => (
                 <Select
                   key={field}
+                  className="w-full sm:w-auto sm:min-w-[11rem]"
                   aria-label={label}
                   disabled={!sources}
                   options={sourceFilterSelectOptions(sources?.data, field, allLabel)}

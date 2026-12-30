@@ -6,7 +6,15 @@
  */
 
 import { type AdminInquiryReadManyResponses, type InquiryItem, sdk } from '@template/sdk';
-import { Badge, Page, Skeleton, SkeletonSized, SkeletonText, Table } from '@template/ui/components';
+import {
+  Badge,
+  ListFilters,
+  Page,
+  Skeleton,
+  SkeletonSized,
+  SkeletonText,
+  Table,
+} from '@template/ui/components';
 import {
   InquirySourceControls,
   InquirySourceControlsSkeleton,
@@ -15,7 +23,7 @@ import {
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
 import { usePaginatedData } from '@template/ui/hooks';
-import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
+import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
@@ -23,77 +31,39 @@ import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryType
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
-  type InquiryStatus,
+  inquiryFilterFields,
   inquiryFiltersToSearchFields,
-  narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
+import { listHashOf } from '@template/ui/lib/listHashOf';
 import { isEmptyObject } from 'es-toolkit';
 import type * as React from 'react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 type Inquiry = AdminInquiryReadManyResponses[200]['data'][number];
+type AdminInquiryListSlot = QuerySlot<AdminInquiryReadManyResponses[200]>;
 
 type AdminInquiriesPageProps = {
   view: 'platform' | 'all';
   filters?: InquiryFilters;
 };
 
-export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) => {
-  const [statusFilter, setStatusFilter] = useState<InquiryStatus | ''>('');
+type AdminInquiriesListProps = {
+  listSlot: AdminInquiryListSlot;
+  view: 'platform' | 'all';
+  filters?: InquiryFilters;
+};
 
-  const merged = narrowInquiryFiltersWithinPageBounds(filters, {
-    statuses: statusFilter ? [statusFilter] : undefined,
-  });
-  // Recompute when the include-expired toggle changes so the cutoff stays in sync with the filter state.
-  const expiredCutoff = useMemo(
-    () => (merged.includeExpired === false ? new Date() : undefined),
-    [merged.includeExpired],
-  );
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
-  if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
-  const hasSearchFields = !isEmptyObject(searchFields);
-
-  const paginatedInquiries = usePaginatedData(
-    inquiryQuery(
-      // searchFields supported server-side for all fields; cast because generated type omits it
-      apiQueryOptions(
-        sdk.admin.inquiry.readMany,
-        hasSearchFields
-          ? ({
-              query: { searchFields },
-            } as Parameters<typeof sdk.admin.inquiry.readMany.queryKey>[0])
-          : undefined,
-      ),
-    ),
-  );
-
-  const statusDropdown = !filters?.statuses && (
-    <select
-      value={statusFilter}
-      onChange={(e) => setStatusFilter(e.target.value as InquiryStatus | '')}
-      className="flex h-9 rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-    >
-      <option value="">All statuses</option>
-      <option value="draft">Draft</option>
-      <option value="sent">Sent</option>
-      <option value="changesRequested">Changes requested</option>
-      <option value="approved">Approved</option>
-      <option value="denied">Denied</option>
-      <option value="canceled">Canceled</option>
-    </select>
-  );
+const AdminInquiriesList = ({ listSlot, view, filters }: AdminInquiriesListProps) => {
+  const paginatedInquiries = usePaginatedData(listSlot);
 
   return (
-    <Page
-      title={view === 'platform' ? 'Platform inquiries' : 'All inquiries'}
-      description={
-        view === 'platform'
-          ? 'Requests addressed to the platform that need an admin decision.'
-          : 'Every inquiry across the platform, with controls for both sides.'
-      }
-      actions={statusDropdown}
-    >
+    <div className="space-y-4">
+      <ListFilters
+        list={paginatedInquiries}
+        searchLabel="Search inquiries"
+        searchPlaceholder="Search inquiries…"
+        filters={inquiryFilterFields(filters)}
+      />
       <Skeleton query={paginatedInquiries.query}>
         {(inquiries) =>
           view === 'all' ? (
@@ -102,7 +72,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
               data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
               pagination={paginatedInquiries.pagination}
-              emptyMessage="No inquiries"
+              emptyMessage={paginatedInquiries.hasFilters ? 'No inquiries match' : 'No inquiries'}
               empty={{
                 icon: 'lucide:inbox',
                 description:
@@ -154,7 +124,9 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
               data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
               pagination={paginatedInquiries.pagination}
-              emptyMessage="No platform inquiries"
+              emptyMessage={
+                paginatedInquiries.hasFilters ? 'No inquiries match' : 'No platform inquiries'
+              }
               empty={{
                 icon: 'lucide:inbox',
                 description: 'Requests that need platform approval will show up here.',
@@ -163,6 +135,40 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
           )
         }
       </Skeleton>
+    </div>
+  );
+};
+
+export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) => {
+  const expiredCutoff = useMemo(
+    () => (filters?.includeExpired === false ? new Date() : undefined),
+    [filters?.includeExpired],
+  );
+  const searchFields = inquiryFiltersToSearchFields(filters ?? {}, expiredCutoff);
+  if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
+
+  const listSlot = inquiryQuery(
+    apiQueryOptions(
+      sdk.admin.inquiry.readMany,
+      isEmptyObject(searchFields) ? undefined : { query: { searchFields } },
+    ),
+  );
+
+  return (
+    <Page
+      title={view === 'platform' ? 'Platform inquiries' : 'All inquiries'}
+      description={
+        view === 'platform'
+          ? 'Requests addressed to the platform that need an admin decision.'
+          : 'Every inquiry across the platform, with controls for both sides.'
+      }
+    >
+      <AdminInquiriesList
+        key={listHashOf(listSlot.queryKey)}
+        listSlot={listSlot}
+        view={view}
+        filters={filters}
+      />
     </Page>
   );
 };

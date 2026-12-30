@@ -26,7 +26,12 @@ const EnumOnlyListFixture = () => {
         searchLabel="Search logs"
         searchPlaceholder="Search…"
         filters={[
-          { field: 'status', label: 'Filter by status', allLabel: 'All statuses' },
+          {
+            field: 'status',
+            label: 'Filter by status',
+            allLabel: 'All statuses',
+            labels: { failed: 'Delivery failed' },
+          },
           { field: 'emailTemplate.slug', label: 'Filter by template', allLabel: 'All templates' },
         ]}
       />
@@ -38,7 +43,7 @@ const EnumOnlyListFixture = () => {
 };
 
 describe('ListFilters', () => {
-  it('auto-derives enum capabilities from the list SDK queryKey _id and omits sourced selects when sourceValues is not provided', async () => {
+  it('auto-derives enum capabilities from the list SDK queryKey _id, supports custom labels, and omits sourced selects without sourceValues', async () => {
     const requests: URLSearchParams[] = [];
 
     await withPage(
@@ -58,6 +63,7 @@ describe('ListFilters', () => {
       async () => {
         await screen.findByText('rows:0');
         expect(screen.queryByLabelText('Filter by template')).toBeNull();
+        expect(screen.getByRole('option', { name: 'Delivery failed' })).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('Filter by status'), {
           target: { value: 'failed' },
@@ -65,6 +71,31 @@ describe('ListFilters', () => {
         await waitFor(() =>
           expect(requests.at(-1)?.get('searchFields[status][equals]')).toBe('failed'),
         );
+      },
+    );
+  });
+
+  it('renders nothing when capabilities are absent and no controls match', async () => {
+    const EmptyFixture = () => (
+      <div data-testid="wrapper">
+        <ListFilters
+          list={{
+            search: '',
+            filters: {},
+            setSearch: () => {},
+            setFilter: () => {},
+            capabilities: undefined,
+          }}
+          searchPlaceholder="Search…"
+        />
+      </div>
+    );
+
+    await withPage(
+      <EmptyFixture />,
+      { actor: await buildActor(), path: '/', routes: {} },
+      async () => {
+        expect(screen.getByTestId('wrapper').innerHTML).toBe('');
       },
     );
   });

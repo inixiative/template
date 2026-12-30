@@ -7,7 +7,6 @@
 import {
   Badge,
   type BadgeTone,
-  type ListFilterField,
   ListFilters,
   SkeletonText,
   Table,
@@ -19,6 +18,7 @@ import type {
   ListedCommunicationLog,
 } from '@template/ui/lib/email/communicationLogQueries';
 import { formatEnumLabel } from '@template/ui/lib/enumOptions';
+import type { ListFilterField } from '@template/ui/lib/listFilterOptions';
 
 const communicationLogStatusTones: Record<ListedCommunicationLog['status'], BadgeTone> = {
   queued: 'muted',

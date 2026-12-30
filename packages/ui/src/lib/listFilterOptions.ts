@@ -9,6 +9,13 @@ import { formatEnumLabel, type SelectOption } from '@template/ui/lib/enumOptions
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { uniqBy } from 'es-toolkit';
 
+export type ListFilterField = {
+  field: string;
+  label: string;
+  allLabel: string;
+  labels?: Partial<Record<string, string>>;
+};
+
 const RELATION_QUANTIFIERS = new Set(['some', 'every', 'none']);
 
 const stripRelationQuantifiers = (field: string): string =>
@@ -35,11 +42,15 @@ export const enumFilterSelectOptions = (
   capabilities: Pick<ListQueryCapabilities, 'enumFilters'> | undefined,
   field: string,
   allLabel?: string,
+  labels?: Partial<Record<string, string>>,
 ): SelectOption<string>[] => {
   const normalized = stripRelationQuantifiers(field);
   const values =
     capabilities?.enumFilters.find((filter) => filter.field === normalized)?.values ?? [];
-  const items = values.map((value) => ({ value, label: formatEnumLabel(value) }));
+  const items = values.map((value) => ({
+    value,
+    label: labels?.[value] ?? formatEnumLabel(value),
+  }));
   return allLabel ? [{ value: '', label: allLabel }, ...items] : items;
 };
 

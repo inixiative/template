@@ -10,7 +10,6 @@ import { Pagination } from '@template/ui/components/primitives/Pagination';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
-import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
 import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -29,7 +28,6 @@ const otherOrganizationId = 'other-organization';
 const SearchableMembers = ({ organizationId }: { organizationId: string }) => {
   const { query, pagination, search, setSearch } = usePaginatedData(
     apiQueryOptions(sdk.organization.user.readMany, { path: { id: organizationId } }),
-    { config: queryCapabilitiesFromOpenApi('organizationReadManyUsers') },
   );
   return (
     <>

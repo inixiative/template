@@ -14,6 +14,7 @@ import {
   spaceReceivedManyInquiriesQueryKey,
   spaceSentManyInquiriesQueryKey,
 } from '@template/sdk';
+import type { ListFilterField } from '@template/ui/lib/listFilterOptions';
 
 export type InquiryType = InquiryItem['type'];
 export type InquiryStatus = InquiryItem['status'];
@@ -45,52 +46,34 @@ export type InquiryFilters = {
   includeExpired?: boolean;
 };
 
-const mergeBoundedArray = <T>(
-  external: T[] | undefined,
-  internal: T[] | undefined,
-): T[] | undefined => {
-  if (!external) return internal;
-  if (!internal || internal.length === 0) return external;
-
-  const narrowed = internal.filter((value) => external.includes(value));
-  return narrowed.length > 0 ? narrowed : external;
+export type InquirySearchFields = {
+  type?: { in: InquiryType[] };
+  status?: { in: InquiryStatus[] };
+  expiresAt?: { gte: string };
+  targetModel?: { in: ['admin'] };
 };
 
-const mergeIncludeExpired = (
-  external: boolean | undefined,
-  internal: boolean | undefined,
-): boolean | undefined => {
-  if (external === false || internal === false) return false;
-  if (external === true) return true;
-  return internal;
-};
+export const inquiryFilterFields = (filters?: InquiryFilters): ListFilterField[] => [
+  ...(filters?.types?.length
+    ? []
+    : [
+        {
+          field: 'type',
+          label: 'Filter by type',
+          allLabel: 'All types',
+          labels: INQUIRY_TYPE_LABELS,
+        },
+      ]),
+  ...(filters?.statuses?.length
+    ? []
+    : [{ field: 'status', label: 'Filter by status', allLabel: 'All statuses' }]),
+];
 
-// External filters define the page bounds.
-// Internal UI controls can only narrow within those bounds, never widen past them.
-export const narrowInquiryFiltersWithinPageBounds = (
-  external: InquiryFilters | undefined,
-  internal: InquiryFilters,
-): InquiryFilters => ({
-  types: mergeBoundedArray(external?.types, internal.types),
-  statuses: mergeBoundedArray(external?.statuses, internal.statuses),
-  includeExpired: mergeIncludeExpired(external?.includeExpired, internal.includeExpired),
-});
-
-// Converts InquiryFilters to bracket-notation searchFields for the API.
-//
-// includeExpired:false → expiresAt[gte]=<now> (exclude rows whose expiry is already past).
-// `now` must be provided by the caller as a memoized value so the query key stays stable
-// across renders. Recompute `now` only when the filter is toggled (e.g. useMemo with
-// hideExpired as a dependency) to avoid triggering a new fetch every render.
-//
-// The server handles the NULL case via orNullFields: when expiresAt[gte] is in
-// searchFields and 'expiresAt' is listed in orNullFields, the controller emits
-// WHERE (expiresAt >= now OR expiresAt IS NULL) — never-expiring inquiries are preserved.
 export const inquiryFiltersToSearchFields = (
   filters: InquiryFilters,
   now?: Date,
-): Record<string, unknown> => {
-  const searchFields: Record<string, unknown> = {};
+): InquirySearchFields => {
+  const searchFields: InquirySearchFields = {};
   if (filters.types?.length) searchFields.type = { in: filters.types };
   if (filters.statuses?.length) searchFields.status = { in: filters.statuses };
   if (filters.includeExpired === false) {

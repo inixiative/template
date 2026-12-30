@@ -148,12 +148,10 @@ export const usePaginatedData = <TListPage extends ListPage>(
       : undefined;
 
   const layoutProps = useMemo(() => ({ sectionId, scrollRef }), [sectionId]);
-  const hasFilters = Boolean(dataFilters.search) || Object.keys(dataFilters.filters).length > 0;
 
   return {
     ...dataFilters,
     capabilities,
-    hasFilters,
     page,
     pageSize,
     setPage,

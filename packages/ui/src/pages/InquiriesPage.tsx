@@ -5,8 +5,8 @@
  * @uses primitive:sdk
  */
 
-import type { InquiryItem } from '@template/sdk';
-import { Badge, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
+import type { InquiryItem, PaginateResponse } from '@template/sdk';
+import { Badge, ListFilters, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
   InquirySourceControlsSkeleton,
@@ -16,6 +16,7 @@ import {
 } from '@template/ui/components/inquiries';
 import { Checkbox } from '@template/ui/components/primitives/Checkbox';
 import { usePaginatedData } from '@template/ui/hooks';
+import type { QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import {
   receivedInquiryContextQueries,
@@ -26,15 +27,17 @@ import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryType
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
-  type InquiryStatus,
+  inquiryFilterFields,
   inquiryFiltersToSearchFields,
-  narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
+import { listHashOf } from '@template/ui/lib/listHashOf';
 import { useAppStore } from '@template/ui/store';
 import { isEmptyObject } from 'es-toolkit';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 type Row = InquiryItem;
+
+type InquiryListSlot = QuerySlot<{ data: Row[]; pagination?: PaginateResponse }>;
 
 type InquiriesPageProps = {
   direction: 'sent' | 'received';
@@ -43,35 +46,16 @@ type InquiriesPageProps = {
   emptyMessage?: string;
 };
 
-export const InquiriesPage = ({ direction, filters, title, emptyMessage }: InquiriesPageProps) => {
-  const context = useAppStore((state) => state.tenant.context);
+type InquiriesListProps = {
+  listSlot: InquiryListSlot;
+  direction: 'sent' | 'received';
+  filters?: InquiryFilters;
+  emptyMessage?: string;
+};
 
-  const [statusFilter, setStatusFilter] = useState<InquiryStatus | ''>('');
-  // external includeExpired:false forces hide; otherwise user controls the checkbox
-  const [hideExpired, setHideExpired] = useState(filters?.includeExpired === false);
-
-  // Memoized so the expiresAt cutoff stays stable while hideExpired is unchanged —
-  // only recomputed (producing a new query key + fresh fetch) when the toggle changes.
-  const expiredCutoff = useMemo(() => (hideExpired ? new Date() : undefined), [hideExpired]);
-
-  // hideExpired drives includeExpired in the merged filters → translates to expiresAt[gte]=now server-side
-  const merged = narrowInquiryFiltersWithinPageBounds(filters, {
-    statuses: statusFilter ? [statusFilter] : undefined,
-    includeExpired: filters?.includeExpired === undefined && hideExpired ? false : undefined,
-  });
-  const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
-  const hasSearchFields = !isEmptyObject(searchFields);
-  const queryParams = hasSearchFields ? { query: { searchFields } } : undefined;
-
-  const contextQueries =
-    direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
-  const paginatedInquiries = usePaginatedData(contextQueries(context, queryParams));
-
-  // Derive page title: registry label for single-type filter, else prop title, else default
+const InquiriesList = ({ listSlot, direction, filters, emptyMessage }: InquiriesListProps) => {
+  const paginatedInquiries = usePaginatedData(listSlot);
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
-  const registryLabel = singleType ? inquiryTypeComponentsFor(singleType)?.label : undefined;
-  const pageTitle =
-    title ?? registryLabel ?? (direction === 'sent' ? 'Sent inquiries' : 'Received inquiries');
 
   const columns = [
     {
@@ -91,7 +75,6 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
       },
       skeleton: <SkeletonText width="12rem" />,
     },
-    // Type column only shown when not filtered to a single type
     ...(singleType
       ? []
       : [
@@ -141,50 +124,42 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
   const defaultEmptyMessage = `No ${direction} inquiries`;
 
   return (
-    <Page
-      title={pageTitle}
-      description={
-        direction === 'sent'
-          ? 'Requests you have sent and where each one stands.'
-          : 'Requests sent to you that may need your response.'
-      }
-      actions={
-        <>
-          {!filters?.statuses && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as InquiryStatus | '')}
-              className="flex h-9 rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              <option value="">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="sent">Sent</option>
-              <option value="changesRequested">Changes requested</option>
-              <option value="approved">Approved</option>
-              <option value="denied">Denied</option>
-              <option value="canceled">Canceled</option>
-            </select>
-          )}
-          {filters?.includeExpired === undefined && (
-            <Checkbox
-              labelClassName="flex items-center gap-2 text-sm cursor-pointer select-none"
-              checked={hideExpired}
-              onChange={(e) => setHideExpired(e.target.checked)}
-            >
-              Hide expired
-            </Checkbox>
-          )}
-        </>
-      }
-    >
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <ListFilters
+          className="flex-1"
+          list={paginatedInquiries}
+          searchLabel="Search inquiries"
+          searchPlaceholder="Search inquiries…"
+          filters={inquiryFilterFields(filters)}
+        />
+        {filters?.includeExpired === undefined && (
+          <Checkbox
+            labelClassName="flex items-center gap-2 text-sm cursor-pointer select-none"
+            checked={Boolean(paginatedInquiries.filters.expiresAt)}
+            onChange={(event) =>
+              paginatedInquiries.setFilter(
+                'expiresAt',
+                event.target.checked ? { operator: 'gte', value: new Date().toISOString() } : null,
+              )
+            }
+          >
+            Hide expired
+          </Checkbox>
+        )}
+      </div>
       <Skeleton query={paginatedInquiries.query}>
         {(inquiries) => (
           <Table
             columns={columns}
-            data={inquiries?.data as Row[] | undefined}
+            data={inquiries?.data}
             keyExtractor={(inq) => inq.id}
             pagination={paginatedInquiries.pagination}
-            emptyMessage={emptyMessage ?? defaultEmptyMessage}
+            emptyMessage={
+              paginatedInquiries.hasFilters
+                ? 'No inquiries match'
+                : (emptyMessage ?? defaultEmptyMessage)
+            }
             empty={{
               icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
               description:
@@ -195,6 +170,45 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
           />
         )}
       </Skeleton>
+    </div>
+  );
+};
+
+export const InquiriesPage = ({ direction, filters, title, emptyMessage }: InquiriesPageProps) => {
+  const context = useAppStore((state) => state.tenant.context);
+
+  const expiredCutoff = useMemo(
+    () => (filters?.includeExpired === false ? new Date() : undefined),
+    [filters?.includeExpired],
+  );
+  const searchFields = inquiryFiltersToSearchFields(filters ?? {}, expiredCutoff);
+  const queryParams = isEmptyObject(searchFields) ? undefined : { query: { searchFields } };
+
+  const contextQueries =
+    direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
+  const listSlot = contextQueries(context, queryParams) as InquiryListSlot;
+
+  const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
+  const registryLabel = singleType ? inquiryTypeComponentsFor(singleType)?.label : undefined;
+  const pageTitle =
+    title ?? registryLabel ?? (direction === 'sent' ? 'Sent inquiries' : 'Received inquiries');
+
+  return (
+    <Page
+      title={pageTitle}
+      description={
+        direction === 'sent'
+          ? 'Requests you have sent and where each one stands.'
+          : 'Requests sent to you that may need your response.'
+      }
+    >
+      <InquiriesList
+        key={listHashOf(listSlot.queryKey)}
+        listSlot={listSlot}
+        direction={direction}
+        filters={filters}
+        emptyMessage={emptyMessage}
+      />
     </Page>
   );
 };
