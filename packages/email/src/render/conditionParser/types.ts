@@ -10,11 +10,12 @@ export type Branch = {
   kind: 'if' | 'elseIf' | 'else';
   rule?: Condition;
   ruleError?: string;
+  ruleRange?: { from: number; to: number };
   body: string;
   bodyStart: number;
 };
 
-export type IfBlock = { branches: Branch[]; end: number };
+export type IfBlock = { branches: Branch[]; end: number; unterminated?: boolean };
 
 export type EachBlock = {
   path: string;

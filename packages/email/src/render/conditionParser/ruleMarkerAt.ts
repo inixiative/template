@@ -9,19 +9,26 @@ import { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd'
 import { parseRuleJson } from '@template/email/render/conditionParser/parseRuleJson';
 import { skipWhitespace } from '@template/email/render/conditionParser/skipWhitespace';
 
-export type RuleMarker = { rule?: Condition; ruleError?: string; next: number };
+export type RuleMarker = {
+  rule?: Condition;
+  ruleError?: string;
+  ruleRange?: { from: number; to: number };
+  next: number;
+};
 
 export const ruleMarkerAt = (content: string, i: number, token: string): RuleMarker | null => {
   const jsonStart = skipWhitespace(content, i + token.length);
 
   let valueEnd: number;
   let markerEnd: number;
+  let ruleRange: { from: number; to: number } | undefined;
   if (content[jsonStart] === '{') {
     const braceEnd = findJsonEnd(content, jsonStart);
     const afterJson = braceEnd === -1 ? -1 : skipWhitespace(content, braceEnd + 1);
     if (afterJson !== -1 && content.slice(afterJson, afterJson + 2) === '}}') {
       valueEnd = braceEnd + 1;
       markerEnd = afterJson;
+      ruleRange = { from: jsonStart, to: valueEnd };
     } else {
       const close = content.indexOf('}}', jsonStart);
       if (close === -1) return null;
@@ -37,5 +44,9 @@ export const ruleMarkerAt = (content: string, i: number, token: string): RuleMar
 
   if (content.slice(markerEnd, markerEnd + 2) !== '}}') return null;
 
-  return { ...parseRuleJson(content.slice(jsonStart, valueEnd).trim()), next: markerEnd + 2 };
+  return {
+    ...parseRuleJson(content.slice(jsonStart, valueEnd).trim()),
+    ...(ruleRange ? { ruleRange } : {}),
+    next: markerEnd + 2,
+  };
 };

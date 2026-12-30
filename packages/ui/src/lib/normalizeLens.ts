@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind utils
- * @partOf feature:email
+ * @partOf primitive:ui
  * @uses none
  */
 import type { SourceValues } from '@inixiative/json-rules';

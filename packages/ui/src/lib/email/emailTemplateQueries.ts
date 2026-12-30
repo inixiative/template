@@ -17,7 +17,7 @@ import {
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
-import { type NormalizedLensData, normalizeLens } from '@template/ui/lib/email/normalizeLens';
+import { type NormalizedLensData, normalizeLens } from '@template/ui/lib/normalizeLens';
 import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';

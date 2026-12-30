@@ -15,6 +15,7 @@ export * from './findRoute';
 export * from './hydrateAndCheckPermission';
 export * from './inquiries';
 export * from './masterData';
+export * from './normalizeLens';
 export * from './ownerOperationTarget';
 export * from './ownsContextOrganization';
 export * from './permissionHydration';
