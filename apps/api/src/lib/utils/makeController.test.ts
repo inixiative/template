@@ -465,8 +465,7 @@ describe('makeController', () => {
       expect((openApiRoute as Record<string, unknown>)['x-version']).toBe('v1');
       expect('x-submodel' in openApiRoute).toBe(false);
       expect('x-many' in openApiRoute).toBe(false);
-      expect('x-admin' in openApiRoute).toBe(false);
-      expect('x-internal' in openApiRoute).toBe(false);
+      expect('x-namespace' in openApiRoute).toBe(false);
       expect('x-require-recent-two-factor' in openApiRoute).toBe(false);
 
       const adminRoute = actionRoute({
@@ -477,8 +476,19 @@ describe('makeController', () => {
         responseSchema: ranResponse,
       });
       const openApiAdminRoute = toOpenApi(adminRoute);
-      expect((openApiAdminRoute as Record<string, unknown>)['x-admin']).toBe(true);
+      expect((openApiAdminRoute as Record<string, unknown>)['x-namespace']).toBe('admin');
       expect('x-version' in openApiAdminRoute).toBe(false);
+
+      const internalRoute = actionRoute({
+        model: Modules.user,
+        action: 'probeInternal',
+        internal: true,
+        skipId: true,
+        responseSchema: ranResponse,
+      });
+      const openApiInternalRoute = toOpenApi(internalRoute);
+      expect((openApiInternalRoute as Record<string, unknown>)['x-namespace']).toBe('internal');
+      expect('x-version' in openApiInternalRoute).toBe(false);
 
       const twoFactorRoute = actionRoute({
         model: Modules.user,
