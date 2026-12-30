@@ -32,7 +32,6 @@ import {
 import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateInquiryMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
-import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
@@ -52,8 +51,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
 
   // Filter roles to only those the current actor can invite via inquiry.send permission.
   const inviteRoles = (Object.values(Role) as Role[]).filter((role) =>
-    canActOnRecordIfPresent(
-      permissions,
+    permissions.check(
       'inquiry',
       inquiryRecordForPermissionCheck(
         {

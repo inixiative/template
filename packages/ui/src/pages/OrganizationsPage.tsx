@@ -30,7 +30,6 @@ import {
 } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
-import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { useAppStore } from '@template/ui/store';
 import { countBy } from 'es-toolkit';
@@ -156,7 +155,7 @@ export const OrganizationsPage = () => {
                     phrase={org.name}
                   />
                 }
-                show={canActOnRecordIfPresent(permissions, 'organization', org, 'own')}
+                show={permissions.check('organization', org, 'own')}
               >
                 <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
               </Button>
