@@ -12,7 +12,6 @@ export { polymorphicBodyRefinement } from '#/lib/routeTemplates/polymorphicBodyR
 export { readRoute } from '#/lib/routeTemplates/read';
 export {
   type ListRouteWithFilterLens,
-  type ReadLensSourcesRouteOptions,
   readLensSourcesRoute,
 } from '#/lib/routeTemplates/readLensSources';
 export type * from '#/lib/routeTemplates/types';

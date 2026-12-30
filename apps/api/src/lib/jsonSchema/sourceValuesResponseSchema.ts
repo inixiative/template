@@ -7,7 +7,7 @@
 import { z } from '@hono/zod-openapi';
 
 export const sourceOptionSchema = z.object({
-  value: z.unknown(),
+  value: z.string(),
   label: z.string().optional(),
   groups: z.array(z.string()).optional(),
 });

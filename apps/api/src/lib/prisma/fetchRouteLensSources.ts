@@ -18,15 +18,11 @@ import { makeError } from '#/lib/errors';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import type { AppEnv } from '#/types/appEnv';
 
-export type FetchRouteLensSourcesOptions = {
-  bindings?: Record<string, RuleValue>;
-};
-
 export const fetchRouteLensSources = async (
   c: Context<AppEnv>,
-  options?: FetchRouteLensSourcesOptions,
+  options?: { bindings?: Record<string, RuleValue> },
 ): Promise<SourceValues[]> => {
-  const declared = c.get('sourcesLens');
+  const declared = c.get('routeArgs')?.sourcesLens;
   if (!declared) {
     throw makeError({
       status: 500,
@@ -44,8 +40,7 @@ export const fetchRouteLensSources = async (
     });
   }
 
-  const lens =
-    required.length || options?.bindings ? bindLens(declared, options?.bindings ?? {}) : declared;
+  const lens = bindLens(declared, options?.bindings ?? {});
   const models = uniq(toSourceQueries(lens).map((query) => query.model as ModelName));
   const wheres = await Promise.all(
     models.map((model) => fetchAdmittedRecordsWhere(c, toAccessor(model), 'read')),

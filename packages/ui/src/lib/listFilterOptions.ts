@@ -7,6 +7,7 @@
 import type { SourceValues } from '@template/sdk';
 import { formatEnumLabel, type SelectOption } from '@template/ui/lib/enumOptions';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
+import { uniqBy } from 'es-toolkit';
 
 export const sourceFieldPath = (source: Pick<SourceValues, 'path' | 'field'>): string => {
   const dot = source.path.indexOf('.');
@@ -18,10 +19,9 @@ export const enumFilterSelectOptions = (
   capabilities: Pick<ListQueryCapabilities, 'enumFilters'>,
   field: string,
   allLabel?: string,
-  labelFormatter: (value: string) => string = formatEnumLabel,
 ): SelectOption<string>[] => {
   const values = capabilities.enumFilters.find((filter) => filter.field === field)?.values ?? [];
-  const items = values.map((value) => ({ value, label: labelFormatter(value) }));
+  const items = values.map((value) => ({ value, label: formatEnumLabel(value) }));
   return allLabel ? [{ value: '', label: allLabel }, ...items] : items;
 };
 
@@ -31,9 +31,12 @@ export const sourceFilterSelectOptions = (
   allLabel?: string,
 ): SelectOption<string>[] => {
   const source = sources?.find((entry) => sourceFieldPath(entry) === fieldPath);
-  const items = (source?.options ?? []).map((option) => ({
-    value: String(option.value),
-    label: option.label ?? String(option.value),
-  }));
+  const items = uniqBy(
+    (source?.options ?? []).map((option) => ({
+      value: option.value,
+      label: option.label ?? option.value,
+    })),
+    ({ value }) => value,
+  );
   return allLabel ? [{ value: '', label: allLabel }, ...items] : items;
 };

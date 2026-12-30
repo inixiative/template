@@ -34,7 +34,6 @@ export type AppVars = {
   resourceType: AccessorName | null;
   routeArgs: ResolvedRouteArgs | null;
   filterLens: LensNarrowing | null;
-  sourcesLens: LensNarrowing | null;
 };
 
 export type AppEnv = {

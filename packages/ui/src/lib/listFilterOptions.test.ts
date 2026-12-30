@@ -60,4 +60,24 @@ describe('listFilterOptions', () => {
       { value: 'brand-footer', label: 'brand-footer' },
     ]);
   });
+
+  it('deduplicates repeated source option values', () => {
+    const sources = [
+      {
+        path: 'CommunicationLog.emailTemplate',
+        mapName: 'prisma',
+        model: 'EmailTemplate',
+        field: 'slug',
+        label: 'name',
+        options: [
+          { value: 'welcome', label: 'Welcome', groups: ['org'] },
+          { value: 'welcome', label: 'Welcome (default)', groups: ['default'] },
+        ],
+      },
+    ];
+
+    expect(sourceFilterSelectOptions(sources, 'emailTemplate.slug')).toEqual([
+      { value: 'welcome', label: 'Welcome' },
+    ]);
+  });
 });
