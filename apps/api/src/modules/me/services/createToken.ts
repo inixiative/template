@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma, feature:auth
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { db, type HydratedRecord, hydrate } from '@template/db';
+import { db, hydrate, pseudoRecord } from '@template/db';
 import type { TokenOwnerModel } from '@template/db/generated/client/enums';
 import type { DelegatePermissions } from '@template/permissions';
 import { omit } from 'es-toolkit';
@@ -41,7 +41,7 @@ export const createToken = async (c: Context<AppEnv>, params: CreateTokenParams)
   const permix = c.get('permix');
   assertNotSuperadminTokenWithTwoFactor(c);
   await assertRecentTwoFactor(c);
-  const pseudo = await hydrate('token', { id: '', ...row } as HydratedRecord);
+  const pseudo = await hydrate('token', pseudoRecord('Token', row));
   validateDelegateRole(pseudo);
   if (row.full) validateFullGrant(permix, 'token', pseudo);
 

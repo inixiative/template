@@ -4,7 +4,7 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-import { type HydratedRecord, hydrate } from '@template/db';
+import { hydrate } from '@template/db';
 import type { Permix } from '@template/permissions';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
@@ -18,7 +18,7 @@ type Changes = Required<{ [K in keyof EntitlementChanges]: unknown[] }>;
 const validateTokenWriter = async (writer: Permix, token: Holder, { add }: Changes) => {
   if (!add.length) return;
   await validateTokenWrite(writer, token);
-  validateDelegateRole(await hydrate('token', token as HydratedRecord));
+  validateDelegateRole(await hydrate('token', token));
 };
 
 const holderWriters: Record<

@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import { polymorphicAxis, polymorphicPartyKey } from '@template/db/registries/falsePolymorphism';
 import {
@@ -35,6 +34,7 @@ import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
 import { inviteUserDraftKey, useAppStore } from '@template/ui/store';
 
@@ -46,6 +46,7 @@ type OrganizationUsersPageProps = {
 
 export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageProps) => {
   const [isInviteModalOpen, setIsInviteModalOpen] = useSectionOpen('invite');
+  const auth = useAppStore((state) => state.auth);
   const permissions = useAppStore((state) => state.permissions);
   const tenant = useAppStore((state) => state.tenant);
 
@@ -121,11 +122,6 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       skeleton: <ActionButtonsSkeleton />,
       render: (orgUser: OrganizationUser) => {
         const member = orgUser.organizationUser;
-        const memberRecord = {
-          ...member,
-          organization: { id: member.organizationId },
-          user: { id: member.userId },
-        } as unknown as HydratedRecord;
 
         return (
           <div className="flex justify-end gap-2">
@@ -142,11 +138,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
                   variant="destructive"
                 />
               }
-              show={canActOnRecordIfPresent(
+              show={hydrateAndCheckPermission(
                 permissions,
                 'organizationUser',
-                memberRecord,
+                member,
                 'delete',
+                auth,
+                tenant.context,
               )}
             >
               <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />

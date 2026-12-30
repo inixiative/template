@@ -7,12 +7,13 @@
 import type { AccessorName } from '@template/db';
 import { polymorphicAxis, polymorphicPartyKey } from '@template/db/registries/falsePolymorphism';
 import { toModelName } from '@template/db/utils/modelNames';
+import { pseudoRecord } from '@template/db/utils/pseudoRecord';
 import {
   authenticatedContextToOwnerColumns,
   type OwnerColumns,
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
-import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useCallback, useMemo } from 'react';
@@ -40,10 +41,13 @@ export const usePermissions = (
     return key;
   }, [model, ownerAxis, owner]);
 
-  const canCreate = permissions.check(
+  const canCreate = hydrateAndCheckPermission(
+    permissions,
     model,
-    hydrateOwnedRecordForPermissions({ id: '', ...owner }, auth, context),
+    pseudoRecord(model, owner),
     'create',
+    auth,
+    context,
   );
 
   const isOwnedRecord = useCallback(
@@ -54,7 +58,7 @@ export const usePermissions = (
   const canManageRecord = useCallback(
     (row: OwnerColumns<string>) =>
       isOwnedRecord(row) &&
-      permissions.check(model, hydrateOwnedRecordForPermissions(row, auth, context), 'manage'),
+      hydrateAndCheckPermission(permissions, model, row, 'manage', auth, context),
     [model, isOwnedRecord, auth, context, permissions],
   );
 

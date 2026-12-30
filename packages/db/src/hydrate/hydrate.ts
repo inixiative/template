@@ -24,13 +24,13 @@ const hydrator = makeHydrator({
     ),
 });
 
-export const hydrate = <T extends HydratedRecord>(
+export const hydrate = <T extends Record<string, unknown>>(
   accessor: AccessorName,
   record: T,
 ): Promise<T & HydratedRecord> =>
   hydrator.hydrate(resourceOfModel(accessor), record) as Promise<T & HydratedRecord>;
 
-export const hydrateMany = <T extends HydratedRecord>(
+export const hydrateMany = <T extends Record<string, unknown>>(
   accessor: AccessorName,
   records: readonly T[],
 ): Promise<(T & HydratedRecord)[]> =>

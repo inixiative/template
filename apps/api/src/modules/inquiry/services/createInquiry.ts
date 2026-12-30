@@ -44,7 +44,6 @@ export const createInquiry = async (
     'inquiry',
     [
       {
-        id: '',
         type: body.type,
         content,
         ...source,

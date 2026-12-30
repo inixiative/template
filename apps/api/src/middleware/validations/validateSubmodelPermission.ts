@@ -14,7 +14,7 @@ export const validateSubmodelPermission =
   (action: Action): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
     const { submodel, pseudoRecord } = pseudoRecordOfSubmodel(c);
-    await validatePseudoRecordsPermission(c, submodel, [{ id: '', ...pseudoRecord }], action);
+    await validatePseudoRecordsPermission(c, submodel, [pseudoRecord], action);
 
     await next();
   };

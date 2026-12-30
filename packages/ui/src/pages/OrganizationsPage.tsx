@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import type { HydratedRecord } from '@template/db';
 import {
   type MeReadManyOrganizationsResponse,
   type OrganizationCreateData,
@@ -157,12 +156,7 @@ export const OrganizationsPage = () => {
                     phrase={org.name}
                   />
                 }
-                show={canActOnRecordIfPresent(
-                  permissions,
-                  'organization',
-                  org as unknown as HydratedRecord,
-                  'own',
-                )}
+                show={canActOnRecordIfPresent(permissions, 'organization', org, 'own')}
               >
                 <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
               </Button>

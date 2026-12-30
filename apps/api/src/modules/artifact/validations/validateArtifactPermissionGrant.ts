@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import { type HydratedRecord, hydrate } from '@template/db';
+import { type HydratedRecord, hydrate, pseudoRecord } from '@template/db';
 import type { Artifact, ArtifactPermission } from '@template/db/generated/client/client';
 import { artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
@@ -29,7 +29,10 @@ export const validateArtifactPermissionGrant = async (
 ): Promise<void> => {
   const hydrated = await hydrate('artifact', artifact);
   const permission = {
-    ...(await hydrate('artifactPermission', { ...grant, id: '', artifactId: artifact.id })),
+    ...(await hydrate(
+      'artifactPermission',
+      pseudoRecord('ArtifactPermission', { ...grant, artifactId: artifact.id }),
+    )),
     artifact: hydrated,
   };
   if (!check(permix, 'artifactPermission', permission, 'create'))

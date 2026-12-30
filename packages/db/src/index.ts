@@ -209,6 +209,7 @@ export {
 } from './utils/polymorphicArmColumns';
 export { relationsOfModel } from './utils/prismaMapRelations';
 export { isCleared, isPrismaNull, toPrismaJsonValue } from './utils/prismaNull';
+export { pseudoRecord } from './utils/pseudoRecord';
 export { relationToOwner } from './utils/relationToOwner';
 export { revive } from './utils/revive';
 export {

@@ -4,7 +4,7 @@
  * @partOf feature:auth
  * @uses primitive:authz, infrastructure:prisma
  */
-import { db, type HydratedRecord, hydrate, includeTargetEntitlements } from '@template/db';
+import { db, hydrate, includeTargetEntitlements } from '@template/db';
 import { omit } from 'es-toolkit';
 import { contextResource } from '#/lib/context/contextResource';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
@@ -24,7 +24,7 @@ export const tokenUpdateController = makeController(tokenUpdateRoute, async (c, 
     assertNotSuperadminTokenWithTwoFactor(c);
     await assertRecentTwoFactor(c);
   }
-  validateDelegateRole(await hydrate('token', { ...token, ...body } as HydratedRecord));
+  validateDelegateRole(await hydrate('token', { ...token, ...body }));
 
   await db.token.update({ where: { id: token.id }, data: body });
   const updated = omit(
