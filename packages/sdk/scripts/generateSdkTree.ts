@@ -8,6 +8,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isRouteNamespace, type RouteNamespace } from '@template/shared/utils/routeNamespaces';
 
 type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options';
 
@@ -17,7 +18,7 @@ type OpenApiOperation = {
   'x-submodel'?: string;
   'x-operation'?: string;
   'x-many'?: boolean;
-  'x-namespace'?: string;
+  'x-namespace'?: RouteNamespace;
   'x-version'?: string;
   'x-public'?: boolean;
   'x-static'?: boolean;
@@ -62,7 +63,7 @@ const outputPath = join(sdkDir, 'src/generated/sdkTree.gen.ts');
 const spec = JSON.parse(readFileSync(openApiPath, 'utf8')) as OpenApiSpec;
 
 const versionTrees = new Map<string, TreeBranch>();
-const namespaceTrees = new Map<string, TreeBranch>();
+const namespaceTrees = new Map<RouteNamespace, TreeBranch>();
 const sdkImports = new Set<string>();
 const queryKeyImports = new Set<string>();
 
@@ -188,13 +189,13 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
 
     if (xNamespace !== undefined) {
       if (
-        !xNamespace ||
+        !isRouteNamespace(xNamespace) ||
         VERSION_KEY_PATTERN.test(xNamespace) ||
         RESERVED_LEAF_KEYS.has(xNamespace) ||
         !VALID_IDENTIFIER.test(xNamespace)
       ) {
         throw new Error(
-          `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses invalid x-namespace '${xNamespace}'`,
+          `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) uses invalid x-namespace '${String(xNamespace)}'`,
         );
       }
       insertLeaf(getOrCreateBranch(namespaceTrees, xNamespace), segments, leaf);
