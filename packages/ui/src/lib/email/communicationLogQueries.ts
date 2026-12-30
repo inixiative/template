@@ -4,33 +4,23 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
-import type { SourceValues } from '@inixiative/json-rules';
-import type { Decoration, RuleBuilderSource } from '@inixiative/rules-builder';
+import type { QueryKey } from '@tanstack/react-query';
 import {
   type AdminCommunicationLogReadManyResponses,
-  adminCommunicationLogReadLens,
-  adminCommunicationLogReadLensQueryKey,
   adminCommunicationLogReadMany,
   adminCommunicationLogReadManyQueryKey,
+  type CommunicationLogReadLensData,
+  communicationLogReadLens,
+  communicationLogReadLensQueryKey,
   type MeReadManyCommunicationLogsResponse,
-  meReadLensCommunicationLog,
-  meReadLensCommunicationLogQueryKey,
   meReadManyCommunicationLogs,
   meReadManyCommunicationLogsQueryKey,
-  organizationReadLensCommunicationLog,
-  organizationReadLensCommunicationLogQueryKey,
   organizationReadManyCommunicationLogs,
   organizationReadManyCommunicationLogsQueryKey,
-  organizationUserReadLensCommunicationLog,
-  organizationUserReadLensCommunicationLogQueryKey,
   organizationUserReadManyCommunicationLogs,
   organizationUserReadManyCommunicationLogsQueryKey,
-  spaceReadLensCommunicationLog,
-  spaceReadLensCommunicationLogQueryKey,
   spaceReadManyCommunicationLogs,
   spaceReadManyCommunicationLogsQueryKey,
-  spaceUserReadLensCommunicationLog,
-  spaceUserReadLensCommunicationLogQueryKey,
   spaceUserReadManyCommunicationLogs,
   spaceUserReadManyCommunicationLogsQueryKey,
 } from '@template/sdk';
@@ -39,16 +29,13 @@ import {
   contextTypeToOwnerModel,
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
+import { type NormalizedLensData, normalizeLens } from '@template/ui/lib/email/normalizeLens';
 import { makeContextQueries, type QuerySlot } from '@template/ui/lib/makeContextQueries';
 import { myOrganizationUser, mySpaceUser } from '@template/ui/lib/myMembership';
 
 export type ListedCommunicationLog = AdminCommunicationLogReadManyResponses[200]['data'][number];
 
-export type CommunicationLogLensData = {
-  source: RuleBuilderSource;
-  sourceValues: SourceValues[];
-  decoration: Decoration;
-};
+export type CommunicationLogLensData = NormalizedLensData;
 
 export type CommunicationLogQueries = {
   operationId: string;
@@ -56,105 +43,80 @@ export type CommunicationLogQueries = {
   readLens: QuerySlot<CommunicationLogLensData>;
 };
 
-const normalizeLens = (raw: {
-  source: unknown;
-  sourceValues: unknown;
-  decoration: unknown;
-}): CommunicationLogLensData => ({
-  source: raw.source as RuleBuilderSource,
-  sourceValues: raw.sourceValues as SourceValues[],
-  decoration: raw.decoration as Decoration,
+const communicationLogReadLensSlot = (
+  query: CommunicationLogReadLensData['query'],
+): QuerySlot<CommunicationLogLensData> => ({
+  queryKey: communicationLogReadLensQueryKey({ query }),
+  queryFn: async (ctx) => normalizeLens((await apiQuery(communicationLogReadLens<true>)(ctx)).data),
 });
 
-export const adminCommunicationLogQueries: CommunicationLogQueries = {
-  operationId: 'adminCommunicationLogReadMany',
-  list: {
-    queryKey: adminCommunicationLogReadManyQueryKey(),
-    queryFn: apiQuery(adminCommunicationLogReadMany<true>),
-  },
-  readLens: {
-    queryKey: adminCommunicationLogReadLensQueryKey(),
-    queryFn: async (ctx) =>
-      normalizeLens((await apiQuery(adminCommunicationLogReadLens<true>)(ctx)).data),
-  },
-};
+const buildCommunicationLogQueries = (
+  operationId: string,
+  listQueryKey: QueryKey,
+  listQueryFn: QuerySlot<MeReadManyCommunicationLogsResponse>['queryFn'],
+  lensQuery: CommunicationLogReadLensData['query'],
+): CommunicationLogQueries => ({
+  operationId,
+  list: { queryKey: listQueryKey, queryFn: listQueryFn },
+  readLens: communicationLogReadLensSlot(lensQuery),
+});
+
+export const adminCommunicationLogQueries: CommunicationLogQueries = buildCommunicationLogQueries(
+  'adminCommunicationLogReadMany',
+  adminCommunicationLogReadManyQueryKey(),
+  apiQuery(adminCommunicationLogReadMany<true>),
+  { ownerModel: 'platform' },
+);
 
 export const communicationLogQueries = makeContextQueries<{
   ownerModel?: OwnerModel;
 }>()<CommunicationLogQueries>({
-  user: (_args, options) => {
+  user: ({ user }, options) => {
     contextTypeToOwnerModel('user', options?.ownerModel);
-    return {
-      operationId: 'meReadManyCommunicationLogs',
-      list: {
-        queryKey: meReadManyCommunicationLogsQueryKey(),
-        queryFn: apiQuery(meReadManyCommunicationLogs<true>),
-      },
-      readLens: {
-        queryKey: meReadLensCommunicationLogQueryKey(),
-        queryFn: async (ctx) =>
-          normalizeLens((await apiQuery(meReadLensCommunicationLog<true>)(ctx)).data),
-      },
-    };
+    return buildCommunicationLogQueries(
+      'meReadManyCommunicationLogs',
+      meReadManyCommunicationLogsQueryKey(),
+      apiQuery(meReadManyCommunicationLogs<true>),
+      { ownerModel: 'User', userId: user.id },
+    );
   },
   organization: ({ organization }, options) => {
     if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
-      const path = { id: organization.id };
-      return {
-        operationId: 'organizationReadManyCommunicationLogs',
-        list: {
-          queryKey: organizationReadManyCommunicationLogsQueryKey({ path }),
-          queryFn: apiQuery(organizationReadManyCommunicationLogs<true>),
-        },
-        readLens: {
-          queryKey: organizationReadLensCommunicationLogQueryKey({ path }),
-          queryFn: async (ctx) =>
-            normalizeLens((await apiQuery(organizationReadLensCommunicationLog<true>)(ctx)).data),
-        },
-      };
+      return buildCommunicationLogQueries(
+        'organizationReadManyCommunicationLogs',
+        organizationReadManyCommunicationLogsQueryKey({ path: { id: organization.id } }),
+        apiQuery(organizationReadManyCommunicationLogs<true>),
+        { ownerModel: 'Organization', organizationId: organization.id },
+      );
     }
-    const path = { id: myOrganizationUser(organization.id).id };
-    return {
-      operationId: 'organizationUserReadManyCommunicationLogs',
-      list: {
-        queryKey: organizationUserReadManyCommunicationLogsQueryKey({ path }),
-        queryFn: apiQuery(organizationUserReadManyCommunicationLogs<true>),
-      },
-      readLens: {
-        queryKey: organizationUserReadLensCommunicationLogQueryKey({ path }),
-        queryFn: async (ctx) =>
-          normalizeLens((await apiQuery(organizationUserReadLensCommunicationLog<true>)(ctx)).data),
-      },
-    };
+    const member = myOrganizationUser(organization.id);
+    return buildCommunicationLogQueries(
+      'organizationUserReadManyCommunicationLogs',
+      organizationUserReadManyCommunicationLogsQueryKey({ path: { id: member.id } }),
+      apiQuery(organizationUserReadManyCommunicationLogs<true>),
+      { ownerModel: 'OrganizationUser', organizationId: organization.id, userId: member.userId },
+    );
   },
   space: ({ space }, options) => {
     if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
-      const path = { id: space.id };
-      return {
-        operationId: 'spaceReadManyCommunicationLogs',
-        list: {
-          queryKey: spaceReadManyCommunicationLogsQueryKey({ path }),
-          queryFn: apiQuery(spaceReadManyCommunicationLogs<true>),
-        },
-        readLens: {
-          queryKey: spaceReadLensCommunicationLogQueryKey({ path }),
-          queryFn: async (ctx) =>
-            normalizeLens((await apiQuery(spaceReadLensCommunicationLog<true>)(ctx)).data),
-        },
-      };
+      return buildCommunicationLogQueries(
+        'spaceReadManyCommunicationLogs',
+        spaceReadManyCommunicationLogsQueryKey({ path: { id: space.id } }),
+        apiQuery(spaceReadManyCommunicationLogs<true>),
+        { ownerModel: 'Space', organizationId: space.organizationId, spaceId: space.id },
+      );
     }
-    const path = { id: mySpaceUser(space.id).id };
-    return {
-      operationId: 'spaceUserReadManyCommunicationLogs',
-      list: {
-        queryKey: spaceUserReadManyCommunicationLogsQueryKey({ path }),
-        queryFn: apiQuery(spaceUserReadManyCommunicationLogs<true>),
+    const member = mySpaceUser(space.id);
+    return buildCommunicationLogQueries(
+      'spaceUserReadManyCommunicationLogs',
+      spaceUserReadManyCommunicationLogsQueryKey({ path: { id: member.id } }),
+      apiQuery(spaceUserReadManyCommunicationLogs<true>),
+      {
+        ownerModel: 'SpaceUser',
+        organizationId: space.organizationId,
+        spaceId: space.id,
+        userId: member.userId,
       },
-      readLens: {
-        queryKey: spaceUserReadLensCommunicationLogQueryKey({ path }),
-        queryFn: async (ctx) =>
-          normalizeLens((await apiQuery(spaceUserReadLensCommunicationLog<true>)(ctx)).data),
-      },
-    };
+    );
   },
 });

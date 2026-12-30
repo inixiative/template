@@ -98,7 +98,7 @@ describe("an organization's email sees only its own link rows", () => {
     });
     const log = (
       await createCommunicationLog(
-        { senderModel: 'Organization', address: `${user.id}@example.com` },
+        { ownerModel: 'Organization', address: `${user.id}@example.com` },
         { organization: mine },
       )
     ).entity;

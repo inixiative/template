@@ -4,19 +4,18 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
-import { contextResource } from '#/lib/context/contextResource';
+import { db } from '@template/db';
+import { hydrateEmailRows } from '@template/email/render';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
-import { fetchEmailComponentsAtOwner } from '#/modules/emailComponent/services/fetchEmailComponentsAtOwner';
+import { ownerEmailComponentsQuery } from '#/modules/emailComponent/queries/ownerEmailComponentsQuery';
 import { organizationReadManyEmailComponentsRoute } from '#/modules/organization/routes/organizationReadManyEmailComponents';
 
 export const organizationReadManyEmailComponentsController = makeController(
   organizationReadManyEmailComponentsRoute,
   async (c, respond) => {
-    const owner = {
-      ownerModel: 'Organization' as const,
-      organizationId: contextResource<'organization'>(c).id,
-    };
-    const { data, pagination } = await fetchEmailComponentsAtOwner(c, owner);
-    return respond.ok(data, { pagination });
+    const { owner, where, defaultOrderBy } = await ownerEmailComponentsQuery(c);
+    const { data, pagination } = await paginate(c, db.emailComponent, { where, defaultOrderBy });
+    return respond.ok(await hydrateEmailRows(data, owner), { pagination });
   },
 );

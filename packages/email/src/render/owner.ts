@@ -5,7 +5,10 @@
  * @uses none
  */
 
+import type { Condition } from '@inixiative/json-rules';
 import type { EmailOwnerModel } from '@template/db/generated/client/enums';
+import { equalsSuppliedBind } from '@template/db/registries/equalsSuppliedBind';
+import { partyIs } from '@template/db/registries/partyConditions';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   BINDABLE_OWNER_MODELS,
@@ -24,6 +27,7 @@ import {
   emailTierRequiresInheritToSpaces,
   parentEmailOwner,
 } from '@template/shared/email';
+import { fieldIs, notDeleted } from '@template/shared/rules';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
 
 export {
@@ -118,4 +122,68 @@ export const emailLensOwnerOf = (owner: EmailOwnerRef): EmailLensOwner => {
     default:
       return null;
   }
+};
+
+export const ownerCascadeBindCondition: Condition = {
+  all: [
+    notDeleted,
+    {
+      any: [
+        partyIs('owner', 'default'),
+        { all: [partyIs('owner', 'User'), equalsSuppliedBind('userId', 'cascadeUserId')] },
+        {
+          all: [
+            partyIs('owner', 'Organization'),
+            equalsSuppliedBind('organizationId', 'cascadeOrganizationId'),
+          ],
+        },
+        {
+          all: [
+            partyIs('owner', 'Organization'),
+            equalsSuppliedBind('organizationId', 'cascadeInheritedOrganizationId'),
+            fieldIs('inheritToSpaces', true),
+          ],
+        },
+        { all: [partyIs('owner', 'Space'), equalsSuppliedBind('spaceId', 'cascadeSpaceId')] },
+        {
+          all: [
+            partyIs('owner', 'OrganizationUser'),
+            equalsSuppliedBind('organizationId', 'cascadeOrganizationUserOrganizationId'),
+            equalsSuppliedBind('userId', 'cascadeOrganizationUserUserId'),
+          ],
+        },
+        {
+          all: [
+            partyIs('owner', 'SpaceUser'),
+            equalsSuppliedBind('spaceId', 'cascadeSpaceUserSpaceId'),
+            equalsSuppliedBind('userId', 'cascadeSpaceUserUserId'),
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+export const emailCascadeBindings = (owner: EmailOwnerRef): Record<string, string> => {
+  const bindings: Record<string, string> = {};
+  for (const tier of emailOwnerCascade(owner.ownerModel)) {
+    if (tier === 'User' && owner.userId) bindings.cascadeUserId = owner.userId;
+    if (tier === 'Organization' && owner.organizationId) {
+      if (emailTierRequiresInheritToSpaces(tier, owner.ownerModel)) {
+        bindings.cascadeInheritedOrganizationId = owner.organizationId;
+      } else {
+        bindings.cascadeOrganizationId = owner.organizationId;
+      }
+    }
+    if (tier === 'Space' && owner.spaceId) bindings.cascadeSpaceId = owner.spaceId;
+    if (tier === 'OrganizationUser' && owner.organizationId && owner.userId) {
+      bindings.cascadeOrganizationUserOrganizationId = owner.organizationId;
+      bindings.cascadeOrganizationUserUserId = owner.userId;
+    }
+    if (tier === 'SpaceUser' && owner.spaceId && owner.userId) {
+      bindings.cascadeSpaceUserSpaceId = owner.spaceId;
+      bindings.cascadeSpaceUserUserId = owner.userId;
+    }
+  }
+  return bindings;
 };

@@ -6,20 +6,12 @@
  */
 import { CommunicationLogScalarSchema } from '@template/db';
 
-export const COMMUNICATION_LOG_READ_SELECT = {
-  id: true,
-  createdAt: true,
-  sentAt: true,
-  channel: true,
-  kind: true,
-  sendKey: true,
-  address: true,
-  status: true,
-  reasonCode: true,
-  error: true,
-  emailTemplateId: true,
+export const COMMUNICATION_LOG_READ_OMIT = {
+  evaluatedMjml: true,
+  variables: true,
+  renderIssues: true,
 } as const;
 
-export const communicationLogReadResponseSchema = CommunicationLogScalarSchema.pick(
-  COMMUNICATION_LOG_READ_SELECT,
+export const communicationLogReadResponseSchema = CommunicationLogScalarSchema.omit(
+  COMMUNICATION_LOG_READ_OMIT,
 );

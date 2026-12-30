@@ -18,6 +18,7 @@ import {
   actorIsUser,
   actorIsUserOrDelegateOfUser,
   actorMayCreateTokenAtOwnerWithRole,
+  actorMayPerformActionOnOwner,
   actorOperatesOwnerUserOrManagesOwnerTenant,
   chainedStandardActions,
   integrationAccess,
@@ -25,6 +26,8 @@ import {
   memberOwnedActions,
   memberOwnedRead,
   memberRowActions,
+  members,
+  notIntegration,
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
@@ -59,36 +62,8 @@ const emailResourceActions: ResourcePermission['actions'] = {
 
 const communicationLogRead: ActionRule = {
   any: [
-    { all: [{ rule: partyIs('sender', 'User') }, { rel: 'senderUser', action: 'operate' }] },
-    {
-      all: [
-        { rule: partyIs('sender', 'Organization') },
-        { rel: 'senderOrganization', action: 'operate' },
-      ],
-    },
-    { all: [{ rule: partyIs('sender', 'Space') }, { rel: 'senderSpace', action: 'operate' }] },
-    {
-      all: [
-        { rule: partyIs('sender', 'OrganizationUser') },
-        {
-          any: [
-            { rel: 'senderOrganizationUser', action: 'operate' },
-            { rel: 'senderOrganizationUser', action: 'own' },
-          ],
-        },
-      ],
-    },
-    {
-      all: [
-        { rule: partyIs('sender', 'SpaceUser') },
-        {
-          any: [
-            { rel: 'senderSpaceUser', action: 'operate' },
-            { rel: 'senderSpaceUser', action: 'own' },
-          ],
-        },
-      ],
-    },
+    actorMayPerformActionOnOwner('operate', '', notIntegration),
+    actorMayPerformActionOnOwner('own', '', members),
   ],
 };
 

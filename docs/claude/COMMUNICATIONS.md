@@ -74,7 +74,7 @@ Located in `packages/email` (`@template/email`).
 | Render issues | Done | Save checks the lens. Rendering records typed issues. The registry defaults to `platform` and also supports `fail` and `degrade`. An optional `substitute` selects another template |
 | **Sending jobs** | Done | `planEmailDeliveries` BullMQ job (resolve → verify → compose → interpolate → render → send) |
 | Seeded system emails | Done | `email-verification`, `password-reset`, `account-setup`, `inquiry-invite-organization-user`, `welcome`, sharing the `system-styles` / `system-header` / `system-footer` components (`packages/db/prisma/seeds/email*.seed.ts`); `system-styles` holds the shared `mj-attributes` and `mj-class` styles (card, heading, note, fallback-link, and the header and footer's header-section, platform-name, footer-section, fine-print), so an app re-brands every email by editing `system-styles` alone |
-| **Authoring & outbox** | Done | Owner-scoped (`me`, `organization`, `organizationUser`, `space`, `spaceUser`, `admin`) email templates, components, previews, authoring lenses, `CommunicationLog` outbox + `readLens` (`OutboxPage`, `EmailTemplatesPage`, `EmailComponentsPage`, `EmailLogPage` with `TenantOwnerTabs`) |
+| **Authoring & outbox** | Done | Owner-scoped (`me`, `organization`, `organizationUser`, `space`, `spaceUser`, `admin`) email templates, components, previews, authoring lenses, `CommunicationLog` outbox + query-scoped `GET /v1/communicationLog/readLens` (`OutboxPage`, `EmailTemplatesPage`, `EmailComponentsPage`, `EmailLogPage` with `TenantOwnerTabs`) |
 | **Data hydration** | TODO | Pipe `{sender,recipient,data}` in; the lens is its schema |
 | **Preference management** | TODO | Unsubscribe, categories |
 
@@ -207,10 +207,10 @@ model CommunicationLog {
   status               CommunicationStatus   // queued→sending→sent | failed | suppressed | undeliverable
   emailTemplateId      String?               // resolved template (onDelete: SetNull)
 
-  senderModel           CommunicationLogSenderModel            // false polymorphism (platform/admin carry no FK)
-  senderUserId         String?
-  senderOrganizationId String?
-  senderSpaceId        String?
+  ownerModel           CommunicationLogOwnerModel            // false polymorphism (platform/admin carry no FK)
+  userId               String?
+  organizationId       String?
+  spaceId              String?
 
   recipientUserId      String?
   recipientContactId   String?
@@ -423,8 +423,9 @@ stay superadmin-only for writes. `db:EmailTemplate` and `db:EmailComponent` take
 `memberOwnedActions` (with `default` rows readable by every authenticated actor via
 `actorIsAuthenticated` so list and read agree, matching tenant inheritance): a member's `OrganizationUser` / `SpaceUser` row is
 reached by the member and the tenant's owner, never its admins or viewers, and a space's rows by
-the space, not through the organization. Create is `actorOperatesOwnerUserOrManagesOwnerTenant`, as
-Segment. Inline component writes decomposed during template or nested component save are checked against
+the space, not through the organization. Create uses `integrationAdministering.create` (allowing
+`member`+ to author their own `OrganizationUser`/`SpaceUser` templates and components, while
+requiring `manage` for `Organization`/`Space` and `operate` for `User`). Inline component writes decomposed during template or nested component save are checked against
 `db:EmailComponent` (`create` / `manage`) so narrow single-row entitlements (e.g. a token with `manage` on one template) or split `tenantPermissionRules` cannot bypass `db:EmailComponent` rules to overwrite shared owner-tier components.
 
 **Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
@@ -436,17 +437,19 @@ in the save path; R-2026-12-01-01).
 | Route | What it does |
 |---|---|
 | `GET /v1/emailTemplate/info` | Public static grammar: kinds, owner tiers, slug pattern, registered slugs, scope roots, built-in + rail-provided system tokens, default recipient fields, markup syntax/limits, and preflight codes (`PREFLIGHT_CODE_SPECS`), with `guide` pointing to the authenticated `readLens` routes |
-| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
+| `GET /{organization,organizationUser,space,spaceUser}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), intersected with `fetchAdmittedRecordsWhere` and hydrated in the reading owner's scope |
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
 | `GET …/emailTemplate/readLens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/readLens` accepts any polymorphic owner. |
+| `GET /{organization,organizationUser,space,spaceUser}/{id}/communicationLogs`, `GET /me/communicationLogs` | Owner-scoped outbox list (`ownerCommunicationLogListFilterLens` bound with `emailCascadeBindings`, omitting `evaluatedMjml`, `variables`, `renderIssues`) |
+| `GET /v1/communicationLog/readLens?ownerModel=…` | Query-scoped (`selfAuthorized`) filter lens (`{ source, sourceValues, decoration }`) for the requested `CommunicationLog` owner perspective, validating `db:CommunicationLog.read` and intersecting `EmailTemplate`/`EmailComponent` slug sources with `fetchAdmittedRecordsWhere` |
 | `GET /admin/emailTemplate` | Superadmin: lists email templates across all owners (filterable via `searchFields`, e.g. `searchFields[ownerModel][equals]=default`) |
 | `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
 | `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |
 | `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path and returns hydrated `mjml`. Components it carries are decomposed and written with it. |
 | `GET /emailTemplate/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ overrideTemplateCount }` across the inverse owner cascade |
 | `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row (`204 No Content`); the slug falls back to the tier above, so delete is "reset to default" |
-| `GET /{organization,space}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
+| `GET /{organization,organizationUser,space,spaceUser}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), intersected with `fetchAdmittedRecordsWhere` and hydrated in the reading owner's scope |
 | `POST …/emailComponents` | Create a component at the owner (`409` on not-deleted duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
 | `GET /admin/emailComponent`, `POST /admin/emailComponent` | Superadmin component list across all owners (filterable via `searchFields`) and polymorphic create (`polymorphicBodyRefinement`) |
 | `GET /emailComponent/{id}` (`read`) | Read a single component with nested components hydrated |
@@ -679,7 +682,7 @@ type EmailEntry = {
 
 #### Sender (`packages/email/src/registry/sender.ts`)
 
-The identity an email is sent *as* — a discriminated union keyed on `CommunicationLogSenderModel`
+The identity an email is sent *as* — a discriminated union keyed on `CommunicationLogOwnerModel`
 (`platform | admin | User | Organization | Space | OrganizationUser | SpaceUser`).
 Identity (from-address/display, via `fetchSenderRowThroughLens`/`resolveFromAddress`) is separate
 from branding (which template), which the cascade resolves. `fetchSenderRowThroughLens` loads the sending row

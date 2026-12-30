@@ -4,6 +4,7 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
+import type { QueryKey } from '@tanstack/react-query';
 import {
   type EmailComponentDeleteImpactResponse,
   type EmailComponentReadResponse,
@@ -61,66 +62,59 @@ const sharedMutations = {
     (await apiMutation(emailComponentDeleteImpact<true>)({ path: { id } })).data,
 };
 
+const buildEmailComponentOwnerQueries = (
+  listQueryKey: QueryKey,
+  listQueryFn: QuerySlot<MeReadManyEmailComponentsResponse>['queryFn'],
+  create: (body: EmailComponentCreateBody) => Promise<EmailComponentRecord>,
+): EmailComponentQueries => ({
+  list: { queryKey: listQueryKey, queryFn: listQueryFn },
+  create,
+  ...sharedMutations,
+});
+
 export const emailComponentQueries = makeContextQueries<{
   ownerModel?: OwnerModel;
 }>()<EmailComponentQueries>({
   user: (_args, options) => {
     contextTypeToOwnerModel('user', options?.ownerModel);
-    return {
-      list: {
-        queryKey: meReadManyEmailComponentsQueryKey(),
-        queryFn: apiQuery(meReadManyEmailComponents<true>),
-      },
-      create: async (body) => (await apiMutation(meCreateEmailComponent<true>)({ body })).data,
-      ...sharedMutations,
-    };
+    return buildEmailComponentOwnerQueries(
+      meReadManyEmailComponentsQueryKey(),
+      apiQuery(meReadManyEmailComponents<true>),
+      async (body) => (await apiMutation(meCreateEmailComponent<true>)({ body })).data,
+    );
   },
   organization: ({ organization }, options) => {
     if (contextTypeToOwnerModel('organization', options?.ownerModel) === 'Organization') {
       const path = { id: organization.id };
-      return {
-        list: {
-          queryKey: organizationReadManyEmailComponentsQueryKey({ path }),
-          queryFn: apiQuery(organizationReadManyEmailComponents<true>),
-        },
-        create: async (body) =>
+      return buildEmailComponentOwnerQueries(
+        organizationReadManyEmailComponentsQueryKey({ path }),
+        apiQuery(organizationReadManyEmailComponents<true>),
+        async (body) =>
           (await apiMutation(organizationCreateEmailComponent<true>)({ path, body })).data,
-        ...sharedMutations,
-      };
+      );
     }
     const path = { id: myOrganizationUser(organization.id).id };
-    return {
-      list: {
-        queryKey: organizationUserReadManyEmailComponentsQueryKey({ path }),
-        queryFn: apiQuery(organizationUserReadManyEmailComponents<true>),
-      },
-      create: async (body) =>
+    return buildEmailComponentOwnerQueries(
+      organizationUserReadManyEmailComponentsQueryKey({ path }),
+      apiQuery(organizationUserReadManyEmailComponents<true>),
+      async (body) =>
         (await apiMutation(organizationUserCreateEmailComponent<true>)({ path, body })).data,
-      ...sharedMutations,
-    };
+    );
   },
   space: ({ space }, options) => {
     if (contextTypeToOwnerModel('space', options?.ownerModel) === 'Space') {
       const path = { id: space.id };
-      return {
-        list: {
-          queryKey: spaceReadManyEmailComponentsQueryKey({ path }),
-          queryFn: apiQuery(spaceReadManyEmailComponents<true>),
-        },
-        create: async (body) =>
-          (await apiMutation(spaceCreateEmailComponent<true>)({ path, body })).data,
-        ...sharedMutations,
-      };
+      return buildEmailComponentOwnerQueries(
+        spaceReadManyEmailComponentsQueryKey({ path }),
+        apiQuery(spaceReadManyEmailComponents<true>),
+        async (body) => (await apiMutation(spaceCreateEmailComponent<true>)({ path, body })).data,
+      );
     }
     const path = { id: mySpaceUser(space.id).id };
-    return {
-      list: {
-        queryKey: spaceUserReadManyEmailComponentsQueryKey({ path }),
-        queryFn: apiQuery(spaceUserReadManyEmailComponents<true>),
-      },
-      create: async (body) =>
-        (await apiMutation(spaceUserCreateEmailComponent<true>)({ path, body })).data,
-      ...sharedMutations,
-    };
+    return buildEmailComponentOwnerQueries(
+      spaceUserReadManyEmailComponentsQueryKey({ path }),
+      apiQuery(spaceUserReadManyEmailComponents<true>),
+      async (body) => (await apiMutation(spaceUserCreateEmailComponent<true>)({ path, body })).data,
+    );
   },
 });

@@ -103,7 +103,7 @@ describe('recomposeCommunication (DB-backed)', () => {
   };
 
   const createLog = async (data: Parameters<typeof createCommunicationLog>[0] = {}) =>
-    (await createCommunicationLog({ senderModel: 'platform', address: 'fan@example.com', ...data }))
+    (await createCommunicationLog({ ownerModel: 'platform', address: 'fan@example.com', ...data }))
       .entity;
 
   it('returns the recorded evaluatedMjml — the sent truth — not a recompose of the save-time pin', async () => {

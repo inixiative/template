@@ -4,7 +4,7 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
-import { contextResource } from '#/lib/context/contextResource';
+import { contextEmailOwner } from '#/lib/email/contextEmailOwner';
 import { makeController } from '#/lib/utils/makeController';
 import { saveEmailTemplateAtOwner } from '#/modules/emailTemplate/services/saveEmailTemplateAtOwner';
 import { spaceUserCreateEmailTemplateRoute } from '#/modules/spaceUser/routes/spaceUserCreateEmailTemplate';
@@ -12,15 +12,8 @@ import { spaceUserCreateEmailTemplateRoute } from '#/modules/spaceUser/routes/sp
 export const spaceUserCreateEmailTemplateController = makeController(
   spaceUserCreateEmailTemplateRoute,
   async (c, respond) => {
-    const spaceUser = contextResource<'spaceUser'>(c);
-    const owner = {
-      ownerModel: 'SpaceUser' as const,
-      organizationId: spaceUser.organizationId,
-      spaceId: spaceUser.spaceId,
-      userId: spaceUser.userId,
-    };
     const data = await saveEmailTemplateAtOwner(
-      owner,
+      contextEmailOwner(c),
       c.req.valid('json'),
       c.get('permix'),
       'create',

@@ -32,7 +32,7 @@ model Contact {
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   space        Space?        @relation(fields: [spaceId], references: [id], onDelete: Cascade)
 
-  communications CommunicationLog[]
+  communicationLogsAsRecipient CommunicationLog[]
 
   type    ContactType
   subtype String? // semantics depend on type — see shared/contact/registry

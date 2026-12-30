@@ -276,7 +276,7 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - External or illustrative names: `scripts/ci/doc-freshness/allow.txt` (`<doc>\t<value>` scopes one to a doc). References that were stale before the rule: `scripts/ci/doc-freshness/baseline.txt`, reported but not failed; an entry that stops occurring fails until its line is deleted
 - Warns, never fails, when the branch changes code whose `@atlas` `@partOf` concept lists docs in `.atlas/concepts.ts` and touches none of them
 
-**Fence rules** (`uuidv7-ids`, `one-middleware-chain`, `no-raw-locks`, `no-db-params`, `bearer-only-auth`, `entitlement-writer-only`, `no-object-from-entries`, `no-logic-in-barrels`, `no-manual-deleted-at-null`) scan the whole tree through `scripts/ci/rules/lib/ciRuleRunner.ts`. Each keeps its data in `scripts/ci/<rule>/`:
+**Fence rules** (`uuidv7-ids`, `one-middleware-chain`, `no-raw-locks`, `no-db-params`, `bearer-only-auth`, `entitlement-writer-only`, `no-object-from-entries`, `no-logic-in-barrels`, `no-manual-deleted-at-null`, `no-default-order-by-created-at`) scan the whole tree through `scripts/ci/rules/lib/ciRuleRunner.ts`. Each keeps its data in `scripts/ci/<rule>/`:
 - `exempt.txt`: `<key>\t<reason>`, a named, deliberate exception. The reason is required, and an entry that no longer matches fails.
 - `baseline.txt`: the violations that predate the rule, written by `bun scripts/ci/rules/lib/<detector>.ts --write-baseline`. Listed violations are reported, not failed, so the rule fences new code at once while the old is burned down. Keys name a violation by content (model, mount path, function and parameter, SQL text), not by line, so a new violation in a listed file fails; an identical repeat is `<key>#2`. An entry that stops occurring fails until its line is deleted, and in a git checkout a line the merge base's baseline lacks fails, so the baseline only shrinks. A rule that takes no exemptions fails on an `exempt.txt`. Template has no baselines; downstream repos start with one.
 
@@ -316,6 +316,10 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 
 **no-lodash-es-toolkit-compat-or-direct-is-equal.sh:**
 - Fails on any `lodash*`, `lodash-es*`, `@types/lodash*`, or `es-toolkit/compat*` import, re-export, type import, `require`, `require.resolve`, `mock.module`, or `package.json` entry (including `npm:` aliases, `overrides`, `resolutions`, and workspace catalogs) across the repository; requires named imports/re-exports for `es-toolkit` (banning namespace, star, default, `require`, and dynamic loads) and bans `isEqual` from `es-toolkit` or its subpaths; use named `es-toolkit` core imports and `isEqualValue` from `@inixiative/json-rules` instead.
+
+**no-default-order-by-created-at.sh:**
+- Fails on `defaultOrderBy` ordering by `createdAt` (string, object, or array) or `orderBy` ordering by `createdAt` passed directly to `paginate` / `cursorPaginate` in non-test source under `apps/` and `packages/` (`R-2026-12-29-01`)
+- Why: primary keys are time-ordered UUIDv7s and `paginate()` / `cursorPaginate()` already default to `{ id: 'desc' }`; omit `defaultOrderBy` to get newest-first ordering without a redundant `createdAt` sort
 
 **no-logic-in-barrels.sh:**
 - Fails when a barrel `index.ts(x)` file defines functions, classes, or top-level control flow; move logic to named sibling files and re-export ([STYLE.md § Minimal Index Files](./STYLE.md#minimal-index-files), [NAMING.md](./NAMING.md))

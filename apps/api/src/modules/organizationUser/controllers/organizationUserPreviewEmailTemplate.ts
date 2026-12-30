@@ -4,7 +4,7 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
-import { contextResource } from '#/lib/context/contextResource';
+import { contextEmailOwner } from '#/lib/email/contextEmailOwner';
 import { makeController } from '#/lib/utils/makeController';
 import { emailTemplatePreview } from '#/modules/emailTemplate/services/emailTemplatePreview';
 import { organizationUserPreviewEmailTemplateRoute } from '#/modules/organizationUser/routes/organizationUserPreviewEmailTemplate';
@@ -12,15 +12,9 @@ import { organizationUserPreviewEmailTemplateRoute } from '#/modules/organizatio
 export const organizationUserPreviewEmailTemplateController = makeController(
   organizationUserPreviewEmailTemplateRoute,
   async (c, respond) => {
-    const organizationUser = contextResource<'organizationUser'>(c);
-    const owner = {
-      ownerModel: 'OrganizationUser' as const,
-      organizationId: organizationUser.organizationId,
-      userId: organizationUser.userId,
-    };
     const data = await emailTemplatePreview({
       ...c.req.valid('json'),
-      ...owner,
+      ...contextEmailOwner(c),
     });
     return respond.ok(data);
   },

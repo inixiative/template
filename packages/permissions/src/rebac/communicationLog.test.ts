@@ -53,29 +53,29 @@ describe('db:CommunicationLog read permissions', () => {
 
     const userRow: HydratedRecord = {
       id: 'l-user',
-      senderModel: 'User',
-      senderUserId: 'u-member',
-      senderUser: { id: 'u-member' },
+      ownerModel: 'User',
+      userId: 'u-member',
+      user: { id: 'u-member' },
     };
     const orgRow: HydratedRecord = {
       id: 'l-org',
-      senderModel: 'Organization',
-      senderOrganizationId: 'o1',
-      senderOrganization: { id: 'o1' },
+      ownerModel: 'Organization',
+      organizationId: 'o1',
+      organization: { id: 'o1' },
     };
     const spaceRow: HydratedRecord = {
       id: 'l-space',
-      senderModel: 'Space',
-      senderOrganizationId: 'o1',
-      senderSpaceId: 's1',
-      senderSpace: { id: 's1', organizationId: 'o1', organization: { id: 'o1' } },
+      ownerModel: 'Space',
+      organizationId: 'o1',
+      spaceId: 's1',
+      space: { id: 's1', organizationId: 'o1', organization: { id: 'o1' } },
     };
     const orgUserRow: HydratedRecord = {
       id: 'l-ou',
-      senderModel: 'OrganizationUser',
-      senderOrganizationId: 'o1',
-      senderUserId: 'u-member',
-      senderOrganizationUser: {
+      ownerModel: 'OrganizationUser',
+      organizationId: 'o1',
+      userId: 'u-member',
+      organizationUser: {
         id: 'ou-member',
         organizationId: 'o1',
         userId: 'u-member',
@@ -85,11 +85,11 @@ describe('db:CommunicationLog read permissions', () => {
     };
     const spaceUserRow: HydratedRecord = {
       id: 'l-su',
-      senderModel: 'SpaceUser',
-      senderOrganizationId: 'o1',
-      senderSpaceId: 's1',
-      senderUserId: 'u-member',
-      senderSpaceUser: {
+      ownerModel: 'SpaceUser',
+      organizationId: 'o1',
+      spaceId: 's1',
+      userId: 'u-member',
+      spaceUser: {
         id: 'su-member',
         organizationId: 'o1',
         spaceId: 's1',
@@ -98,7 +98,7 @@ describe('db:CommunicationLog read permissions', () => {
         space: { id: 's1', organizationId: 'o1', organization: { id: 'o1' } },
       },
     };
-    const platformRow: HydratedRecord = { id: 'l-platform', senderModel: 'platform' };
+    const platformRow: HydratedRecord = { id: 'l-platform', ownerModel: 'platform' };
 
     expect(check(memberPermix, 'communicationLog', userRow, 'read')).toBe(true);
     expect(check(outsiderPermix, 'communicationLog', userRow, 'read')).toBe(false);

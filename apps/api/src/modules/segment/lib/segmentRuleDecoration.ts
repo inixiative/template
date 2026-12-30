@@ -13,7 +13,7 @@ const userTagged: FacetCondition = {
 };
 
 const userEmailed: FacetCondition = {
-  field: 'customerUser.communicationsReceived',
+  field: 'customerUser.communicationLogsAsRecipient',
   arrayOperator: 'any',
   condition: {
     all: [

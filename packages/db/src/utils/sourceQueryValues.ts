@@ -21,6 +21,7 @@ export type SourceQueryScope = {
   lens: Lens | LensNarrowing;
   farSide?: (query: SourceQuery, candidates: SourceRow[]) => Promise<SourceRow[]>;
   among?: unknown[];
+  where?: Record<string, unknown>;
 };
 
 export const compiledSourceWhere = async (query: SourceQuery): Promise<Record<string, unknown>> =>
@@ -31,12 +32,17 @@ export const compiledSourceWhere = async (query: SourceQuery): Promise<Record<st
 /** The source's options; with `among`, only those of these values, read in one bounded query. */
 export const sourceQueryValues = async (
   query: SourceQuery,
-  { lens, farSide, among }: SourceQueryScope,
+  { lens, farSide, among, where: extraWhere }: SourceQueryScope,
 ): Promise<SourceValues> => {
   const { select, distinct } = query.prisma;
-  const where = await compiledSourceWhere(query);
+  const baseWhere = await compiledSourceWhere(query);
+  const parts = [
+    baseWhere,
+    ...(extraWhere ? [extraWhere] : []),
+    ...(among ? [{ [query.field]: { in: among } }] : []),
+  ];
   const candidates = (await db.delegate(query.model).findMany({
-    where: among ? andWhere([where, { [query.field]: { in: among } }]) : where,
+    where: parts.length === 1 ? baseWhere : andWhere(parts),
     select,
     ...(distinct ? { distinct } : {}),
   })) as SourceRow[];

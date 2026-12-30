@@ -5,7 +5,7 @@
 model OrganizationUser {
   inquiriesSent        Inquiry[]       @relation("InquirySource")
   inquiriesReceived    Inquiry[]       @relation("InquiryTarget")
-  communicationsSent   CommunicationLog[] @relation("CommunicationSenderOrganizationUser")
+  communicationLogs    CommunicationLog[] @relation("CommunicationLogOwnerOrganizationUser")
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
   sourceEntitlements   Entitlement[]   @relation("EntitlementSource")
   targetEntitlements   Entitlement[]   @relation("EntitlementTarget")

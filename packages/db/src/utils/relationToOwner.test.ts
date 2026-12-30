@@ -25,26 +25,26 @@ describe('relationToOwner', () => {
     });
   });
 
-  it('finds the sender relation of a CommunicationLog for every kind of sender', () => {
+  it('finds the owner relation of a CommunicationLog for every kind of owner', () => {
     expect(relationToOwner('CommunicationLog', 'User')).toEqual({
-      relation: 'senderUser',
-      axisField: 'senderModel',
+      relation: 'user',
+      axisField: 'ownerModel',
     });
     expect(relationToOwner('CommunicationLog', 'Organization')).toEqual({
-      relation: 'senderOrganization',
-      axisField: 'senderModel',
+      relation: 'organization',
+      axisField: 'ownerModel',
     });
     expect(relationToOwner('CommunicationLog', 'OrganizationUser')).toEqual({
-      relation: 'senderOrganizationUser',
-      axisField: 'senderModel',
+      relation: 'organizationUser',
+      axisField: 'ownerModel',
     });
     expect(relationToOwner('CommunicationLog', 'Space')).toEqual({
-      relation: 'senderSpace',
-      axisField: 'senderModel',
+      relation: 'space',
+      axisField: 'ownerModel',
     });
     expect(relationToOwner('CommunicationLog', 'SpaceUser')).toEqual({
-      relation: 'senderSpaceUser',
-      axisField: 'senderModel',
+      relation: 'spaceUser',
+      axisField: 'ownerModel',
     });
   });
 

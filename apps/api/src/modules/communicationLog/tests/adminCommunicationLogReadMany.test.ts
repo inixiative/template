@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import {
   CommunicationChannel,
-  CommunicationLogSenderModel,
+  CommunicationLogOwnerModel,
   CommunicationReasonCode,
   CommunicationStatus,
   PlatformRole,
@@ -15,6 +15,7 @@ import {
   createEmailTemplate,
   createUser,
 } from '@template/db/test';
+import { communicationLogRouter } from '#/modules/communicationLog';
 import { adminRouter } from '#/routes/admin';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
@@ -29,7 +30,15 @@ describe('GET /api/admin/communicationLog', () => {
 
   beforeEach(async () => {
     const { entity: mockUser } = await createUser({ platformRole: PlatformRole.superadmin });
-    harness = createTestApp({ mockUser, mount: [(app) => app.route('/api/admin', adminRouter)] });
+    harness = createTestApp({
+      mockUser,
+      mount: [
+        (app) => {
+          app.route('/api/admin', adminRouter);
+          app.route('/api/v1/communicationLog', communicationLogRouter);
+        },
+      ],
+    });
     const { entity: template } = await createEmailTemplate({
       ownerModel: 'default',
       name: 'Password Reset',
@@ -42,7 +51,7 @@ describe('GET /api/admin/communicationLog', () => {
     templateId = template.id;
 
     const { entity: failedLog } = await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.platform,
+      ownerModel: CommunicationLogOwnerModel.platform,
       channel: CommunicationChannel.email,
       emailTemplateId: template.id,
       address: 'failed@example.com',
@@ -52,6 +61,7 @@ describe('GET /api/admin/communicationLog', () => {
       error: 'The mailbox does not exist',
       evaluatedMjml: `<mjml>${RESET_LINK}</mjml>`,
       variables: { data: { passwordResetUrl: RESET_LINK } },
+      renderIssues: [{ kind: 'missing_variable', path: 'x' }],
     });
     await createCommunicationComponentVersion({
       communicationLogId: failedLog.id,
@@ -59,7 +69,7 @@ describe('GET /api/admin/communicationLog', () => {
       emailComponentId: component.id,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.platform,
+      ownerModel: CommunicationLogOwnerModel.platform,
       channel: CommunicationChannel.email,
       address: 'sent@example.com',
       status: CommunicationStatus.sent,
@@ -70,28 +80,28 @@ describe('GET /api/admin/communicationLog', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('says which email failed, for whom and why, without its text', async () => {
+  it('says which email failed, for whom and why, omitting sensitive body/variables/renderIssues', async () => {
     const response = await harness.fetch(
       get('/api/admin/communicationLog?searchFields[status]=failed'),
     );
 
     expect(response.status).toBe(200);
     const { data } = await parseSuccessBody<Record<string, unknown>[]>(response);
-    expect(data).toEqual([
-      {
-        id: expect.any(String),
-        createdAt: expect.any(String),
-        sentAt: null,
-        channel: 'email',
-        kind: null,
-        sendKey: 'user.passwordResetRequested:password-reset:synthetic',
-        address: 'failed@example.com',
-        status: 'failed',
-        reasonCode: 'permanent',
-        error: 'The mailbox does not exist',
-        emailTemplateId: templateId,
-      },
-    ]);
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({
+      channel: 'email',
+      kind: null,
+      ownerModel: 'platform',
+      sendKey: 'user.passwordResetRequested:password-reset:synthetic',
+      address: 'failed@example.com',
+      status: 'failed',
+      reasonCode: 'permanent',
+      error: 'The mailbox does not exist',
+      emailTemplateId: templateId,
+    });
+    expect(data[0]).not.toHaveProperty('evaluatedMjml');
+    expect(data[0]).not.toHaveProperty('variables');
+    expect(data[0]).not.toHaveProperty('renderIssues');
   });
 
   it('simple search covers the address, template name, error and send key, and nothing the email said', async () => {
@@ -108,7 +118,7 @@ describe('GET /api/admin/communicationLog', () => {
     expect(await search('search=synthetic-reset-token')).toEqual([]);
   });
 
-  it('filters by template slug and component slug, and exposes both sources through readLens', async () => {
+  it('filters by template slug and component slug, and exposes both sources through readLens?ownerModel=platform', async () => {
     const byTemplate = await harness.fetch(
       get(`/api/admin/communicationLog?searchFields[emailTemplate][slug][equals]=${TEMPLATE_SLUG}`),
     );
@@ -131,7 +141,9 @@ describe('GET /api/admin/communicationLog', () => {
       ),
     ).toEqual(['failed@example.com']);
 
-    const lensResponse = await harness.fetch(get('/api/admin/communicationLog/readLens'));
+    const lensResponse = await harness.fetch(
+      get('/api/v1/communicationLog/readLens?ownerModel=platform'),
+    );
     expect(lensResponse.status).toBe(200);
     const { data: lens } = await parseSuccessBody<{
       sourceValues: {

@@ -4,16 +4,18 @@
  * @partOf feature:email
  * @uses primitive:routeTemplates
  */
-import { actingUser } from '#/lib/context/actingUser';
+import { db } from '@template/db';
+import { hydrateEmailRows } from '@template/email/render';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
-import { fetchEmailTemplatesAtOwner } from '#/modules/emailTemplate/services/fetchEmailTemplatesAtOwner';
+import { ownerEmailTemplatesQuery } from '#/modules/emailTemplate/queries/ownerEmailTemplatesQuery';
 import { meReadManyEmailTemplatesRoute } from '#/modules/me/routes/meReadManyEmailTemplates';
 
 export const meReadManyEmailTemplatesController = makeController(
   meReadManyEmailTemplatesRoute,
   async (c, respond) => {
-    const owner = { ownerModel: 'User' as const, userId: actingUser(c)!.id };
-    const { data, pagination } = await fetchEmailTemplatesAtOwner(c, owner);
-    return respond.ok(data, { pagination });
+    const { owner, where, defaultOrderBy } = await ownerEmailTemplatesQuery(c);
+    const { data, pagination } = await paginate(c, db.emailTemplate, { where, defaultOrderBy });
+    return respond.ok(await hydrateEmailRows(data, owner), { pagination });
   },
 );

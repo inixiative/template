@@ -7,14 +7,14 @@
 import { expect, it } from 'bun:test';
 import {
   CommunicationChannel,
-  CommunicationLogSenderModel,
+  CommunicationLogOwnerModel,
   CommunicationReasonCode,
   CommunicationStatus,
 } from '@template/db/generated/client/enums';
 import { buildCommunicationLog } from '@template/db/test';
 import type {
-  AdminCommunicationLogReadLensResponse,
   AdminCommunicationLogReadManyResponse,
+  CommunicationLogReadLensResponse,
 } from '@template/sdk';
 import { EmailLogPage } from '@template/ui/pages/EmailLogPage';
 import { buildActor } from '@template/ui/test/buildActor';
@@ -22,6 +22,7 @@ import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { type PageRun, withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { omit } from 'es-toolkit';
 import { type ReactElement, useState } from 'react';
 
 const TEMPLATE_ID = '01900000-0000-7000-8000-000000000010';
@@ -30,7 +31,7 @@ const COMPONENT_SLUG = 'brand-footer';
 
 const buildFailedLog = async (): Promise<AdminCommunicationLogReadManyResponse['data'][number]> => {
   const { entity } = await buildCommunicationLog({
-    senderModel: CommunicationLogSenderModel.platform,
+    ownerModel: CommunicationLogOwnerModel.platform,
     channel: CommunicationChannel.email,
     sendKey: 'user.passwordResetRequested:password-reset:synthetic',
     address: 'failed@example.com',
@@ -39,23 +40,14 @@ const buildFailedLog = async (): Promise<AdminCommunicationLogReadManyResponse['
     error: 'The mailbox does not exist',
     emailTemplateId: TEMPLATE_ID,
   });
-  const serialized = entity.__serialize();
-  return {
-    id: serialized.id,
-    createdAt: serialized.createdAt,
-    sentAt: serialized.sentAt ?? null,
-    channel: serialized.channel,
-    kind: serialized.kind ?? null,
-    sendKey: serialized.sendKey,
-    address: serialized.address,
-    status: serialized.status,
-    reasonCode: serialized.reasonCode ?? null,
-    error: serialized.error ?? null,
-    emailTemplateId: serialized.emailTemplateId ?? null,
-  };
+  return omit(entity.__serialize(), [
+    'evaluatedMjml',
+    'variables',
+    'renderIssues',
+  ]) as AdminCommunicationLogReadManyResponse['data'][number];
 };
 
-const sampleLens: AdminCommunicationLogReadLensResponse['data'] = {
+const sampleLens: CommunicationLogReadLensResponse['data'] = {
   source: { maps: {}, mapName: 'prisma', model: 'CommunicationLog' },
   sourceValues: [
     {
@@ -90,8 +82,8 @@ const run = async (
             paginatedBody([failed], { pageSize: 20, total: 41 }),
           );
         },
-        'GET /api/admin/communicationLog/readLens': () =>
-          jsonResponse<AdminCommunicationLogReadLensResponse>({ data: sampleLens }),
+        'GET /api/v1/communicationLog/readLens': () =>
+          jsonResponse<CommunicationLogReadLensResponse>({ data: sampleLens }),
       },
     },
     () => check(requests, failed.sendKey),

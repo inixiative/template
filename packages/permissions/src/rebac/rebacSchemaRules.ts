@@ -50,8 +50,8 @@ type OwnerModel = (typeof ownerRelations)[number][0];
 
 const everyOwner = ownerRelations.map(([ownerModel]) => ownerModel);
 const organizationOrSpace: OwnerModel[] = ['Organization', 'Space'];
-const members: OwnerModel[] = ['OrganizationUser', 'SpaceUser'];
-const notIntegration = everyOwner.filter((ownerModel) => ownerModel !== 'Integration');
+export const members: OwnerModel[] = ['OrganizationUser', 'SpaceUser'];
+export const notIntegration = everyOwner.filter((ownerModel) => ownerModel !== 'Integration');
 
 export const actingAsAPerson: ActionRule = kind.ruleForEachKind('actor:Acting', 'model', {
   User: true,

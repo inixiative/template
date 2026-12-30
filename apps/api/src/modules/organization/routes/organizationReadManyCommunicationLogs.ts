@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { readRoute } from '#/lib/routeTemplates';
-import { communicationLogListFilterLens } from '#/modules/communicationLog/schemas/communicationLogListFilterLens';
+import { ownerCommunicationLogListFilterLens } from '#/modules/communicationLog/schemas/communicationLogListFilterLens';
 import { communicationLogReadResponseSchema } from '#/modules/communicationLog/schemas/communicationLogReadResponseSchema';
 import { Modules } from '#/modules/modules';
 
@@ -15,6 +15,6 @@ export const organizationReadManyCommunicationLogsRoute = readRoute({
   submodelPermission: 'read',
   many: true,
   paginate: true,
-  filterLens: communicationLogListFilterLens,
+  filterLens: ownerCommunicationLogListFilterLens,
   responseSchema: communicationLogReadResponseSchema,
 });

@@ -7,16 +7,14 @@
 import { describe, expect, it } from 'bun:test';
 import {
   CommunicationChannel,
-  CommunicationLogSenderModel,
+  CommunicationLogOwnerModel,
   CommunicationStatus,
 } from '@template/db/generated/client/enums';
 import { buildCommunicationLog } from '@template/db/test';
 import type {
-  MeReadLensCommunicationLogResponse,
+  CommunicationLogReadLensResponse,
   MeReadManyCommunicationLogsResponse,
-  OrganizationReadLensCommunicationLogResponse,
   OrganizationReadManyCommunicationLogsResponse,
-  OrganizationUserReadLensCommunicationLogResponse,
   OrganizationUserReadManyCommunicationLogsResponse,
 } from '@template/sdk';
 import { OutboxPage } from '@template/ui/pages/OutboxPage';
@@ -26,6 +24,7 @@ import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { omit } from 'es-toolkit';
 
 type LogRow = MeReadManyCommunicationLogsResponse['data'][number];
 
@@ -33,26 +32,13 @@ const buildLogRow = async (
   overrides: Parameters<typeof buildCommunicationLog>[0],
 ): Promise<LogRow> => {
   const { entity } = await buildCommunicationLog(overrides);
-  const serialized = entity.__serialize();
-  return {
-    id: serialized.id,
-    createdAt: serialized.createdAt,
-    sentAt: serialized.sentAt ?? null,
-    channel: serialized.channel,
-    kind: serialized.kind ?? null,
-    sendKey: serialized.sendKey,
-    address: serialized.address,
-    status: serialized.status,
-    reasonCode: serialized.reasonCode ?? null,
-    error: serialized.error ?? null,
-    emailTemplateId: serialized.emailTemplateId ?? null,
-  };
+  return omit(entity.__serialize(), ['evaluatedMjml', 'variables', 'renderIssues']) as LogRow;
 };
 
 const makeLens = (
   templates: { value: string; label: string }[] = [],
   components: { value: string; label: string }[] = [],
-): MeReadLensCommunicationLogResponse['data'] => ({
+): CommunicationLogReadLensResponse['data'] => ({
   source: { maps: {}, mapName: 'prisma', model: 'CommunicationLog' },
   sourceValues: [
     { model: 'EmailTemplate', field: 'slug', options: templates },
@@ -65,8 +51,8 @@ describe('OutboxPage', () => {
   it('loads personal outbox and lens in user context', async () => {
     const actor = await buildActor();
     const row = await buildLogRow({
-      senderModel: CommunicationLogSenderModel.User,
-      senderUserId: actor.me.id,
+      ownerModel: CommunicationLogOwnerModel.User,
+      userId: actor.me.id,
       channel: CommunicationChannel.email,
       status: CommunicationStatus.sent,
       address: 'personal@example.com',
@@ -82,8 +68,8 @@ describe('OutboxPage', () => {
             jsonResponse<MeReadManyCommunicationLogsResponse>(
               paginatedBody([row], { pageSize: 20 }),
             ),
-          'GET /api/v1/me/communicationLog/readLens': () =>
-            jsonResponse<MeReadLensCommunicationLogResponse>({ data: makeLens() }),
+          'GET /api/v1/communicationLog/readLens': () =>
+            jsonResponse<CommunicationLogReadLensResponse>({ data: makeLens() }),
         },
       },
       async () => {
@@ -99,15 +85,15 @@ describe('OutboxPage', () => {
     const organizationUserId = actor.me.organizationUsers[0].id;
 
     const orgRow = await buildLogRow({
-      senderModel: CommunicationLogSenderModel.Organization,
-      senderOrganizationId: organizationId,
+      ownerModel: CommunicationLogOwnerModel.Organization,
+      organizationId,
       address: 'org-outbox@example.com',
       status: CommunicationStatus.sent,
     });
     const memberRow = await buildLogRow({
-      senderModel: CommunicationLogSenderModel.OrganizationUser,
-      senderOrganizationId: organizationId,
-      senderUserId: actor.me.id,
+      ownerModel: CommunicationLogOwnerModel.OrganizationUser,
+      organizationId,
+      userId: actor.me.id,
       address: 'member-outbox@example.com',
       status: CommunicationStatus.sent,
     });
@@ -125,10 +111,6 @@ describe('OutboxPage', () => {
             jsonResponse<OrganizationReadManyCommunicationLogsResponse>(
               paginatedBody([orgRow], { pageSize: 20 }),
             ),
-          [`GET /api/v1/organization/${organizationId}/communicationLog/readLens`]: () =>
-            jsonResponse<OrganizationReadLensCommunicationLogResponse>({
-              data: makeLens([{ value: 'org-newsletter', label: 'Org Newsletter' }]),
-            }),
           [`GET /api/v1/organizationUser/${organizationUserId}/communicationLogs`]: (
             _request,
             url,
@@ -138,9 +120,12 @@ describe('OutboxPage', () => {
               paginatedBody([memberRow], { pageSize: 20 }),
             );
           },
-          [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readLens`]: () =>
-            jsonResponse<OrganizationUserReadLensCommunicationLogResponse>({
-              data: makeLens([{ value: memberTemplateSlug, label: 'Personal Followup' }]),
+          'GET /api/v1/communicationLog/readLens': (_request, url) =>
+            jsonResponse<CommunicationLogReadLensResponse>({
+              data:
+                url.searchParams.get('ownerModel') === 'OrganizationUser'
+                  ? makeLens([{ value: memberTemplateSlug, label: 'Personal Followup' }])
+                  : makeLens([{ value: 'org-newsletter', label: 'Org Newsletter' }]),
             }),
         },
       },
@@ -170,9 +155,9 @@ describe('OutboxPage', () => {
 
     let tenantCalled = false;
     const memberRow = await buildLogRow({
-      senderModel: CommunicationLogSenderModel.OrganizationUser,
-      senderOrganizationId: organizationId,
-      senderUserId: actor.me.id,
+      ownerModel: CommunicationLogOwnerModel.OrganizationUser,
+      organizationId,
+      userId: actor.me.id,
       address: 'viewer-own@example.com',
       status: CommunicationStatus.sent,
     });
@@ -191,8 +176,8 @@ describe('OutboxPage', () => {
             jsonResponse<OrganizationUserReadManyCommunicationLogsResponse>(
               paginatedBody([memberRow], { pageSize: 20 }),
             ),
-          [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readLens`]: () =>
-            jsonResponse<OrganizationUserReadLensCommunicationLogResponse>({ data: makeLens() }),
+          'GET /api/v1/communicationLog/readLens': () =>
+            jsonResponse<CommunicationLogReadLensResponse>({ data: makeLens() }),
         },
       },
       async () => {

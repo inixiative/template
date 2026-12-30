@@ -4,22 +4,18 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
-import { contextResource } from '#/lib/context/contextResource';
+import { db } from '@template/db';
+import { hydrateEmailRows } from '@template/email/render';
+import { paginate } from '#/lib/paginate';
 import { makeController } from '#/lib/utils/makeController';
-import { fetchEmailTemplatesAtOwner } from '#/modules/emailTemplate/services/fetchEmailTemplatesAtOwner';
+import { ownerEmailTemplatesQuery } from '#/modules/emailTemplate/queries/ownerEmailTemplatesQuery';
 import { spaceUserReadManyEmailTemplatesRoute } from '#/modules/spaceUser/routes/spaceUserReadManyEmailTemplates';
 
 export const spaceUserReadManyEmailTemplatesController = makeController(
   spaceUserReadManyEmailTemplatesRoute,
   async (c, respond) => {
-    const spaceUser = contextResource<'spaceUser'>(c);
-    const owner = {
-      ownerModel: 'SpaceUser' as const,
-      organizationId: spaceUser.organizationId,
-      spaceId: spaceUser.spaceId,
-      userId: spaceUser.userId,
-    };
-    const { data, pagination } = await fetchEmailTemplatesAtOwner(c, owner);
-    return respond.ok(data, { pagination });
+    const { owner, where, defaultOrderBy } = await ownerEmailTemplatesQuery(c);
+    const { data, pagination } = await paginate(c, db.emailTemplate, { where, defaultOrderBy });
+    return respond.ok(await hydrateEmailRows(data, owner), { pagination });
   },
 );

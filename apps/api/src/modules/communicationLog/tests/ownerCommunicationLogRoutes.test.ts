@@ -9,7 +9,7 @@ import type {
 } from '@template/db/generated/client/client';
 import {
   CommunicationChannel,
-  CommunicationLogSenderModel,
+  CommunicationLogOwnerModel,
   CommunicationStatus,
 } from '@template/db/generated/client/enums';
 import {
@@ -22,6 +22,7 @@ import {
   createSpaceUser,
   createUser,
 } from '@template/db/test';
+import { communicationLogRouter } from '#/modules/communicationLog';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
@@ -32,6 +33,7 @@ import { get, parseSuccessBody } from '#tests/utils/request';
 
 const mount: MountFn[] = [
   (app) => {
+    app.route('/api/v1/communicationLog', communicationLogRouter);
     app.route('/api/v1/me', meRouter);
     app.route('/api/v1/organization', organizationRouter);
     app.route('/api/v1/organizationUser', organizationUserRouter);
@@ -47,7 +49,7 @@ type LensBody = {
 const optionsOf = (lens: LensBody, model: string) =>
   lens.sourceValues.find((entry) => entry.model === model && entry.field === 'slug')?.options ?? [];
 
-describe('owner-scoped communicationLog routes and readLens', () => {
+describe('owner-scoped communicationLog routes and query-scoped readLens', () => {
   let org: Organization;
   let space: Space;
   let ownerUser: User;
@@ -106,43 +108,43 @@ describe('owner-scoped communicationLog routes and readLens', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('isolates each sender tier strictly across me, organization, organizationUser, space, and spaceUser', async () => {
+  it('isolates each owner tier strictly across me, organization, organizationUser, space, and spaceUser', async () => {
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.platform,
+      ownerModel: CommunicationLogOwnerModel.platform,
       address: 'platform@example.com',
       status: CommunicationStatus.sent,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.User,
-      senderUserId: memberUser.id,
+      ownerModel: CommunicationLogOwnerModel.User,
+      userId: memberUser.id,
       address: 'user@example.com',
       status: CommunicationStatus.sent,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.Organization,
-      senderOrganizationId: org.id,
+      ownerModel: CommunicationLogOwnerModel.Organization,
+      organizationId: org.id,
       address: 'org@example.com',
       status: CommunicationStatus.sent,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.OrganizationUser,
-      senderOrganizationId: org.id,
-      senderUserId: memberUser.id,
+      ownerModel: CommunicationLogOwnerModel.OrganizationUser,
+      organizationId: org.id,
+      userId: memberUser.id,
       address: 'org-user@example.com',
       status: CommunicationStatus.sent,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.Space,
-      senderOrganizationId: org.id,
-      senderSpaceId: space.id,
+      ownerModel: CommunicationLogOwnerModel.Space,
+      organizationId: org.id,
+      spaceId: space.id,
       address: 'space@example.com',
       status: CommunicationStatus.sent,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.SpaceUser,
-      senderOrganizationId: org.id,
-      senderSpaceId: space.id,
-      senderUserId: memberUser.id,
+      ownerModel: CommunicationLogOwnerModel.SpaceUser,
+      organizationId: org.id,
+      spaceId: space.id,
+      userId: memberUser.id,
       address: 'space-user@example.com',
       status: CommunicationStatus.sent,
     });
@@ -171,11 +173,32 @@ describe('owner-scoped communicationLog routes and readLens', () => {
     ]);
   });
 
-  it('enforces operate on tenant outboxes and member privacy on member outboxes', async () => {
+  it('enforces operate on tenant outboxes, member privacy, polymorphic query validation, and platform superadmin gating', async () => {
+    const anonFetch = createTestApp({ mount }).fetch;
     const viewerFetch = fetchAs(viewerUser, [viewerOrgUser], [viewerSpaceUser]);
     const adminFetch = fetchAs(adminUser, [adminOrgUser]);
     const ownerFetch = fetchAs(ownerUser, [ownerOrgUser]);
     const outsiderFetch = fetchAs(outsiderUser);
+
+    expect(
+      (await anonFetch(get('/api/v1/communicationLog/readLens?ownerModel=platform'))).status,
+    ).toBe(401);
+    expect(
+      (await ownerFetch(get('/api/v1/communicationLog/readLens?ownerModel=Organization'))).status,
+    ).toBe(422);
+    expect(
+      (
+        await ownerFetch(
+          get(`/api/v1/communicationLog/readLens?ownerModel=platform&organizationId=${org.id}`),
+        )
+      ).status,
+    ).toBe(422);
+    expect(
+      (await ownerFetch(get('/api/v1/communicationLog/readLens?ownerModel=platform'))).status,
+    ).toBe(403);
+    expect(
+      (await ownerFetch(get('/api/v1/communicationLog/readLens?ownerModel=admin'))).status,
+    ).toBe(403);
 
     expect(
       (await viewerFetch(get(`/api/v1/organization/${org.id}/communicationLogs`))).status,
@@ -203,18 +226,24 @@ describe('owner-scoped communicationLog routes and readLens', () => {
       (await outsiderFetch(get(`/api/v1/organization/${org.id}/communicationLogs`))).status,
     ).toBe(403);
     expect(
-      (await viewerFetch(get(`/api/v1/organization/${org.id}/communicationLog/readLens`))).status,
+      (
+        await viewerFetch(
+          get(`/api/v1/communicationLog/readLens?ownerModel=Organization&organizationId=${org.id}`),
+        )
+      ).status,
     ).toBe(403);
     expect(
       (
         await adminFetch(
-          get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLens`),
+          get(
+            `/api/v1/communicationLog/readLens?ownerModel=OrganizationUser&organizationId=${org.id}&userId=${memberUser.id}`,
+          ),
         )
       ).status,
     ).toBe(403);
   });
 
-  it('filters by channel, template, and component, and scopes readLens sources to the sender cascade', async () => {
+  it('filters by channel, template, and component, and scopes readLens sources to the owner cascade', async () => {
     const { entity: defaultTemplate } = await createEmailTemplate({
       ownerModel: 'default',
       name: 'Platform Welcome',
@@ -243,8 +272,8 @@ describe('owner-scoped communicationLog routes and readLens', () => {
     });
 
     const { entity: matchingLog } = await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.Organization,
-      senderOrganizationId: org.id,
+      ownerModel: CommunicationLogOwnerModel.Organization,
+      organizationId: org.id,
       channel: CommunicationChannel.email,
       status: CommunicationStatus.sent,
       emailTemplateId: orgTemplate.id,
@@ -257,8 +286,8 @@ describe('owner-scoped communicationLog routes and readLens', () => {
       emailComponentId: orgComponent.id,
     });
     await createCommunicationLog({
-      senderModel: CommunicationLogSenderModel.Organization,
-      senderOrganizationId: org.id,
+      ownerModel: CommunicationLogOwnerModel.Organization,
+      organizationId: org.id,
       channel: CommunicationChannel.sms,
       status: CommunicationStatus.sent,
       address: '+15550001111',
@@ -301,7 +330,7 @@ describe('owner-scoped communicationLog routes and readLens', () => {
     expect((await parseSuccessBody<unknown[]>(secretSearch)).data).toEqual([]);
 
     const orgLensRes = await memberFetch(
-      get(`/api/v1/organization/${org.id}/communicationLog/readLens`),
+      get(`/api/v1/communicationLog/readLens?ownerModel=Organization&organizationId=${org.id}`),
     );
     expect(orgLensRes.status).toBe(200);
     const { data: orgLens } = await parseSuccessBody<LensBody>(orgLensRes);
@@ -314,7 +343,9 @@ describe('owner-scoped communicationLog routes and readLens', () => {
     expect(orgComponentSlugs).not.toContain(memberComponent.slug);
 
     const memberLensRes = await memberFetch(
-      get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLens`),
+      get(
+        `/api/v1/communicationLog/readLens?ownerModel=OrganizationUser&organizationId=${org.id}&userId=${memberUser.id}`,
+      ),
     );
     expect(memberLensRes.status).toBe(200);
     const { data: memberLens } = await parseSuccessBody<LensBody>(memberLensRes);
@@ -371,7 +402,9 @@ describe('owner-scoped communicationLog routes and readLens', () => {
 
     const orgOwnerFetch = fetchAs(ownerUser, [ownerOrgUser]);
     const orgOwnerLensRes = await orgOwnerFetch(
-      get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLens`),
+      get(
+        `/api/v1/communicationLog/readLens?ownerModel=OrganizationUser&organizationId=${org.id}&userId=${memberUser.id}`,
+      ),
     );
     expect(orgOwnerLensRes.status).toBe(200);
     const { data: orgOwnerLens } = await parseSuccessBody<LensBody>(orgOwnerLensRes);
@@ -387,7 +420,9 @@ describe('owner-scoped communicationLog routes and readLens', () => {
       [spaceOwnerSpaceSetup.entity],
     );
     const spaceOwnerLensRes = await spaceOwnerFetch(
-      get(`/api/v1/spaceUser/${memberSpaceUser.id}/communicationLog/readLens`),
+      get(
+        `/api/v1/communicationLog/readLens?ownerModel=SpaceUser&organizationId=${org.id}&spaceId=${space.id}&userId=${memberUser.id}`,
+      ),
     );
     expect(spaceOwnerLensRes.status).toBe(200);
     const { data: spaceOwnerLens } = await parseSuccessBody<LensBody>(spaceOwnerLensRes);

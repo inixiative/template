@@ -21,9 +21,9 @@ const communicationLogFactory = registerFactory('CommunicationLog', {
       foreignKey: { id: 'recipientUserId' },
       required: false,
     },
-    senderSpace: {
+    space: {
       modelName: 'Space',
-      foreignKey: { id: 'senderSpaceId', organizationId: 'senderOrganizationId' },
+      foreignKey: { id: 'spaceId', organizationId: 'organizationId' },
       required: false,
     },
   },

@@ -4,7 +4,6 @@
  * @partOf feature:email
  * @uses primitive:sdk, primitive:ui, primitive:authz
  */
-import type { HydratedRecord } from '@template/db';
 import {
   Card,
   CommunicationLogTable,
@@ -15,48 +14,15 @@ import {
 import { useHasTenantMembership } from '@template/ui/hooks';
 import {
   authenticatedContextToMembershipOwnerModel,
+  authenticatedContextToOwnerColumns,
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { communicationLogQueries } from '@template/ui/lib/email/communicationLogQueries';
-import { hydrateSpaceForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { isAuthenticatedTenantContext, tenantContextToKey } from '@template/ui/lib/tenantContext';
 import { useAppStore } from '@template/ui/store';
-import type { AuthSlice } from '@template/ui/store/types/auth';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useMemo } from 'react';
-
-const tenantSenderRecord = (
-  context: AuthenticatedContext,
-  auth: AuthSlice['auth'],
-): HydratedRecord => {
-  if (context.type === 'space' && context.space) {
-    return {
-      id: '',
-      senderModel: 'Space',
-      senderOrganizationId: context.space.organizationId,
-      senderSpaceId: context.space.id,
-      senderSpace: hydrateSpaceForPermissions(
-        context.space as unknown as Record<string, unknown>,
-        auth,
-        context,
-      ),
-    } as unknown as HydratedRecord;
-  }
-  if (context.type === 'organization' && context.organization) {
-    return {
-      id: '',
-      senderModel: 'Organization',
-      senderOrganizationId: context.organization.id,
-      senderOrganization: context.organization,
-    } as unknown as HydratedRecord;
-  }
-  return {
-    id: '',
-    senderModel: 'User',
-    senderUserId: auth.user?.id ?? null,
-    senderUser: auth.user ?? null,
-  } as unknown as HydratedRecord;
-};
 
 const OutboxSection = ({
   context,
@@ -79,7 +45,16 @@ const OutboxWorkspace = ({ context }: { context: AuthenticatedContext }) => {
   const hasMembership = useHasTenantMembership(context);
   const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context) ?? undefined;
   const canReadTenant = useMemo(
-    () => permissions.check('communicationLog', tenantSenderRecord(context, auth), 'read'),
+    () =>
+      permissions.check(
+        'communicationLog',
+        hydrateOwnedRecordForPermissions(
+          { id: '', ...authenticatedContextToOwnerColumns(context, auth.user?.id ?? null) },
+          auth,
+          context,
+        ),
+        'read',
+      ),
     [permissions, context, auth],
   );
 

@@ -25,8 +25,5 @@ export const relationToOwner = (
   const onOwnerAxis = relations.find(({ axisField }) => axisField === ownerAxisField);
   if (onOwnerAxis) return onOwnerAxis;
 
-  const onPolymorphicAxis = relations.filter(({ axisField }) => Boolean(axisField));
-  if (onPolymorphicAxis.length === 1) return onPolymorphicAxis[0];
-
   throw new Error(`${child} has ${relations.length} relations to ${owner}, so none is its owner`);
 };
