@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma, primitive:authz, primitive:errors
  */
 import { checkTransition, describe, type Reason } from '@inixiative/transitions';
-import { type AccessorName, type HydratedRecord, hydrate, resourceOfModel } from '@template/db';
+import { type AccessorName, hydrate, resourceOfModel } from '@template/db';
 import type { Permix } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac';
 import { transitions } from '@template/permissions/transitions';
@@ -21,9 +21,9 @@ export const assertTransition = async (
   record: Record<string, unknown>,
   changes: Record<string, unknown>,
 ): Promise<void> => {
-  const current = await hydrate(model, record as HydratedRecord);
+  const current = await hydrate(model, record);
   const result = checkTransition(transitions, resourceOfModel(model), action, current, changes, {
-    authorize: (rule, row) => check(permix, model, row as HydratedRecord, rule),
+    authorize: (rule, row) => check(permix, model, row, rule),
   });
   if (result === true) return;
   if (failsOnlyOnPermission(result)) throw makeError({ status: 403, message: 'Access denied' });

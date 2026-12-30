@@ -26,7 +26,6 @@ export const validateDeferredCreatePermission = async (
   const pseudoRecords = validatedItems.map((validatedItem) => ({
     ...omit(validatedItem, PERMISSION_RULES_FIELDS),
     ...submodelPseudoRecord?.pseudoRecord,
-    id: '',
   }));
 
   await validatePseudoRecordsPermission(c, deferredAuthorization.model, pseudoRecords, 'create');

@@ -5,17 +5,18 @@
  * @uses primitive:sdk
  */
 import { useQueryClient } from '@tanstack/react-query';
+import { polymorphicAxis, polymorphicPartyKey } from '@template/db/registries/falsePolymorphism';
 import {
-  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  EditorControls,
   Input,
   Label,
 } from '@template/ui/components/primitives';
-import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/ui/hooks';
+import { createOptimisticRecordTarget, useEditor, useOptimisticMutation } from '@template/ui/hooks';
 import { describeError } from '@template/ui/lib/describeError';
 import {
   type ProjectRecord,
@@ -23,8 +24,9 @@ import {
   projectToListQueryKeys,
   projectUpdateMutationFn,
 } from '@template/ui/lib/projectContextQueries';
-import { useAppStore } from '@template/ui/store';
-import { useState } from 'react';
+import { tenantContextToKey } from '@template/ui/lib/tenantContext';
+import { type EditorDraftOf, type EditorKeyOf, useAppStore } from '@template/ui/store';
+import { useMemo } from 'react';
 
 type ProjectDetailsCardProps = {
   projectId: string;
@@ -32,26 +34,55 @@ type ProjectDetailsCardProps = {
   canManage: boolean;
 };
 
+type ProjectUpdateVars = {
+  path: { id: string };
+  body: EditorDraftOf<'project'>;
+  key: EditorKeyOf<'project'>;
+};
+
+const projectOwnerAxis = polymorphicAxis('Project', 'ownerModel');
+
 export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDetailsCardProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
-  const [edits, setEdits] = useState<{ name?: string; description?: string }>({});
-  const name = edits.name ?? project?.name ?? '';
-  const description = edits.description ?? project?.description ?? '';
-  const body = { name: name.trim(), description: description.trim() || null };
-  const isDirty = Boolean(
-    project && (body.name !== project.name || body.description !== (project.description ?? null)),
+  const context = useAppStore((state) => state.tenant.context);
+
+  const ownerKey = useMemo(
+    () =>
+      (project
+        ? polymorphicPartyKey(projectOwnerAxis, project as unknown as Record<string, unknown>)
+        : null) ?? tenantContextToKey(context, auth.user?.id ?? null),
+    [project, context, auth.user?.id],
   );
+  const baseline = useMemo<EditorDraftOf<'project'>>(
+    () => ({ name: project?.name ?? '', description: project?.description ?? '' }),
+    [project?.name, project?.description],
+  );
+  const key = useMemo<EditorKeyOf<'project'>>(
+    () => ({ ownerKey, id: projectId }),
+    [ownerKey, projectId],
+  );
+  const editor = useEditor('project', key, baseline);
+
+  const canSave = Boolean(project && editor.value.name.trim() && editor.isDirty);
 
   const updateMutation = useOptimisticMutation({
-    mutationFn: projectUpdateMutationFn,
+    mutationFn: ({ path, body: updateBody }: ProjectUpdateVars) =>
+      projectUpdateMutationFn({ path, body: updateBody }),
     targets: [
       createOptimisticRecordTarget({ queryKey: projectReadQueryOptions(projectId).queryKey }),
     ],
     mutationOptions: {
-      onSuccess: () => {
-        if (!project) return;
-        for (const queryKey of projectToListQueryKeys(project, auth))
+      onSuccess: (response, variables) => {
+        const saved = response.data;
+        useAppStore
+          .getState()
+          .editors.project.markSaved(
+            variables.key,
+            { name: saved.name, description: saved.description ?? '' },
+            variables.body,
+          );
+        for (const queryKey of projectToListQueryKeys(saved, auth))
           void queryClient.invalidateQueries({ queryKey });
       },
     },
@@ -59,11 +90,12 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!project || !body.name || !canManage) return;
-    updateMutation.mutate(
-      { path: { id: projectId }, body },
-      { onSuccess: () => setEdits((current) => (current === edits ? {} : current)) },
-    );
+    if (!project || !editor.value.name.trim() || !canManage) return;
+    updateMutation.mutate({
+      path: { id: projectId },
+      body: editor.value,
+      key,
+    });
   };
 
   return (
@@ -79,9 +111,8 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
             <Input
               id="project-detail-name"
               type="text"
-              value={name}
               disabled={!canManage}
-              onChange={(event) => setEdits({ ...edits, name: event.target.value })}
+              {...editor.textField('name')}
             />
           </div>
           <div className="space-y-1.5">
@@ -89,9 +120,8 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
             <Input
               id="project-detail-description"
               type="text"
-              value={description}
               disabled={!canManage}
-              onChange={(event) => setEdits({ ...edits, description: event.target.value })}
+              {...editor.textField('description')}
             />
           </div>
           {updateMutation.error ? (
@@ -99,21 +129,19 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
               {describeError(updateMutation.error).message}
             </p>
           ) : null}
-          {updateMutation.isSuccess && !isDirty ? (
+          {updateMutation.isSuccess && !editor.isDirty ? (
             <p role="status" className="text-sm text-muted-foreground">
               Project updated
             </p>
           ) : null}
           {canManage ? (
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!body.name || !isDirty || updateMutation.isPending}
-              >
-                {updateMutation.isPending ? 'Saving…' : 'Save details'}
-              </Button>
-            </div>
+            <EditorControls
+              editor={editor}
+              submitLabel="Save details"
+              submittingLabel="Saving…"
+              isPending={updateMutation.isPending}
+              canSave={canSave}
+            />
           ) : (
             <p className="text-xs text-muted-foreground">
               You do not have permission to edit this project.

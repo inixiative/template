@@ -9,9 +9,9 @@ import {
   db,
   fetchSettingResourceKinds,
   fetchThroughCache,
-  type HydratedRecord,
   hydrate,
   polymorphicArmColumnValues,
+  pseudoRecord,
 } from '@template/db';
 import type { Setting } from '@template/db/generated/client/client';
 import type { SettingResourceModel } from '@template/db/generated/client/enums';
@@ -47,22 +47,19 @@ export const readResourceSettings = async (
 
   if (definitions.length === 0) return [];
 
-  const hydratedBase = await hydrate('setting', {
-    id: '',
-    resourceModel,
-    resourceId,
-    ...targetFks,
-  } as HydratedRecord);
+  const hydratedBase = await hydrate(
+    'setting',
+    pseudoRecord('Setting', {
+      resourceModel,
+      resourceId,
+      ...targetFks,
+    }),
+  );
 
   const readableKeys = new Set(
     definitions
       .filter((definition) =>
-        check(
-          permix,
-          'setting',
-          { ...hydratedBase, key: definition.key } as HydratedRecord,
-          'read',
-        ),
+        check(permix, 'setting', { ...hydratedBase, key: definition.key }, 'read'),
       )
       .map((definition) => definition.key),
   );

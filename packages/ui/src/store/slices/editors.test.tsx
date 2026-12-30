@@ -5,9 +5,22 @@
  * @uses none
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { Checkbox, Input, PasswordInput, Select } from '@template/ui/components/primitives';
+import {
+  Checkbox,
+  ExpirySelect,
+  Input,
+  PasswordInput,
+  Select,
+} from '@template/ui/components/primitives';
 import { useEditor } from '@template/ui/hooks/useEditor';
-import { EDITOR_REGISTRY, type EditorName, useAppStore } from '@template/ui/store';
+import { DAY_MS, HOUR_MS } from '@template/ui/lib/expiry';
+import { tokenExpiryPresets } from '@template/ui/lib/tokens/tokenExpiry';
+import {
+  EDITOR_REGISTRY,
+  type EditorName,
+  editorEmptyDraft,
+  useAppStore,
+} from '@template/ui/store';
 import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
 import {
   DEFAULT_EDITOR_COALESCE_MS,
@@ -60,6 +73,45 @@ describe('editorKey', () => {
     expect(() => editorKey({ ownerKey: '   ', id: EDITOR_DRAFT })).toThrow();
     expect(() => editorKey({ ownerKey: ORGANIZATION_A, id: '' })).toThrow();
     expect(() => editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: ' ' })).toThrow();
+  });
+
+  it('normalizes discriminator pairs deterministically like cacheKey and keeps null distinct from undefined', () => {
+    const aFirst = editorKey({
+      ownerKey: ORGANIZATION_A,
+      id: EDITOR_DRAFT,
+      discriminator: { provider: 'slack', familyId: 'fam-1', ignored: undefined },
+    });
+    const bFirst = editorKey({
+      ownerKey: ORGANIZATION_A,
+      id: EDITOR_DRAFT,
+      discriminator: { familyId: 'fam-1', provider: 'slack' },
+    });
+    const customProvider = editorKey({
+      ownerKey: ORGANIZATION_A,
+      id: EDITOR_DRAFT,
+      discriminator: { provider: null },
+    });
+    const bare = editorKey({
+      ownerKey: ORGANIZATION_A,
+      id: EDITOR_DRAFT,
+      discriminator: { provider: undefined },
+    });
+    const revisionKey = editorKey({
+      ownerKey: ORGANIZATION_A,
+      id: TEMPLATE_1,
+      party: 'target',
+      discriminator: { updatedAt: '2026-12-30T01:00:00.000Z' },
+    });
+
+    expect(aFirst).toBe(bFirst);
+    expect(bare).toBe(editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT }));
+    expect(new Set([aFirst, customProvider, bare, revisionKey]).size).toBe(4);
+    expect(() =>
+      editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, discriminator: { ' ': 'x' } }),
+    ).toThrow();
+    expect(() =>
+      editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, discriminator: { type: '   ' } }),
+    ).toThrow();
   });
 });
 
@@ -257,6 +309,7 @@ describe('editors slice', () => {
         ...state.editors,
         emailTemplate: makeEditorSlice(
           'emailTemplate',
+          EDITOR_REGISTRY.emailTemplate,
           cappedStore.setState,
           cappedStore.getState,
           { coalesceMs: 0, maxVersions: 4 },
@@ -590,5 +643,217 @@ describe('useEditor', () => {
     expect(() => render(<BrokenSecretForm />)).toThrow(
       /PasswordInput cannot bind to Zustand editor state/,
     );
+  });
+
+  it('defaults EDITOR_DRAFT to registered emptyDraft when baseline is omitted', () => {
+    const key = { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT } as const;
+
+    const DraftHarness = () => {
+      const editor = useEditor('project', key);
+      return (
+        <div>
+          <span data-testid="name">{editor.value.name}</span>
+          <span data-testid="dirty">{String(editor.isDirty)}</span>
+          <button type="button" onClick={() => editor.update({ name: 'Core API' })}>
+            Set name
+          </button>
+          <button type="button" onClick={() => editor.update({ name: '' })}>
+            Clear name
+          </button>
+        </div>
+      );
+    };
+
+    render(<DraftHarness />);
+    expect(screen.getByTestId('name').textContent).toBe('');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+    expect(editorEmptyDraft('project', { name: 'Preset' })).toEqual({
+      name: 'Preset',
+      description: '',
+    });
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Set name' })));
+    expect(screen.getByTestId('name').textContent).toBe('Core API');
+    expect(screen.getByTestId('dirty').textContent).toBe('true');
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Clear name' })));
+    expect(screen.getByTestId('name').textContent).toBe('');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+  });
+
+  it('syncs clean saved entries to a newer refreshed server baseline while preserving dirty drafts and pre-refetch saves', () => {
+    const key = { ownerKey: ORGANIZATION_A, id: TEMPLATE_1 } as const;
+
+    const RecordHarness = ({ baseline }: { baseline: { name: string; description: string } }) => {
+      const editor = useEditor('project', key, baseline);
+      return (
+        <div>
+          <span data-testid="name">{editor.value.name}</span>
+          <span data-testid="dirty">{String(editor.isDirty)}</span>
+          <span data-testid="canUndo">{String(editor.canUndo)}</span>
+          <button
+            type="button"
+            onClick={() => editor.update({ name: 'Saved v2' }, { commit: true })}
+          >
+            Edit v2
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.markSaved({ name: 'Saved v2', description: 'Desc' })}
+          >
+            Mark saved
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.update({ name: 'Local dirty' }, { commit: true })}
+          >
+            Edit dirty
+          </button>
+        </div>
+      );
+    };
+
+    const { rerender } = render(
+      <RecordHarness baseline={{ name: 'Initial', description: 'Desc' }} />,
+    );
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Edit v2' })));
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Mark saved' })));
+    expect(screen.getByTestId('name').textContent).toBe('Saved v2');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+    expect(screen.getByTestId('canUndo').textContent).toBe('true');
+
+    rerender(<RecordHarness baseline={{ name: 'Saved v2', description: 'Desc' }} />);
+    expect(screen.getByTestId('name').textContent).toBe('Saved v2');
+    expect(screen.getByTestId('canUndo').textContent).toBe('true');
+
+    rerender(<RecordHarness baseline={{ name: 'Remote v3', description: 'Remote desc' }} />);
+    expect(screen.getByTestId('name').textContent).toBe('Remote v3');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+    expect(screen.getByTestId('canUndo').textContent).toBe('false');
+    expect(useAppStore.getState().editors.project.records[editorKey(key)]).toBeUndefined();
+
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Edit dirty' })));
+    rerender(<RecordHarness baseline={{ name: 'Remote v4', description: 'Remote desc' }} />);
+    expect(screen.getByTestId('name').textContent).toBe('Local dirty');
+    expect(screen.getByTestId('dirty').textContent).toBe('true');
+  });
+
+  it('requires a valid party on multi-party models like Inquiry at compile time and runtime', () => {
+    const { update } = useAppStore.getState().editors.inquiry;
+
+    expect(() =>
+      // @ts-expect-error Inquiry requires party ('source' | 'target')
+      update({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT }, { targetEmail: 'a@example.com' }),
+    ).toThrow(/party is required for Inquiry/);
+
+    expect(() =>
+      update(
+        // @ts-expect-error Invalid party for Inquiry
+        { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'owner' },
+        { targetEmail: 'a@example.com' },
+      ),
+    ).toThrow(/invalid party "owner" for Inquiry/);
+
+    update(
+      { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'source' },
+      { targetEmail: 'a@example.com' },
+      { baseline: editorEmptyDraft('inquiry', 'inviteOrganizationUser') },
+    );
+    expect(
+      useAppStore.getState().editors.inquiry.records[
+        editorKey({ ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT, party: 'source' })
+      ]?.isDirty,
+    ).toBe(true);
+
+    const firstSegment = editorEmptyDraft('segment');
+    const secondSegment = editorEmptyDraft('segment');
+    expect(firstSegment).toEqual(secondSegment);
+    expect(firstSegment.conditions).not.toBe(secondSegment.conditions);
+
+    const transfer = editorEmptyDraft('inquiry', 'transferSpace');
+    const updateSpace = editorEmptyDraft('inquiry', 'updateSpace');
+    expect(transfer.type).toBe('transferSpace');
+    expect(updateSpace.type).toBe('updateSpace');
+    expect(transfer.content).not.toBe(updateSpace.content);
+  });
+
+  it('binds ExpirySelect directly onto SDK expiresAt values for presets, unmatched relative durations, and existing ISO timestamps', () => {
+    const key = { ownerKey: ORGANIZATION_A, id: EDITOR_DRAFT } as const;
+
+    const TokenExpiryHarness = () => {
+      const editor = useEditor('token', key);
+      return (
+        <div>
+          <span data-testid="dirty">{String(editor.isDirty)}</span>
+          <ExpirySelect
+            id="expiry-select"
+            aria-label="Expires"
+            presets={tokenExpiryPresets}
+            {...editor.valueField('expiresAt', { commit: true })}
+          />
+        </div>
+      );
+    };
+
+    render(<TokenExpiryHarness />);
+    const select = screen.getByLabelText('Expires') as HTMLSelectElement;
+    expect(select.value).toBe('never');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+
+    act(() => fireEvent.change(select, { target: { value: '7' } }));
+    expect(select.value).toBe('7');
+    expect(screen.getByTestId('dirty').textContent).toBe('true');
+    expect(
+      useAppStore.getState().editors.token.records[editorKey(key)]?.versions[1]?.expiresAt,
+    ).toEqual({ relativeMs: 7 * DAY_MS });
+
+    act(() => fireEvent.change(select, { target: { value: 'never' } }));
+    expect(select.value).toBe('never');
+    expect(screen.getByTestId('dirty').textContent).toBe('false');
+
+    const customDurationKey = { ownerKey: ORGANIZATION_A, id: 'custom-duration' } as const;
+    const CustomDurationHarness = () => {
+      const editor = useEditor('token', customDurationKey, {
+        name: 'Short-lived',
+        role: 'owner',
+        expiresAt: { relativeMs: 12 * HOUR_MS },
+      });
+      return (
+        <ExpirySelect
+          id="custom-duration-expiry"
+          aria-label="Custom duration expires"
+          presets={tokenExpiryPresets}
+          {...editor.valueField('expiresAt', { commit: true })}
+        />
+      );
+    };
+
+    render(<CustomDurationHarness />);
+    const customDurationSelect = screen.getByLabelText(
+      'Custom duration expires',
+    ) as HTMLSelectElement;
+    expect(customDurationSelect.selectedOptions[0]?.textContent).toBe('12 hours');
+
+    const existingIsoKey = { ownerKey: ORGANIZATION_A, id: 'existing-iso' } as const;
+    const ExistingExpiryHarness = () => {
+      const editor = useEditor('token', existingIsoKey, {
+        name: 'Prod',
+        role: 'owner',
+        expiresAt: '2027-01-29T00:00:00.000Z',
+      });
+      return (
+        <ExpirySelect
+          id="existing-expiry"
+          aria-label="Existing expires"
+          presets={tokenExpiryPresets}
+          {...editor.valueField('expiresAt', { commit: true })}
+        />
+      );
+    };
+
+    render(<ExistingExpiryHarness />);
+    const existingSelect = screen.getByLabelText('Existing expires') as HTMLSelectElement;
+    expect(existingSelect.value).not.toBe('never');
+    expect(existingSelect.selectedOptions[0]?.textContent).not.toBe('Never');
   });
 });

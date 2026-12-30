@@ -4,6 +4,7 @@
  * @partOf feature:email
  * @uses primitive:sdk, primitive:ui, primitive:authz
  */
+import { pseudoRecord } from '@template/db/utils/pseudoRecord';
 import {
   Card,
   CommunicationLogTable,
@@ -18,7 +19,7 @@ import {
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { communicationLogQueries } from '@template/ui/lib/email/communicationLogQueries';
-import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { isAuthenticatedTenantContext, tenantContextToKey } from '@template/ui/lib/tenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -46,14 +47,16 @@ const OutboxWorkspace = ({ context }: { context: AuthenticatedContext }) => {
   const membershipOwnerModel = authenticatedContextToMembershipOwnerModel(context) ?? undefined;
   const canReadTenant = useMemo(
     () =>
-      permissions.check(
+      hydrateAndCheckPermission(
+        permissions,
         'communicationLog',
-        hydrateOwnedRecordForPermissions(
-          { id: '', ...authenticatedContextToOwnerColumns(context, auth.user?.id ?? null) },
-          auth,
-          context,
+        pseudoRecord(
+          'CommunicationLog',
+          authenticatedContextToOwnerColumns(context, auth.user?.id ?? null),
         ),
         'read',
+        auth,
+        context,
       ),
     [permissions, context, auth],
   );

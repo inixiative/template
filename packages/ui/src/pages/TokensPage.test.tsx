@@ -31,6 +31,13 @@ const path = '/settings/tokens';
 type Token = Omit<MeCreateTokenResponse['data'], 'key'>;
 type Creation = MeCreateTokenData['body'];
 
+const resolveExpiry = (expiresAt: Creation['expiresAt']): Date | null => {
+  if (!expiresAt) return null;
+  return typeof expiresAt === 'string'
+    ? new Date(expiresAt)
+    : new Date(Date.now() + expiresAt.relativeMs);
+};
+
 const token = async (
   { name, expiresAt }: Creation,
   owner: Pick<Token, 'ownerModel' | 'userId' | 'organizationId'>,
@@ -38,7 +45,7 @@ const token = async (
   const { entity } = await buildToken({
     name,
     ...owner,
-    expiresAt: expiresAt ? new Date(expiresAt) : null,
+    expiresAt: resolveExpiry(expiresAt),
   });
   return {
     ...pick(entity.__serialize(), [
@@ -120,8 +127,9 @@ test('creating a token reveals the key once and lists its expiry without ever ca
       expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
       clickModalBackdrop();
       expect(screen.getByText('This will never be shown again.')).toBeTruthy();
-      const expiresAt = Date.parse(created[0]?.expiresAt ?? '');
       const week = 7 * 86_400_000;
+      expect(created[0]?.expiresAt).toEqual({ relativeMs: week });
+      const expiresAt = Date.parse(rows[0]?.expiresAt ?? '');
       expect(expiresAt).toBeGreaterThanOrEqual(before + week);
       expect(expiresAt).toBeLessThanOrEqual(Date.now() + week);
       await screen.findByText(new Date(expiresAt).toLocaleDateString());
@@ -136,7 +144,7 @@ test('creating a token reveals the key once and lists its expiry without ever ca
       submitTokenForm('Forever');
       await screen.findByText('Forever');
       await waitFor(() => expect(created).toHaveLength(2));
-      expect(created[1]).not.toHaveProperty('expiresAt');
+      expect(created[1]?.expiresAt).toBeNull();
       await checkList();
       expect([...queriesHoldingKey]).toEqual([]);
     },

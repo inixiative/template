@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { pseudoRecord } from '@template/db/utils/pseudoRecord';
 import { List, ListRow, Skeleton, SkeletonText, TenantOwnerTabs } from '@template/ui/components';
 import { Page } from '@template/ui/components/layout/Page';
 import {
@@ -18,20 +19,20 @@ import {
   Pagination,
 } from '@template/ui/components/primitives';
 import { CreateProjectModal } from '@template/ui/components/projects/CreateProjectModal';
-import { useHasTenantMembership, usePaginatedData } from '@template/ui/hooks';
+import { useHasTenantMembership, usePaginatedData, usePermissions } from '@template/ui/hooks';
 import {
   authenticatedContextToMembershipOwnerModel,
   authenticatedContextToOwnerColumns,
   type OwnerModel,
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { describeError } from '@template/ui/lib/describeError';
-import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import {
   type ProjectCreateBody,
   type ProjectRecord,
   projectContextQueries,
 } from '@template/ui/lib/projectContextQueries';
-import { useAppStore } from '@template/ui/store';
+import { EDITOR_DRAFT, useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useMemo, useState } from 'react';
 
@@ -58,29 +59,34 @@ const ProjectOwnerSection = ({
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const { ownerKey } = usePermissions('project', undefined, ownerModel);
+
   const queries = useMemo(
     () => projectContextQueries(context, { ownerModel }),
     [context, ownerModel],
   );
   const paginatedProjects = usePaginatedData(queries.readMany);
 
-  const canCreate = useMemo(() => {
-    const syntheticCandidate = {
-      id: '',
-      ...authenticatedContextToOwnerColumns(context, auth.user?.id ?? null, ownerModel),
-    };
-    const hydrated = hydrateSettingTargetForPermissions(
-      'Project',
-      syntheticCandidate,
-      auth,
-      context,
-    );
-    return permissions.check('project', hydrated, 'create');
-  }, [ownerModel, auth, context, permissions]);
+  const canCreate = useMemo(
+    () =>
+      hydrateAndCheckPermission(
+        permissions,
+        'project',
+        pseudoRecord(
+          'Project',
+          authenticatedContextToOwnerColumns(context, auth.user?.id ?? null, ownerModel),
+        ),
+        'create',
+        auth,
+        context,
+      ),
+    [ownerModel, auth, context, permissions],
+  );
 
   const createMutation = useMutation({
     mutationFn: (body: ProjectCreateBody) => queries.create.mutationFn({ body }),
     onSuccess: () => {
+      useAppStore.getState().editors.project.remove({ ownerKey, id: EDITOR_DRAFT });
       setCreateError(null);
       setCreateOpen(false);
       void queryClient.invalidateQueries({ queryKey: queries.readMany.queryKey });
@@ -143,6 +149,7 @@ const ProjectOwnerSection = ({
 
       {isCreateOpen ? (
         <CreateProjectModal
+          ownerKey={ownerKey}
           scopeLabel={title}
           isPending={createMutation.isPending}
           errorMessage={createError}

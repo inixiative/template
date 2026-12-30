@@ -6,8 +6,8 @@
  */
 
 import { Icon } from '@iconify/react';
-import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
+import { polymorphicAxis, polymorphicPartyKey } from '@template/db/registries/falsePolymorphism';
 import {
   type OrganizationReadManyUsersResponse,
   type OrganizationUserDeleteData,
@@ -32,10 +32,10 @@ import {
 import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateInquiryMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
-import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
-import { useAppStore } from '@template/ui/store';
+import { inviteUserDraftKey, useAppStore } from '@template/ui/store';
 
 type OrganizationUser = OrganizationReadManyUsersResponse['data'][number];
 
@@ -45,13 +45,13 @@ type OrganizationUsersPageProps = {
 
 export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageProps) => {
   const [isInviteModalOpen, setIsInviteModalOpen] = useSectionOpen('invite');
+  const auth = useAppStore((state) => state.auth);
   const permissions = useAppStore((state) => state.permissions);
   const tenant = useAppStore((state) => state.tenant);
 
   // Filter roles to only those the current actor can invite via inquiry.send permission.
   const inviteRoles = (Object.values(Role) as Role[]).filter((role) =>
-    canActOnRecordIfPresent(
-      permissions,
+    permissions.check(
       'inquiry',
       inquiryRecordForPermissionCheck(
         {
@@ -120,11 +120,6 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       skeleton: <ActionButtonsSkeleton />,
       render: (orgUser: OrganizationUser) => {
         const member = orgUser.organizationUser;
-        const memberRecord = {
-          ...member,
-          organization: { id: member.organizationId },
-          user: { id: member.userId },
-        } as unknown as HydratedRecord;
 
         return (
           <div className="flex justify-end gap-2">
@@ -141,11 +136,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
                   variant="destructive"
                 />
               }
-              show={canActOnRecordIfPresent(
+              show={hydrateAndCheckPermission(
                 permissions,
                 'organizationUser',
-                memberRecord,
+                member,
                 'delete',
+                auth,
+                tenant.context,
               )}
             >
               <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
@@ -155,6 +152,12 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       },
     },
   ];
+
+  const inviteOwnerKey = polymorphicPartyKey(polymorphicAxis('Inquiry', 'sourceModel'), {
+    sourceModel: 'Organization',
+    sourceOrganizationId: organizationId,
+  });
+  const inviteDraftKey = inviteOwnerKey ? inviteUserDraftKey(inviteOwnerKey) : undefined;
 
   const handleInvite = (email: string, role: string) => {
     inviteMutation.mutate(
@@ -177,8 +180,15 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
             },
           }),
         optimisticItem: { type: 'inviteOrganizationUser', status: 'sent', targetEmail: email },
+        onSuccess: () => {
+          if (inviteDraftKey) useAppStore.getState().editors.inquiry.remove(inviteDraftKey);
+        },
       },
-      { onSuccess: () => setIsInviteModalOpen(false) },
+      {
+        onSuccess: () => {
+          setIsInviteModalOpen(false);
+        },
+      },
     );
   };
 
@@ -219,6 +229,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
 
       {isInviteModalOpen && (
         <InviteUserModal
+          draftKey={inviteDraftKey}
           onClose={() => setIsInviteModalOpen(false)}
           onSubmit={handleInvite}
           isSaving={inviteMutation.isPending}

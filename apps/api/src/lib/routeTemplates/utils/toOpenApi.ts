@@ -5,6 +5,7 @@
  * @uses none
  */
 import type { RouteConfig } from '@hono/zod-openapi';
+import type { RouteNamespace } from '@template/shared/utils/routeNamespaces';
 import { omit } from 'es-toolkit';
 import type { ResolvedRouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
 import { normalizeRouteOperation } from '#/lib/routeTemplates/utils/buildOperationId';
@@ -89,10 +90,13 @@ export const toOpenApi = <
   if (rawOperation) extensions['x-operation'] = normalizeRouteOperation(rawOperation);
   if (route.submodel) extensions['x-submodel'] = route.submodel;
   if (route.many === true) extensions['x-many'] = true;
-  if (route.admin === true) extensions['x-admin'] = true;
-  if (route.internal === true) extensions['x-internal'] = true;
   if (route.static === true) extensions['x-static'] = true;
-  if (route.model && route.admin !== true && route.internal !== true) {
+  let namespace: RouteNamespace | undefined;
+  if (route.admin === true) namespace = 'admin';
+  else if (route.internal === true) namespace = 'internal';
+  if (namespace) {
+    extensions['x-namespace'] = namespace;
+  } else if (route.model) {
     extensions['x-version'] = route.version ?? 'v1';
   }
   for (const key of FORBID_KEYS) {

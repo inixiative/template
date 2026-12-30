@@ -16,6 +16,7 @@ type CreateVars = {
   inquiry: Omit<InquiryMeta, 'id' | 'updatedAt'>;
   call: () => Promise<unknown>;
   optimisticItem: Record<string, unknown>;
+  onSuccess?: () => void;
 };
 
 export const useCreateInquiryMutation = () => {
@@ -30,6 +31,11 @@ export const useCreateInquiryMutation = () => {
           optimisticExtras: optimisticItem,
         }),
       );
+    },
+    mutationOptions: {
+      onSuccess: (_data, variables) => {
+        variables.onSuccess?.();
+      },
     },
   });
 };

@@ -8,7 +8,7 @@ import { db, type Prisma } from '@template/db';
 import type { Project } from '@template/db/generated/client/client';
 import type { ProjectOwnerModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
-import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import { validatePseudoRecordPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 
 export type ProjectOwnerFields = {
   ownerModel: ProjectOwnerModel;
@@ -28,6 +28,6 @@ export const createProject = async (
   input: CreateProjectInput,
 ): Promise<Project> => {
   const data = { ...input, ...owner };
-  await validateRecordPermission(permix, 'project', { id: '', ...data }, 'create');
+  await validatePseudoRecordPermission(permix, 'project', data, 'create');
   return db.project.create({ data });
 };

@@ -5,7 +5,7 @@
  * @uses primitive:shared, primitive:authz
  */
 import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { AccessorName } from '@template/db';
+import { toAccessor } from '@template/db/utils/modelNames';
 import {
   type AssembledSettingItem,
   assembleResourceSettings,
@@ -21,7 +21,7 @@ import { indexBy } from '@template/shared/utils/indexBy';
 import { Button, CardContentSkeleton } from '@template/ui/components/primitives';
 import { SettingField } from '@template/ui/components/settings/SettingField';
 import { describeError } from '@template/ui/lib/describeError';
-import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import type {
   ResourceSettingQueries,
   SettingExplicitTarget,
@@ -30,7 +30,7 @@ import type {
 import { tenantContextToSettingTargetRecord } from '@template/ui/lib/tenantContextToSettingTargetRecord';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { lowerFirst, omit } from 'es-toolkit';
+import { omit } from 'es-toolkit';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 type SettingTreeFieldsProps = {
@@ -76,29 +76,18 @@ export const SettingTreeFields = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const hydratedTarget = useMemo(() => {
-    const record = context
-      ? tenantContextToSettingTargetRecord(queries.resourceModel, context, auth)
-      : target?.record;
-    return (
-      record &&
-      hydrateSettingTargetForPermissions(
-        queries.resourceModel,
-        record as Record<string, unknown>,
-        auth,
-        context ?? tenantContext,
-      )
-    );
-  }, [queries.resourceModel, target, context, auth, tenantContext]);
+  const targetRecord = context
+    ? tenantContextToSettingTargetRecord(queries.resourceModel, context, auth)
+    : target?.record;
 
   const canManageItem = (item: AssembledSettingItem): boolean =>
-    Boolean(
-      hydratedTarget &&
-        permissions.check(
-          lowerFirst(queries.resourceModel) as AccessorName,
-          hydratedTarget,
-          item.manage,
-        ),
+    hydrateAndCheckPermission(
+      permissions,
+      toAccessor(queries.resourceModel),
+      targetRecord,
+      item.manage,
+      auth,
+      context ?? tenantContext,
     );
 
   const dirtyItems = useMemo(() => diffSettingDrafts(items, drafts), [items, drafts]);

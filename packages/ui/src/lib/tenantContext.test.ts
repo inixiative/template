@@ -16,6 +16,7 @@ const space = {
 describe('tenantContext', () => {
   it('detects populated authenticated contexts', () => {
     expect(isAuthenticatedTenantContext({ type: 'public' }, 'u1')).toBe(false);
+    expect(isAuthenticatedTenantContext({ type: 'unscoped' }, 'u1')).toBe(false);
     expect(isAuthenticatedTenantContext({ type: 'user' }, null)).toBe(false);
     expect(isAuthenticatedTenantContext({ type: 'user' }, 'u1')).toBe(true);
     expect(isAuthenticatedTenantContext({ type: 'organization' }, 'u1')).toBe(false);
@@ -26,6 +27,8 @@ describe('tenantContext', () => {
 
   it('builds named column:value tenantContextToKey values and omits absent pairs', () => {
     expect(tenantContextToKey({ type: 'public' }, 'u1')).toBe('public');
+    expect(tenantContextToKey({ type: 'unscoped' }, 'u1')).toBe('unscoped:userId:u1');
+    expect(tenantContextToKey({ type: 'unscoped' }, null)).toBe('unscoped');
     expect(tenantContextToKey({ type: 'user' }, 'u1')).toBe('user:userId:u1');
     expect(tenantContextToKey({ type: 'user' }, 'u2')).toBe('user:userId:u2');
     expect(tenantContextToKey({ type: 'user' }, null)).toBe('user');

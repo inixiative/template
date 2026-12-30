@@ -1234,6 +1234,8 @@ An info route is a `readRoute({ action: 'info', skipId: true, public: true })` m
 
 `sanitizeRequestSchema` also runs `normalizeStringFields` (`apps/api/src/lib/routeTemplates/utils/normalizeStringFields.ts`) over every request body: plain string fields trim leading and trailing whitespace before validation, and nullable plain string fields coerce empty/whitespace-only strings to `null` (preserving OpenAPI 3.1 emission verbatim). Sensitive fields (`SENSITIVE_FIELD_NAMES`), password write fields (`currentPassword`, `newPassword`), and raw `mjml` markup are skipped automatically.
 
+Expiring write bodies use `expiryInputSchema` (`apps/api/src/lib/routeTemplates/expiryInputSchema.ts`) for `expiresAt`: callers may pass an ISO 8601 timestamp (including past dates when editing other fields on an expired record), `{ relativeMs }` (positive integer milliseconds anchored to server `Date.now()`), or `null` (never expires). Omitting `expiresAt` on `PATCH` leaves the stored deadline unchanged. Responses always return the concrete `expiresAt` timestamp (or `null`).
+
 ---
 
 ## File Organization

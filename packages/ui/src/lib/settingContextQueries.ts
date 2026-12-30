@@ -5,7 +5,7 @@
  * @uses primitive:sdk
  */
 import type { QueryKey } from '@tanstack/react-query';
-import type { HydratedRecord, IntegrationFamilyKey } from '@template/db';
+import type { IntegrationFamilyKey } from '@template/db';
 import { type MeReadManySettingsData, sdk } from '@template/sdk';
 import type { SettingResourceModelName, SettingUpsertDraftItem } from '@template/shared/settings';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -23,7 +23,7 @@ export type SettingUpdateManyVariables = { body: SettingUpsertDraftItem[] };
 export type SettingExplicitTarget = {
   model: 'Project' | 'Integration' | 'ProjectIntegration' | 'IntegrationFamily';
   id: string;
-  record?: HydratedRecord;
+  record?: Record<string, unknown>;
   integrationProvider?: IntegrationProvider;
   integrationFamilyKey?: IntegrationFamilyKey;
 };

@@ -948,7 +948,7 @@ The body is `{ tenantPermissionRules }`; `null` clears it. `tenantPermissionRule
 
 - **Lists are authorised once, on a stand-in record** that carries the owner keys and no other column. A rule with no condition on the record opens the list as well as each record. A rule with a condition on the record (`label equals 'public'`) opens the single records that match and leaves the list at 403: the list is not filtered row by row.
 - **A null comparison in a rule would open a whole list**, because it holds on the stand-in. The library refuses one in a stored rule from the release that carries the actor model (`permissions` #38). Tenant rules must not ship on a build without it.
-- **The frontend does not see tenant rules.** `canActOnRecordIfPresent` checks the record the API returned, which does not carry its tenant rows. The UI can hide an action the API allows.
+- **The frontend does not see tenant rules.** `permissions.check` and `hydrateAndCheckPermission` check the record the API returned, which does not carry its tenant rows. The UI can hide an action the API allows.
 - **The rules are part of the tenant row.** Whoever can read an organization, space or user row reads its `tenantPermissionRules`.
 - **Two stored rules that delegate to each other are both dropped.**
 
@@ -1024,11 +1024,11 @@ A non-create route on a submodel (a collection under an owner: `/organization/:i
 ```typescript
 // apps/api/src/middleware/validations/validateSubmodelPermission.ts
 const { submodel, pseudoRecord } = pseudoRecordOfSubmodel(c);
-await validatePseudoRecordsPermission(c, submodel, [{ id: '', ...pseudoRecord }], action);
+await validatePseudoRecordsPermission(c, submodel, [pseudoRecord], action);
 ```
 
-- `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`) and sets unused owner-axis columns to `null`: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row. `validateSubmodelPermission`, `validateDeferredCreatePermission`, and `createInquiry` delegate to `validatePseudoRecordsPermission` (`apps/api/src/lib/permissions/validatePseudoRecordsPermission.ts`), which clones each pseudo record, calls `injectAncestorOwnerColumns` across every axis on the model (reusing the loaded owner from `c` and falling back to cached reads for any other axis), and checks permissions via `validateRecordsPermission`.
-- For deferred create routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` (creates, `actionRoute`s with a body, and query-based routes such as `GET …/emailTemplate/readLens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated item has `permissionRules`/`tenantPermissionRules` omitted, the submodel's pseudo record from `pseudoRecordOfSubmodel` written over it, and `id: ''` pinned last, then passes to `validatePseudoRecordsPermission` (injecting ancestor owner keys across every axis, batch-hydrating, and checking `'create'`, rejecting the entire `many: true` create-many request if any item fails). Deferred create checks see the Zod-validated input (including Zod defaults like `EmailTemplate.locale = 'en'`, `EmailComponent.locale = 'en'`, and `Token.role = null`); omitted fields without a Zod default (including database defaults like `Segment.type` and derived or hook-computed fields like `EmailTemplate.kind` and `Artifact.effectiveReadAccess`) stay `undefined` and fail closed on a positive match to a value. Controller files are checked statically by `scripts/ci/rules/controllers-use-make-controller.sh` and paired at boot for auto-registered modules by `autoRegisterRoutes` via `CONTROLLER_ROUTE`.
+- `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`) and sets unused owner-axis columns to `null`: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row. `validateSubmodelPermission`, `validateDeferredCreatePermission`, and `createInquiry` delegate to `validatePseudoRecordsPermission` (`apps/api/src/lib/permissions/validatePseudoRecordsPermission.ts`), which builds each record through `pseudoRecord` (`packages/db/src/utils/pseudoRecord.ts`), calls `injectAncestorOwnerColumns` across every axis on the model (reusing the loaded owner from `c` and falling back to cached reads for any other axis), and checks permissions via `validateRecordsPermission`.
+- For deferred create routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` (creates, `actionRoute`s with a body, and query-based routes such as `GET …/emailTemplate/readLens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated item has `permissionRules`/`tenantPermissionRules` omitted and the submodel's pseudo record from `pseudoRecordOfSubmodel` written over it, then passes to `validatePseudoRecordsPermission` (pinning `id: ''` via `pseudoRecord`, injecting ancestor owner keys across every axis, batch-hydrating, and checking `'create'`, rejecting the entire `many: true` create-many request if any item fails). Deferred create checks see the Zod-validated input (including Zod defaults like `EmailTemplate.locale = 'en'`, `EmailComponent.locale = 'en'`, and `Token.role = null`); omitted fields without a Zod default (including database defaults like `Segment.type` and derived or hook-computed fields like `EmailTemplate.kind` and `Artifact.effectiveReadAccess`) stay `undefined` and fail closed on a positive match to a value. Controller files are checked statically by `scripts/ci/rules/controllers-use-make-controller.sh` and paired at boot for auto-registered modules by `autoRegisterRoutes` via `CONTROLLER_ROUTE`.
 - Checks beyond `create` (a token's recent 2FA, `validateDelegateRole`, `validateFullGrant`, an integration's role, an inquiry's `send`) stay in their services.
 - The relation comes from `relationToOwner` (`packages/db/src/utils/relationToOwner.ts`): the child's only relation to that owner (`ArtifactPermission.granteeUser`), or of several the one on the `ownerModel` axis. Any other pair throws on each request to that route.
 - `submodelPermission` with no `submodel` does not compile, and throws when the route is built.
@@ -1074,21 +1074,21 @@ The frontend runs the same ReBAC engine. `permissions.installPermissionsForUser(
 | Route | the route's declared `permission`, naming the action ([Validation Middleware](#validation-middleware)) |
 | Page | `_authenticated.tsx`, `useSyncTenantContextWithUrlAndAuthorizeRoute`, then `findFirstTenantContextThatCanOpenPath`: the nav item's `access` decides "can view"; on failure it falls back to the org (from a space), then user, then public context, else renders `Unauthorized` |
 | Nav item | `access(permissions, context, page?)` on `NavItem`; the Sidebar hides items that fail it |
-| Component | `canActOnRecordIfPresent(permissions, model, record, action)` / `permissions.check(model, record, action)` |
+| Component | `hydrateAndCheckPermission(permissions, model, record, action, auth, context)` / `permissions.check(model, record, action)` |
 
 **Check:**
 
 ```typescript
-import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 
 const permissions = useAppStore((state) => state.permissions);
-const canDelete = canActOnRecordIfPresent(permissions, 'organization', org, 'own');  // false when record is missing
+const canDelete = permissions.check('organization', org, 'own');
 ```
 
 **Visibility.** `Button` takes `show?: boolean | (() => boolean)` and `disabledText` (setting it disables the button and replaces its text):
 
 ```typescript
-<Button show={canActOnRecordIfPresent(permissions, 'organization', org, 'own')}>Delete</Button>
+<Button show={permissions.check('organization', org, 'own')}>Delete</Button>
 ```
 
 **Nav access** (`apps/*/app/config/nav/features/*.ts`):

@@ -9,7 +9,7 @@ import type { Integration, ProjectIntegration } from '@template/db/generated/cli
 import type { Permix } from '@template/permissions/client';
 import { indexBy } from '@template/shared/utils/indexBy';
 import { makeError } from '#/lib/errors';
-import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import { validatePseudoRecordPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import type { ProjectIntegrationResourceUpsertInput } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
 
 export type UpsertProjectIntegrationResourcesOptions = {
@@ -81,11 +81,10 @@ export const upsertProjectIntegrationResources = async (
       }
 
       const candidateIsIdentity = resourceInput.isIdentity ?? false;
-      await validateRecordPermission(
+      await validatePseudoRecordPermission(
         permix,
         'projectIntegrationResource',
         {
-          id: '',
           projectId: projectIntegration.projectId,
           integrationResourceId: resourceId,
           projectIntegrationId: projectIntegration.id,

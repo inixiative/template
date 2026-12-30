@@ -5,6 +5,7 @@
  * @uses none
  */
 import type { NavConfig, NavItem } from '@template/ui/components/layout/navigationTypes';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 
 export type RouteMatch = {
   item: NavItem;
@@ -12,8 +13,6 @@ export type RouteMatch = {
   fullPath: string;
   params: Record<string, string>;
 };
-
-const CONTEXT_FALLBACK_ORDER = ['space', 'organization', 'user', 'public'] as const;
 
 function matchSegment(pattern: string, segment: string): Record<string, string> | null {
   if (pattern === segment) return {};
@@ -91,24 +90,8 @@ function searchNavItems(
 export const findRoute = (
   path: string,
   navConfig: NavConfig,
-  contextType: 'user' | 'organization' | 'space' | 'public',
+  contextType: TenantContext['type'],
 ): RouteMatch | null => {
   const items = navConfig[contextType] || [];
   return searchNavItems(items, path);
-};
-
-export const findRouteAcrossContexts = (
-  path: string,
-  navConfig: NavConfig,
-  currentContext: 'user' | 'organization' | 'space' | 'public',
-): { match: RouteMatch; contextType: (typeof CONTEXT_FALLBACK_ORDER)[number] } | null => {
-  const startIndex = CONTEXT_FALLBACK_ORDER.indexOf(currentContext);
-  const searchOrder = CONTEXT_FALLBACK_ORDER.slice(startIndex);
-
-  for (const contextType of searchOrder) {
-    const match = findRoute(path, navConfig, contextType);
-    if (match) return { match, contextType };
-  }
-
-  return null;
 };

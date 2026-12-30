@@ -5,11 +5,13 @@
  * @uses none
  */
 import { Modal } from '@template/ui/components/layout/Modal';
-import { Button, Input, Label } from '@template/ui/components/primitives';
+import { EditorControls, Input, Label } from '@template/ui/components/primitives';
+import { useEditor } from '@template/ui/hooks/useEditor';
 import type { ProjectCreateBody } from '@template/ui/lib/projectContextQueries';
-import { useState } from 'react';
+import { EDITOR_DRAFT } from '@template/ui/store';
 
 type CreateProjectModalProps = {
+  ownerKey: string;
   scopeLabel: string;
   isPending: boolean;
   errorMessage: string | null;
@@ -18,24 +20,19 @@ type CreateProjectModalProps = {
 };
 
 export const CreateProjectModal = ({
+  ownerKey,
   scopeLabel,
   isPending,
   errorMessage,
   onClose,
   onSubmit,
 }: CreateProjectModalProps) => {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const editor = useEditor('project', { ownerKey, id: EDITOR_DRAFT });
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
-    const trimmedDescription = description.trim();
-    onSubmit({
-      name: trimmedName,
-      ...(trimmedDescription ? { description: trimmedDescription } : {}),
-    });
+    if (!editor.value.name.trim()) return;
+    onSubmit(editor.value);
   };
 
   return (
@@ -48,8 +45,7 @@ export const CreateProjectModal = ({
             type="text"
             required
             placeholder="e.g. Core API"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+            {...editor.textField('name')}
           />
         </div>
         <div className="space-y-1.5">
@@ -58,8 +54,7 @@ export const CreateProjectModal = ({
             id="create-project-description"
             type="text"
             placeholder="Optional summary"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            {...editor.textField('description')}
           />
         </div>
         {errorMessage ? (
@@ -67,14 +62,15 @@ export const CreateProjectModal = ({
             {errorMessage}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!name.trim() || isPending}>
-            {isPending ? 'Creating…' : 'Create project'}
-          </Button>
-        </div>
+        <EditorControls
+          editor={editor}
+          showReset={false}
+          submitLabel="Create project"
+          submittingLabel="Creating…"
+          isPending={isPending}
+          canSave={Boolean(editor.value.name.trim())}
+          onCancel={onClose}
+        />
       </form>
     </Modal>
   );

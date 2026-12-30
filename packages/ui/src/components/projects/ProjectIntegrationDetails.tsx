@@ -4,7 +4,6 @@
  * @partOf feature:project, primitive:ui
  * @uses none
  */
-import type { HydratedRecord } from '@template/db';
 import {
   Card,
   CardContent,
@@ -45,7 +44,7 @@ export const ProjectIntegrationDetails = ({
         target={{
           model: 'ProjectIntegration',
           id,
-          record: { ...projectIntegration, project } as unknown as HydratedRecord,
+          record: { ...projectIntegration, project },
           integrationProvider: integration.provider ?? undefined,
         }}
         title={`${integration.name} settings`}

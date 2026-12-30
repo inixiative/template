@@ -9,7 +9,7 @@ import type { IntegrationOwnerModel } from '@template/db';
 import { type MeReadManyIntegrationsData, sdk } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
-import type { OwnerModule } from '@template/ui/lib/ownerOperationTarget';
+import type { OwnerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
 
 export type IntegrationListQuery = NonNullable<MeReadManyIntegrationsData['query']>;
 
@@ -17,11 +17,11 @@ const deleteIntegration = {
   mutationFn: apiMutation(sdk.integration.delete),
 };
 
-export const buildIntegrationOwnerQueries = (
-  ownerModel: IntegrationOwnerModel,
-  module: OwnerModule,
-  path?: { id: string },
-) => {
+export const integrationOwnerQueries = ({
+  ownerModel,
+  module,
+  path,
+}: OwnerOperationTarget<IntegrationOwnerModel>) => {
   const boundPath = path ? { path } : undefined;
   return {
     owner: { ownerModel },
@@ -33,14 +33,4 @@ export const buildIntegrationOwnerQueries = (
   };
 };
 
-export type IntegrationOwnerQueries = ReturnType<typeof buildIntegrationOwnerQueries>;
-
-export const integrationOwnerQueries = {
-  User: () => buildIntegrationOwnerQueries('User', 'me'),
-  Organization: (id: string) =>
-    buildIntegrationOwnerQueries('Organization', 'organization', { id }),
-  OrganizationUser: (id: string) =>
-    buildIntegrationOwnerQueries('OrganizationUser', 'organizationUser', { id }),
-  Space: (id: string) => buildIntegrationOwnerQueries('Space', 'space', { id }),
-  SpaceUser: (id: string) => buildIntegrationOwnerQueries('SpaceUser', 'spaceUser', { id }),
-} satisfies Record<IntegrationOwnerModel, (id: string) => IntegrationOwnerQueries>;
+export type IntegrationOwnerQueries = ReturnType<typeof integrationOwnerQueries>;

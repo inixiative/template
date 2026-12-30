@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import type { HydratedRecord } from '@template/db';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { LinkedProjects } from '@template/ui/components/integrations/LinkedProjects';
 import { Button, ListRow } from '@template/ui/components/primitives';
@@ -147,7 +146,7 @@ export const ConnectedIntegrationRow = ({
                   target={{
                     model: 'Integration',
                     id,
-                    record: integration as unknown as HydratedRecord,
+                    record: integration,
                     integrationProvider: provider ?? undefined,
                   }}
                   title={`${name} settings`}

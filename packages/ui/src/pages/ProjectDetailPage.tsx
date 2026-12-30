@@ -5,7 +5,6 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
-import type { HydratedRecord } from '@template/db';
 import { Page } from '@template/ui/components/layout/Page';
 import { Badge, Button, CardSkeleton } from '@template/ui/components/primitives';
 import { DeleteProjectCard } from '@template/ui/components/projects/DeleteProjectCard';
@@ -18,14 +17,13 @@ import { ProjectMembersCard } from '@template/ui/components/projects/ProjectMemb
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useLoadedData } from '@template/ui/hooks';
-import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import {
   type ProjectRecord,
   projectReadQueryOptions,
 } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
-import { useMemo } from 'react';
 
 export type ProjectDetailView = 'settings' | 'integrations';
 
@@ -47,19 +45,8 @@ const ProjectSettingsView = ({ projectId, project, onDeleted }: ProjectSettingsV
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
   const permissions = useAppStore((state) => state.permissions);
-  const hydratedProject = useMemo(
-    () =>
-      project &&
-      hydrateSettingTargetForPermissions(
-        'Project',
-        project as unknown as Record<string, unknown>,
-        auth,
-        tenantContext,
-      ),
-    [project, auth, tenantContext],
-  );
   const canOnProject = (action: 'manage' | 'delete') =>
-    Boolean(hydratedProject && permissions.check('project', hydratedProject, action));
+    hydrateAndCheckPermission(permissions, 'project', project, action, auth, tenantContext);
   const organizationId = project?.ownerModel === 'Organization' ? project.organizationId : null;
 
   return (
@@ -78,7 +65,7 @@ const ProjectSettingsView = ({ projectId, project, onDeleted }: ProjectSettingsV
           target={{
             model: 'Project',
             id: project.id,
-            record: project as unknown as HydratedRecord,
+            record: project,
           }}
         />
       ) : (
@@ -106,19 +93,13 @@ export const ProjectDetailPage = ({
   const permissions = useAppStore((state) => state.permissions);
   const projectQuery = projectReadQueryOptions(projectId);
   const project = useLoadedData(projectQuery)?.data;
-  const hydratedProject = useMemo(
-    () =>
-      project &&
-      hydrateSettingTargetForPermissions(
-        'Project',
-        project as unknown as Record<string, unknown>,
-        auth,
-        tenantContext,
-      ),
-    [project, auth, tenantContext],
-  );
-  const canReadIntegrations = Boolean(
-    hydratedProject && permissions.check('project', hydratedProject, 'readIntegrations'),
+  const canReadIntegrations = hydrateAndCheckPermission(
+    permissions,
+    'project',
+    project,
+    'readIntegrations',
+    auth,
+    tenantContext,
   );
 
   const handleBack = () => {

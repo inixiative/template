@@ -8,9 +8,9 @@ import {
   buildAttributeUpsertData,
   db,
   fetchSettingDefinitionForRow,
-  type HydratedRecord,
   hydrate,
   polymorphicArmColumnValues,
+  pseudoRecord,
 } from '@template/db';
 import type { Setting } from '@template/db/generated/client/client';
 import type { SettingResourceModel } from '@template/db/generated/client/enums';
@@ -48,20 +48,17 @@ export const upsertResourceSettings = async (
   const resourceId = resource.id as string;
   const targetFks = polymorphicArmColumnValues('Setting', 'resourceModel', resourceModel, resource);
 
-  const hydratedBase = await hydrate('setting', {
-    id: '',
-    resourceModel,
-    resourceId,
-    ...targetFks,
-  } as HydratedRecord);
+  const hydratedBase = await hydrate(
+    'setting',
+    pseudoRecord('Setting', {
+      resourceModel,
+      resourceId,
+      ...targetFks,
+    }),
+  );
 
   for (const [index, item] of items.entries()) {
-    const allowed = check(
-      permix,
-      'setting',
-      { ...hydratedBase, key: item.key } as HydratedRecord,
-      'manage',
-    );
+    const allowed = check(permix, 'setting', { ...hydratedBase, key: item.key }, 'manage');
     if (allowed) continue;
     const held = await fetchSettingDefinitionForRow({ resourceModel, ...targetFks, key: item.key });
     if (!held)

@@ -6,7 +6,6 @@
  */
 import { Icon } from '@iconify/react';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { HydratedRecord } from '@template/db';
 import {
   type IntegrationFamilyReadResponse,
   type MeCreateIntegrationData,
@@ -20,7 +19,7 @@ import {
   IntegrationFamilyProducts,
 } from '@template/ui/components/settings/IntegrationFamilyProducts';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
-import { useLoadedData } from '@template/ui/hooks';
+import { useLoadedData, usePermissions } from '@template/ui/hooks';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import {
   authenticatedContextToMembershipOwnerModel,
@@ -29,10 +28,9 @@ import {
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { describeError } from '@template/ui/lib/describeError';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
-import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import type { IntegrationListQuery } from '@template/ui/lib/integrationOwnerQueries';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
-import { useAppStore } from '@template/ui/store';
+import { type EditorKeyOf, integrationDraftKey, useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
 
@@ -53,6 +51,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
   const ownerModel = isMembershipOwnerModel(integrationFamily.ownerModel)
     ? (authenticatedContextToMembershipOwnerModel(context) ?? undefined)
     : authenticatedContextToTenantOwnerModel(context);
+  const { ownerKey } = usePermissions('integration', undefined, ownerModel);
   const memberQueries = integrationContextQueries(context, { ownerModel });
   const memberListQuery: IntegrationListQuery = {
     pageSize: 1000,
@@ -65,8 +64,12 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
   const isOwnedByContext = memberQueries.owner.ownerModel === integrationFamily.ownerModel;
 
   const addProduct = useMutation({
-    mutationFn: (body: NewIntegration) => memberQueries.create.mutationFn({ body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: familyMembersQuery.queryKey }),
+    mutationFn: ({ body }: { body: NewIntegration; draftKey: EditorKeyOf<'integration'> }) =>
+      memberQueries.create.mutationFn({ body }),
+    onSuccess: (_data, { draftKey }) => {
+      useAppStore.getState().editors.integration.remove(draftKey);
+      return queryClient.invalidateQueries({ queryKey: familyMembersQuery.queryKey });
+    },
   });
 
   const renderProducts = (members?: IntegrationFamilyMember[]) => (
@@ -76,6 +79,10 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
       onAdd={setAddingProvider}
     />
   );
+
+  const addingDraftKey = addingProvider
+    ? integrationDraftKey(ownerKey, addingProvider, integrationFamily.id)
+    : null;
 
   return (
     <div className="space-y-4">
@@ -89,14 +96,20 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
           {describeError(addProduct.error).message}
         </p>
       ) : null}
-      {addingProvider ? (
+      {addingProvider && addingDraftKey ? (
         <CreateIntegrationModal
+          draftKey={addingDraftKey}
           provider={addingProvider}
-          integrationFamilyChoices={[
-            { value: integrationFamily.id, label: integrationFamilyLabel(integrationFamily) },
-          ]}
           onClose={() => setAddingProvider(null)}
-          onSubmit={(body) => addProduct.mutate(body, { onSuccess: () => setAddingProvider(null) })}
+          onSubmit={(body) =>
+            addProduct.mutate(
+              {
+                body: { ...body, integrationFamilyId: integrationFamily.id },
+                draftKey: addingDraftKey,
+              },
+              { onSuccess: () => setAddingProvider(null) },
+            )
+          }
           isSaving={addProduct.isPending}
         />
       ) : null}
@@ -104,7 +117,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
         target={{
           model: 'IntegrationFamily',
           id: integrationFamily.id,
-          record: integrationFamily as unknown as HydratedRecord,
+          record: integrationFamily,
           integrationFamilyKey: integrationFamily.key,
         }}
         title="Family settings"

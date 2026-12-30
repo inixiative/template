@@ -6,11 +6,15 @@ import {
   integrationFamilyReadManySettingsQueryKey,
   meReadManyTokens,
   meReadManyTokensQueryKey,
+  meSharedManyArtifacts,
+  meSharedManyArtifactsQueryKey,
   meTwoFactorTotpStart,
   organizationReadAuthProvider,
   organizationReadAuthProviderQueryKey,
   organizationReadManySegments,
   organizationReadManySegmentsQueryKey,
+  organizationSharedManyArtifacts,
+  organizationSharedManyArtifactsQueryKey,
   projectIntegrationUpdateManySettings,
   sdk,
   spaceSentManyInquiries,
@@ -86,6 +90,13 @@ describe('sdk tree', () => {
 
     expect(sdk.space.inquiry.sentMany.fn).toBe(spaceSentManyInquiries);
     expect(sdk.space.inquiry.sentMany.queryKey).toBe(spaceSentManyInquiriesQueryKey);
+
+    expect(sdk.me.artifact.sharedMany.fn).toBe(meSharedManyArtifacts);
+    expect(sdk.me.artifact.sharedMany.queryKey).toBe(meSharedManyArtifactsQueryKey);
+    expect(sdk.organization.artifact.sharedMany.fn).toBe(organizationSharedManyArtifacts);
+    expect(sdk.organization.artifact.sharedMany.queryKey).toBe(
+      organizationSharedManyArtifactsQueryKey,
+    );
 
     expect(sdk.token.delete.fn).toBe(tokenDelete);
     expect(sdk.me.twoFactorTotpStart.fn).toBe(meTwoFactorTotpStart);

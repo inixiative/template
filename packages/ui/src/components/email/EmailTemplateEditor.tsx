@@ -8,6 +8,7 @@ import { CommunicationKind } from '@template/db/generated/client/enums';
 import { emailOwnerHasOptionalChildInheritance } from '@template/shared/email';
 import { EmailComponentRefs } from '@template/ui/components/email/EmailComponentRefs';
 import {
+  EMAIL_TEMPLATE_FIELDS,
   EmailEditorControls,
   emailEditorMode,
 } from '@template/ui/components/email/EmailEditorControls';
@@ -27,8 +28,8 @@ import {
 } from '@template/ui/components/primitives';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useDebounce } from '@template/ui/hooks/useDebounce';
-import { useEditor } from '@template/ui/hooks/useEditor';
-import { usePermissions } from '@template/ui/hooks/usePermissions';
+import { type UseEditorResult, useEditor } from '@template/ui/hooks/useEditor';
+import { type ModelPermissions, usePermissions } from '@template/ui/hooks/usePermissions';
 import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import {
   type EmailTemplateRecord,
@@ -45,21 +46,6 @@ const KIND_OPTIONS = enumToSelectOptions<CommunicationKind>(CommunicationKind).f
   (option) => option.value !== CommunicationKind.system,
 );
 
-const EMPTY_TEMPLATE: TemplateDraft = {
-  slug: '',
-  name: '',
-  locale: 'en',
-  kind: 'activity',
-  subject: '',
-  mjml: '<mjml>\n  <mj-body>\n    <mj-section>\n      <mj-column>\n        <mj-text>Hello!</mj-text>\n      </mj-column>\n    </mj-section>\n  </mj-body>\n</mjml>',
-  inheritToSpaces: true,
-};
-
-const toDraft = (template?: EmailTemplateRecord): TemplateDraft =>
-  template
-    ? pick(template, ['slug', 'name', 'locale', 'kind', 'subject', 'mjml', 'inheritToSpaces'])
-    : EMPTY_TEMPLATE;
-
 export type EmailTemplateEditorProps = {
   template?: EmailTemplateRecord;
   ownerModel?: OwnerModel;
@@ -68,23 +54,22 @@ export type EmailTemplateEditorProps = {
   onCancelDraft?: () => void;
 };
 
-export const EmailTemplateEditor = ({
+type EmailTemplateEditorViewProps = EmailTemplateEditorProps & {
+  permissions: ModelPermissions;
+  editor: UseEditorResult<TemplateDraft>;
+};
+
+const EmailTemplateEditorView = ({
   template,
   ownerModel,
+  permissions,
+  editor,
   onCreated,
   onDeleted,
   onCancelDraft,
-}: EmailTemplateEditorProps) => {
-  const permissions = usePermissions('emailTemplate', template, ownerModel);
-  const { context, owner, ownerKey, isOwned, canCreate } = permissions;
+}: EmailTemplateEditorViewProps) => {
+  const { context, owner, isOwned, canCreate } = permissions;
   const queries = emailTemplateQueries(context, { ownerModel });
-
-  const key = useMemo<EditorKeyOf<'emailTemplate'>>(
-    () => ({ ownerKey, id: template?.id ?? EDITOR_DRAFT }),
-    [ownerKey, template?.id],
-  );
-  const baseline = useMemo(() => toDraft(template), [template]);
-  const editor = useEditor('emailTemplate', key, baseline);
 
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
@@ -287,3 +272,37 @@ export const EmailTemplateEditor = ({
     </DetailPanel>
   );
 };
+
+const EmailTemplateDraftEditor = (props: Omit<EmailTemplateEditorProps, 'template'>) => {
+  const permissions = usePermissions('emailTemplate', undefined, props.ownerModel);
+  const editor = useEditor('emailTemplate', { ownerKey: permissions.ownerKey, id: EDITOR_DRAFT });
+  return <EmailTemplateEditorView {...props} permissions={permissions} editor={editor} />;
+};
+
+const EmailTemplateRecordEditor = ({
+  template,
+  ...props
+}: Omit<EmailTemplateEditorProps, 'template'> & { template: EmailTemplateRecord }) => {
+  const permissions = usePermissions('emailTemplate', template, props.ownerModel);
+  const key = useMemo<EditorKeyOf<'emailTemplate'>>(
+    () => ({ ownerKey: permissions.ownerKey, id: template.id }),
+    [permissions.ownerKey, template.id],
+  );
+  const baseline = useMemo(() => pick(template, EMAIL_TEMPLATE_FIELDS), [template]);
+  const editor = useEditor('emailTemplate', key, baseline);
+  return (
+    <EmailTemplateEditorView
+      {...props}
+      template={template}
+      permissions={permissions}
+      editor={editor}
+    />
+  );
+};
+
+export const EmailTemplateEditor = ({ template, ...props }: EmailTemplateEditorProps) =>
+  template ? (
+    <EmailTemplateRecordEditor {...props} template={template} />
+  ) : (
+    <EmailTemplateDraftEditor {...props} />
+  );

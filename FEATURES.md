@@ -613,7 +613,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **useAuthStrategy()** - Detects and configures multi-provider authentication (email/password, OAuth, SAML). Returns available providers, handles provider selection, manages auth flow
 
-- ✅ **canActOnRecordIfPresent()** - Checks whether the current permissions allow an action on a record; false when the record is missing. Reads the permissions slice, so it follows context switches (org/space changes)
+- ✅ **hydrateAndCheckPermission()** - Hydrates a frontend record with parent/owner relations from auth/tenant state and evaluates `permissions.check(...)`; returns false when the record is missing. Reads the permissions slice, so it follows context switches (org/space changes)
 
 - ✅ **useDebounce()** - Debounces rapidly changing values (search input, filter selections). Prevents excessive API calls. Configurable delay, cancels pending updates on unmount
 

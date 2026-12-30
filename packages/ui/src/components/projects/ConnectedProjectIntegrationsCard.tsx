@@ -23,7 +23,7 @@ import {
 } from '@template/ui/components/projects/ProjectIntegrationDetails';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { describeError } from '@template/ui/lib/describeError';
-import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
   type ProjectIntegrationRecord,
@@ -67,15 +67,13 @@ export const ConnectedProjectIntegrationsCard = ({
   });
 
   const canDisconnect = (projectIntegration: ProjectIntegrationRecord) =>
-    permissions.check(
+    hydrateAndCheckPermission(
+      permissions,
       'projectIntegration',
-      hydrateSettingTargetForPermissions(
-        'ProjectIntegration',
-        { ...projectIntegration, project },
-        auth,
-        tenantContext,
-      ),
+      { ...projectIntegration, project },
       'delete',
+      auth,
+      tenantContext,
     );
 
   const renderProjectIntegration = (projectIntegration: ProjectIntegrationRecord) => {
