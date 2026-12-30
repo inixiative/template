@@ -421,7 +421,7 @@ Kept search params win over the target's own query on conflicts; the current has
 
 ## 7. EditorsSlice
 
-**Location:** `packages/ui/src/store/slices/editors.ts` (registry: `packages/ui/src/store/editors/registry.ts`, constructor: `packages/ui/src/store/editors/makeEditorSlice.ts`, key: `packages/ui/src/store/editors/editorKey.ts`, field brand: `packages/ui/src/store/editors/editorField.ts`, type: `packages/ui/src/store/types/editors.ts`)
+**Location:** `packages/ui/src/store/slices/editors.ts` (registry: `packages/ui/src/store/editors/registry.ts`, drafts: `packages/ui/src/store/editors/drafts/*`, draft keys: `packages/ui/src/store/editors/draftKeys.ts`, constructor: `packages/ui/src/store/editors/makeEditorSlice.ts`, key: `packages/ui/src/store/editors/editorKey.ts`, field brand: `packages/ui/src/store/editors/editorField.ts`, type: `packages/ui/src/store/types/editors.ts`)
 
 Per-model in-memory draft and undo/redo history for authored and entitlement-bearing models. Keeps unsaved edits across route navigation and tenant switches without React context providers. Never store secrets, passwords, or credentials in `editors`.
 
@@ -435,16 +435,21 @@ import { EDITOR_DRAFT, editorKey } from '@template/ui/store';
 // Existing record
 const existingKey = { ownerKey, id: template.id };
 
-// New unsaved draft scoped to its owner (and typed polymorphic/junction party)
+// New unsaved draft scoped to its owner (and typed polymorphic/junction party + optional discriminator)
 const draftKey = { ownerKey, id: EDITOR_DRAFT };
-const inquirySourceKey = { ownerKey, id: inquiry.id, party: 'source' };
+const inquirySourceKey = {
+  ownerKey,
+  id: EDITOR_DRAFT,
+  party: 'source',
+  discriminator: { type: 'updateSpace' },
+};
 ```
 
-`editorKey(key)` serializes `[kind, ownerKey, recordId, party]` via `JSON.stringify`, so drafts stay isolated across owners (tenant vs. membership vs. another tenant) and parties without colliding with UUIDv7 record IDs. When an editor's model is registered in `PolymorphismRegistry`, `party` narrows automatically to `PolymorphicPartyOf<Model>` (e.g., `'source' | 'target'` on `Inquiry`).
+`editorKey(key)` serializes `[kind, ownerKey, recordId, party, normalizedDiscriminator]` via `JSON.stringify` (sorting `discriminator` entries by key name like `cacheKey`, dropping `undefined`, keeping `null` distinct), so drafts stay isolated across owners, parties, providers, families, inquiry types, and record revisions without colliding with UUIDv7 record IDs. When an editor's model is registered in `PolymorphismRegistry`, `party` narrows automatically to `PolymorphicPartyOf<Model>` (e.g., `'source' | 'target'` on `Inquiry`).
 
 ### Single-Source Registry & Secret Rejection
 
-Every editor namespace is declared once in `EDITOR_REGISTRY` (`packages/ui/src/store/editors/registry.ts`) with `defineEditor<Draft, Model>({ model, secretFields? })`. `EditorsNamespaces` types, `createEditorsSlice`, and `clearAll()` all derive directly from `EDITOR_REGISTRY` — adding a model is one entry, and `clearAll()` cannot miss it.
+Every editor namespace is declared once in `EDITOR_REGISTRY` (`packages/ui/src/store/editors/registry.ts`) with `defineEditor<Draft, Model, Input?>({ model, emptyDraft, secretFields? })`. Per-namespace `emptyDraft` factories live under `packages/ui/src/store/editors/drafts/`. `EditorsNamespaces` types, `createEditorsSlice`, `editorEmptyDraft(namespace, overrides?)`, and `clearAll()` all derive directly from `EDITOR_REGISTRY` — adding a model is one entry, and `clearAll()` cannot miss it. `useEditor(namespace, { ownerKey, id: EDITOR_DRAFT })` defaults to `emptyDraft` when `baseline` is omitted (loaded records with a string `id` still require an explicit `baseline`). Clean (`!isDirty`) entries automatically follow a newer refreshed server `baseline`, while dirty entries preserve unsaved edits.
 
 Registered namespaces: `emailTemplate`, `emailComponent`, `segment`, `integration`, `integrationResource`, `project`, `projectIntegration`, `projectIntegrationResource`, `token`, `inquiry`, and `inquiryResolution`.
 
@@ -454,7 +459,7 @@ Registered namespaces: `emailTemplate`, `emailComponent`, `segment`, `integratio
 
 ### State & Actions
 
-Each model namespace (built with `makeEditorSlice(name, set, get, options?)`) stores `records: Record<string, EditorEntry<T>>` lazily on first edit — untouched records never enter Zustand. Each entry holds a linear version timeline:
+Each model namespace (built with `makeEditorSlice(name, definition, set, get, options?)`) stores `records: Record<string, EditorEntry<T>>` lazily on first edit — untouched records never enter Zustand. Each entry holds a linear version timeline:
 
 `{ key, versions, index, savedIndex, baseline, versionStartedAt, isDirty }`
 
@@ -465,9 +470,9 @@ Each model namespace (built with `makeEditorSlice(name, set, get, options?)`) st
 - `remove(key)` / `clear()` — explicitly drops one entry (and its history) or the namespace.
 - `editors.clearAll()` — loops `EDITOR_REGISTRY` and is called by `AuthSlice` beside `clearAuthenticatedQueries` on logout, login/signup/OAuth, spoof, and `refreshMe` user-ID change. Tenant switches keep owner-keyed drafts intact.
 
-In React components, use `useEditor(namespace, key, baseline)` from `@template/ui/hooks` to read `value` (falling back to `baseline` when untouched), bind controls (`textField`, `valueField`, `checkboxField`), and call `update` / `undo` / `redo` / `reset` / `markSaved` / `remove`.
+In React components, use `useEditor(namespace, key, baseline)` from `@template/ui/hooks` to read `value` (falling back to `baseline` when untouched), bind controls (`textField`, `valueField`, `checkboxField`, plus `<ExpirySelect>`), and call `update` / `undo` / `redo` / `reset` / `markSaved` / `remove`. Render `EditorControls` (`@template/ui/components/primitives`) for the shared Undo / Redo / Reset / Cancel / Save footer.
 
-**Modal Cancel vs. Close semantics:** dismissing a modal via `onClose` (X button, Escape, or backdrop click) preserves the draft in `editors`; clicking the bottom **Cancel** button (or completing a `EDITOR_DRAFT` create) calls `editor.remove()` then `onClose()`.
+**Modal Cancel vs. Close semantics:** dismissing a modal via `onClose` (X button, Escape, or backdrop click) preserves the draft in `editors`; clicking the bottom **Cancel** button via `EditorControls` (or completing a `EDITOR_DRAFT` create) calls `editor.remove()` then `onClose()`.
 
 ---
 
@@ -709,8 +714,11 @@ const logout = () => {
 ```
 packages/ui/src/store/
 ├── editors/
+│   ├── drafts/             # Per-namespace emptyDraft factories
+│   ├── draftKeys.ts        # Shared composite EditorKey builders
 │   ├── editorKey.ts        # EDITOR_DRAFT symbol, EditorKey, deterministic editorKey()
-│   └── makeEditorSlice.ts  # Generic per-model editor namespace constructor
+│   ├── makeEditorSlice.ts  # Generic per-model editor namespace constructor
+│   └── registry.ts         # Single-source EDITOR_REGISTRY & derived types
 ├── slices/
 │   ├── queryClientAndWebsocket.ts # QueryClientAndWebsocketSlice (QueryClient + websocket)
 │   ├── auth.ts         # AuthSlice

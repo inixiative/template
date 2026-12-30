@@ -28,6 +28,7 @@ import {
   useHasTenantMembership,
   useOptimisticMutation,
   usePaginatedData,
+  usePermissions,
   useSectionOpen,
 } from '@template/ui/hooks';
 import {
@@ -36,7 +37,7 @@ import {
 } from '@template/ui/lib/authenticatedContextToOwner';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { tokenContextQueries } from '@template/ui/lib/tokenContextQueries';
-import { useAppStore } from '@template/ui/store';
+import { EDITOR_DRAFT, useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useRef, useState } from 'react';
 
@@ -63,6 +64,7 @@ const TokenSection = ({
   );
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
+  const { ownerKey } = usePermissions('token', undefined, ownerModel);
   const tokenQueries = tokenContextQueries(context, { ownerModel });
   const paginatedTokens = usePaginatedData(tokenQueries.readMany);
 
@@ -86,6 +88,11 @@ const TokenSection = ({
         itemFromResponse: ({ data: { key: _key, ...token } }) => token,
       }),
     ],
+    mutationOptions: {
+      onSuccess: () => {
+        useAppStore.getState().editors.token.remove({ ownerKey, id: EDITOR_DRAFT });
+      },
+    },
   });
 
   const columns = [
@@ -209,6 +216,7 @@ const TokenSection = ({
 
       {isModalOpen && !revealedKey && (
         <CreateTokenModal
+          ownerKey={ownerKey}
           onClose={() => setIsModalOpen(false)}
           onSubmit={handleCreate}
           isSaving={createMutation.isPending}

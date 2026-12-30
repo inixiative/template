@@ -6,7 +6,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
-import { Button, EditorHistoryControls } from '@template/ui/components/primitives';
+import { Button, EditorControls } from '@template/ui/components/primitives';
 import { useConfirmation } from '@template/ui/hooks/useConfirmation';
 import type { EditorHandle } from '@template/ui/hooks/useEditor';
 import type { ModelPermissions } from '@template/ui/hooks/usePermissions';
@@ -28,10 +28,10 @@ type TemplateDraft = EditorDraftOf<'emailTemplate'>;
 type ComponentDraft = EditorDraftOf<'emailComponent'>;
 
 const TEMPLATE_UPDATE_FIELDS = ['name', 'subject', 'mjml', 'inheritToSpaces'] as const;
-const TEMPLATE_DRAFT_FIELDS = ['slug', 'locale', 'kind', ...TEMPLATE_UPDATE_FIELDS] as const;
+export const EMAIL_TEMPLATE_FIELDS = ['slug', 'locale', 'kind', ...TEMPLATE_UPDATE_FIELDS] as const;
 
 const COMPONENT_UPDATE_FIELDS = ['mjml', 'inheritToSpaces'] as const;
-const COMPONENT_DRAFT_FIELDS = ['slug', 'locale', ...COMPONENT_UPDATE_FIELDS] as const;
+export const EMAIL_COMPONENT_FIELDS = ['slug', 'locale', ...COMPONENT_UPDATE_FIELDS] as const;
 
 export type EmailEditorMode = 'view' | 'create' | 'edit' | 'override';
 
@@ -113,12 +113,11 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
             props.record.id,
             pick(submitted, TEMPLATE_UPDATE_FIELDS),
           );
-          return { kind: 'updated' as const, saved: pick(saved, TEMPLATE_DRAFT_FIELDS), submitted };
+          return { kind: 'updated' as const, saved: pick(saved, EMAIL_TEMPLATE_FIELDS), submitted };
         }
         const created = await templateQueries.create({
           ...submitted,
-          slug: submitted.slug.trim(),
-          locale: submitted.locale?.trim() || 'en',
+          locale: submitted.locale?.trim() ? submitted.locale : 'en',
           ...(mode === 'override' ? { kind: undefined } : {}),
         });
         return { kind: 'created' as const, id: created.id };
@@ -131,12 +130,11 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
           props.record.id,
           pick(submitted, COMPONENT_UPDATE_FIELDS),
         );
-        return { kind: 'updated' as const, saved: pick(saved, COMPONENT_DRAFT_FIELDS), submitted };
+        return { kind: 'updated' as const, saved: pick(saved, EMAIL_COMPONENT_FIELDS), submitted };
       }
       const created = await componentQueries.create({
         ...submitted,
-        slug: submitted.slug.trim(),
-        locale: submitted.locale?.trim() || 'en',
+        locale: submitted.locale?.trim() ? submitted.locale : 'en',
       });
       return { kind: 'created' as const, id: created.id };
     },
@@ -243,47 +241,33 @@ export const EmailEditorControls = (props: EmailEditorControlsProps) => {
   }
 
   let saveLabel = 'Save';
-  if (saveMutation.isPending) saveLabel = 'Saving…';
-  else if (mode === 'create') {
+  if (mode === 'create') {
     saveLabel = model === 'emailTemplate' ? 'Create template' : 'Create component';
   } else if (mode === 'override') saveLabel = 'Save override';
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <EditorHistoryControls editor={props.editor} showReset={mode !== 'create'} />
-      {(mode === 'create' || mode === 'override') && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={saveMutation.isPending}
-          onClick={() => {
-            props.editor.remove();
-            onCancel?.();
-          }}
-        >
-          Cancel
-        </Button>
-      )}
-      {mode === 'edit' && record && (
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          disabled={isCheckingImpact || deleteMutation.isPending}
-          onClick={() => void handleDelete()}
-        >
-          Delete
-        </Button>
-      )}
-      <Button
-        type="button"
-        size="sm"
-        disabled={!canSave || saveMutation.isPending}
-        onClick={() => saveMutation.mutate()}
-      >
-        {saveLabel}
-      </Button>
-    </div>
+    <EditorControls
+      editor={props.editor}
+      showReset={mode !== 'create'}
+      submitLabel={saveLabel}
+      submittingLabel="Saving…"
+      isPending={saveMutation.isPending}
+      canSave={canSave}
+      onCancel={mode === 'create' || mode === 'override' ? () => onCancel?.() : undefined}
+      onSubmit={() => saveMutation.mutate()}
+      leading={
+        mode === 'edit' && record ? (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={isCheckingImpact || deleteMutation.isPending}
+            onClick={() => void handleDelete()}
+          >
+            Delete
+          </Button>
+        ) : undefined
+      }
+    />
   );
 };

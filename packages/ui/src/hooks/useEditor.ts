@@ -4,23 +4,29 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
+  type EDITOR_DRAFT,
   EDITOR_FIELD,
   type EditorDraftOf,
   type EditorFieldBrand,
+  type EditorHasDefaultDraft,
   type EditorKeyOf,
   type EditorName,
   type EditorPartyOf,
+  type EditorRequiresParty,
+  editorDefaultDraft,
   editorKey,
   useAppStore,
 } from '@template/ui/store';
 import { brandEditorHandler } from '@template/ui/store/editors/editorField';
+import { isStaleCleanEntry } from '@template/ui/store/editors/makeEditorSlice';
 import type {
   EditorEntry,
   EditorNamespace,
   EditorUpdateOptions,
 } from '@template/ui/store/types/editors';
-import { type ChangeEvent, useCallback, useMemo } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useMemo, useRef } from 'react';
 
 type KeysOfType<T extends object, Value> = {
   [K in keyof T]-?: [Exclude<T[K], undefined | null>] extends [Value]
@@ -60,36 +66,77 @@ export type EditorHandle<T> = EditorHistoryHandle & {
   remove: () => void;
 };
 
-export const useEditor = <K extends EditorName>(
+export type UseEditorResult<T extends object> = EditorHandle<T> & {
+  index: number;
+  versionCount: number;
+  savedIndex: number | null;
+  update: (patch: Partial<T>, options?: Omit<EditorUpdateOptions<T>, 'baseline'>) => void;
+  textField: <F extends KeysOfType<T, string>>(field: F) => EditorTextFieldProps;
+  valueField: <F extends keyof T>(
+    field: F,
+    options?: { commit?: boolean },
+  ) => EditorValueFieldProps<T[F]>;
+  checkboxField: <F extends KeysOfType<T, boolean>>(field: F) => EditorCheckboxFieldProps;
+};
+
+const useStableEditorKey = <K extends EditorName>(key: EditorKeyOf<K>) => {
+  const serialized = editorKey(key);
+  const ref = useRef<{ serialized: string; key: EditorKeyOf<K> }>({ serialized, key });
+  if (ref.current.serialized !== serialized) {
+    ref.current = { serialized, key };
+  }
+  return ref.current;
+};
+
+export function useEditor<K extends EditorName>(
+  namespace: K,
+  key: EditorKeyOf<K> & { id: typeof EDITOR_DRAFT },
+  ...rest: EditorHasDefaultDraft<K> extends true
+    ? [baseline?: EditorDraftOf<K>]
+    : [baseline: EditorDraftOf<K>]
+): UseEditorResult<EditorDraftOf<K>>;
+export function useEditor<K extends EditorName>(
   namespace: K,
   key: EditorKeyOf<K>,
   baseline: EditorDraftOf<K>,
-) => {
+): UseEditorResult<EditorDraftOf<K>>;
+export function useEditor<K extends EditorName>(
+  namespace: K,
+  key: EditorKeyOf<K>,
+  baseline?: EditorDraftOf<K>,
+): UseEditorResult<EditorDraftOf<K>> {
   type T = EditorDraftOf<K>;
   type P = EditorPartyOf<K>;
+  type R = EditorRequiresParty<K>;
 
-  const stableKey = useMemo<EditorKeyOf<K>>(
-    () => ({
-      ownerKey: key.ownerKey,
-      id: key.id,
-      ...(key.party !== undefined ? { party: key.party } : {}),
-    }),
-    [key.ownerKey, key.id, key.party],
+  const resolvedBaseline = useMemo(
+    () => (baseline ?? editorDefaultDraft(namespace)) as T,
+    [baseline, namespace],
   );
-  const serializedKey = useMemo(() => editorKey(stableKey), [stableKey]);
+  const { serialized: serializedKey, key: stableKey } = useStableEditorKey(key);
   const entry = useAppStore(
-    (state) => state.editors[namespace].records[serializedKey] as EditorEntry<T, P> | undefined,
+    (state) => state.editors[namespace].records[serializedKey] as EditorEntry<T, P, R> | undefined,
   );
 
   const readNamespace = useCallback(
-    () => useAppStore.getState().editors[namespace] as unknown as EditorNamespace<T, P>,
+    () => useAppStore.getState().editors[namespace] as unknown as EditorNamespace<T, P, R>,
     [namespace],
   );
 
+  const hasStaleCleanEntry = isStaleCleanEntry(entry, resolvedBaseline);
+  const shouldClearStaleMarker = Boolean(
+    entry && entry.staleBaseline !== undefined && isEqualValue(entry.baseline, resolvedBaseline),
+  );
+
+  useEffect(() => {
+    if (!hasStaleCleanEntry && !shouldClearStaleMarker) return;
+    readNamespace().syncBaseline(stableKey, resolvedBaseline);
+  }, [hasStaleCleanEntry, shouldClearStaleMarker, readNamespace, stableKey, resolvedBaseline]);
+
   const update = useCallback(
     (patch: Partial<T>, options?: Omit<EditorUpdateOptions<T>, 'baseline'>) =>
-      readNamespace().update(stableKey, patch, { ...options, baseline }),
-    [readNamespace, stableKey, baseline],
+      readNamespace().update(stableKey, patch, { ...options, baseline: resolvedBaseline }),
+    [readNamespace, stableKey, resolvedBaseline],
   );
 
   const undo = useCallback(() => readNamespace().undo(stableKey), [readNamespace, stableKey]);
@@ -104,10 +151,13 @@ export const useEditor = <K extends EditorName>(
   );
   const remove = useCallback(() => readNamespace().remove(stableKey), [readNamespace, stableKey]);
 
-  const value = entry ? (entry.versions[entry.index] ?? baseline) : baseline;
-  const index = entry?.index ?? 0;
-  const versionCount = entry?.versions.length ?? 1;
-  const savedIndex = entry ? entry.savedIndex : 0;
+  const activeEntry = hasStaleCleanEntry ? undefined : entry;
+  const value = activeEntry
+    ? (activeEntry.versions[activeEntry.index] ?? resolvedBaseline)
+    : resolvedBaseline;
+  const index = activeEntry?.index ?? 0;
+  const versionCount = activeEntry?.versions.length ?? 1;
+  const savedIndex = activeEntry ? activeEntry.savedIndex : 0;
 
   const textField = useCallback(
     <F extends KeysOfType<T, string>>(field: F): EditorTextFieldProps => ({
@@ -121,11 +171,11 @@ export const useEditor = <K extends EditorName>(
   );
 
   const valueField = useCallback(
-    <F extends keyof T>(field: F): EditorValueFieldProps<T[F]> => ({
+    <F extends keyof T>(field: F, options?: { commit?: boolean }): EditorValueFieldProps<T[F]> => ({
       [EDITOR_FIELD]: true,
       value: value[field],
       onChange: brandEditorHandler((next: T[F]) =>
-        update({ [field]: next } as unknown as Partial<T>),
+        update({ [field]: next } as unknown as Partial<T>, options),
       ),
     }),
     [value, update],
@@ -147,7 +197,7 @@ export const useEditor = <K extends EditorName>(
     index,
     versionCount,
     savedIndex,
-    isDirty: entry?.isDirty ?? false,
+    isDirty: activeEntry?.isDirty ?? false,
     canUndo: index > 0,
     canRedo: index < versionCount - 1,
     update,
@@ -160,4 +210,4 @@ export const useEditor = <K extends EditorName>(
     valueField,
     checkboxField,
   };
-};
+}

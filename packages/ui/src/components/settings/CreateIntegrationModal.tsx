@@ -5,13 +5,13 @@
  * @uses primitive:sdk
  */
 import type { MeCreateIntegrationData } from '@template/sdk';
-import { Button, Input, Label, Modal, Select } from '@template/ui/components';
+import { EditorControls, Input, Label, Modal, Select } from '@template/ui/components';
+import { useEditor } from '@template/ui/hooks/useEditor';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
-import {
-  type IntegrationProvider,
-  integrationProviders,
-} from '@template/ui/lib/integrationProviders';
-import { memo, useState } from 'react';
+import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
+import { createIntegrationCopy } from '@template/ui/lib/integrations/createIntegrationCopy';
+import { type EditorKeyOf, editorEmptyDraft } from '@template/ui/store';
+import { memo, useMemo } from 'react';
 
 type CreateIntegrationFormData = Pick<
   MeCreateIntegrationData['body'],
@@ -19,6 +19,7 @@ type CreateIntegrationFormData = Pick<
 >;
 
 type CreateIntegrationModalProps = {
+  draftKey: EditorKeyOf<'integration'>;
   provider: IntegrationProvider | null;
   integrationFamilyChoices?: readonly SelectOption[];
   onClose: () => void;
@@ -26,41 +27,31 @@ type CreateIntegrationModalProps = {
   isSaving: boolean;
 };
 
-const providerCopy = (label: string) => ({
-  title: `Connect ${label}`,
-  placeholder: `My ${label}`,
-  hint: `Names are unique per owner, so you can connect several ${label} accounts.`,
-  submit: 'Connect',
-});
-
-const customCopy = {
-  title: 'Add custom integration',
-  placeholder: 'My integration',
-  hint: 'A custom integration has no provider. Names are unique per owner.',
-  submit: 'Add',
-};
-
 export const CreateIntegrationModal = memo(
   ({
+    draftKey,
     provider,
-    integrationFamilyChoices = [],
+    integrationFamilyChoices,
     onClose,
     onSubmit,
     isSaving,
   }: CreateIntegrationModalProps) => {
-    const [name, setName] = useState('');
-    const [integrationFamilyId, setIntegrationFamilyId] = useState(
-      integrationFamilyChoices.length === 1 ? (integrationFamilyChoices[0]?.value ?? '') : '',
-    );
-    const asksForFamily = integrationFamilyChoices.length > 1;
-    const trimmedName = name.trim();
-    const copy = provider ? providerCopy(integrationProviders[provider].label) : customCopy;
+    const baseline = useMemo(() => editorEmptyDraft('integration', { provider }), [provider]);
+    const editor = useEditor('integration', draftKey, baseline);
 
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!trimmedName || (asksForFamily && !integrationFamilyId)) return;
+    const asksForFamily = Boolean(integrationFamilyChoices?.length);
+    const hasName = Boolean(editor.value.name.trim());
+    const validFamilyChoice = integrationFamilyChoices?.some(
+      (choice) => choice.value === editor.value.integrationFamilyId,
+    );
+    const integrationFamilyId = validFamilyChoice ? (editor.value.integrationFamilyId ?? '') : '';
+    const copy = createIntegrationCopy(provider);
+
+    const handleSubmit = (event: React.FormEvent) => {
+      event.preventDefault();
+      if (!hasName || (asksForFamily && !integrationFamilyId)) return;
       onSubmit({
-        name: trimmedName,
+        name: editor.value.name,
         provider,
         ...(integrationFamilyId ? { integrationFamilyId } : {}),
       });
@@ -73,10 +64,9 @@ export const CreateIntegrationModal = memo(
             <Label htmlFor="integration-name">Integration name</Label>
             <Input
               id="integration-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
               placeholder={copy.placeholder}
               autoFocus
+              {...editor.textField('name')}
             />
             <p className="text-xs text-muted-foreground">{copy.hint}</p>
           </div>
@@ -87,26 +77,27 @@ export const CreateIntegrationModal = memo(
               <Select
                 id="integration-family"
                 value={integrationFamilyId}
-                onChange={setIntegrationFamilyId}
+                onChange={(next) =>
+                  editor.update({ integrationFamilyId: next || undefined }, { commit: true })
+                }
                 options={[
                   { value: '', label: 'Choose the family it shares access with', disabled: true },
-                  ...integrationFamilyChoices,
+                  ...(integrationFamilyChoices ?? []),
                 ]}
               />
             </div>
           ) : null}
 
-          <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={!trimmedName || (asksForFamily && !integrationFamilyId) || isSaving}
-            >
-              {copy.submit}
-            </Button>
-          </div>
+          <EditorControls
+            editor={editor}
+            showReset={false}
+            submitLabel={copy.submit}
+            submittingLabel="Saving…"
+            isPending={isSaving}
+            canSave={hasName && (!asksForFamily || Boolean(integrationFamilyId))}
+            onCancel={onClose}
+            className="pt-4"
+          />
         </form>
       </Modal>
     );

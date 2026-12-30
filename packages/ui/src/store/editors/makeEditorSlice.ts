@@ -7,13 +7,19 @@
  */
 import { isEqualValue } from '@inixiative/json-rules';
 import { encryptedKeyNamesForModel } from '@template/db/lib/encryption/registry';
-import { sensitiveFieldsOf } from '@template/db/registries/sensitiveFields';
-import { type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
 import {
-  EDITOR_REGISTRY,
+  PolymorphismRegistry,
+  polymorphicPartiesOf,
+} from '@template/db/registries/falsePolymorphism';
+import { sensitiveFieldsOf } from '@template/db/registries/sensitiveFields';
+import { EDITOR_DRAFT, type EditorKey, editorKey } from '@template/ui/store/editors/editorKey';
+import {
+  defaultDraftOf,
+  type EDITOR_REGISTRY,
   type EditorDraftOf,
   type EditorName,
   type EditorPartyOf,
+  type EditorRequiresParty,
 } from '@template/ui/store/editors/registry';
 import type { AppStore } from '@template/ui/store/types';
 import type {
@@ -135,16 +141,34 @@ const reconcileSaved = <T extends object>(saved: T, current: T, submitted?: T): 
   return reconciled as T;
 };
 
+export const isStaleCleanEntry = <
+  T extends object,
+  P extends string = string,
+  R extends boolean = boolean,
+>(
+  entry: EditorEntry<T, P, R> | undefined,
+  baseline: T | undefined,
+): boolean =>
+  Boolean(
+    entry &&
+      !entry.isDirty &&
+      baseline !== undefined &&
+      !isEqualValue(entry.baseline, baseline) &&
+      !(entry.staleBaseline !== undefined && isEqualValue(entry.staleBaseline, baseline)),
+  );
+
 export const makeEditorSlice = <K extends EditorName>(
   name: K,
+  definition: (typeof EDITOR_REGISTRY)[K],
   set: StoreApi<AppStore>['setState'],
   get: StoreApi<AppStore>['getState'],
   sliceOptions?: EditorSliceOptions,
-): EditorNamespace<EditorDraftOf<K>, EditorPartyOf<K>> => {
+): EditorNamespace<EditorDraftOf<K>, EditorPartyOf<K>, EditorRequiresParty<K>> => {
   type T = EditorDraftOf<K>;
   type P = EditorPartyOf<K>;
+  type R = EditorRequiresParty<K>;
+  type Key = EditorKey<P, R>;
 
-  const definition = EDITOR_REGISTRY[name];
   const coalesceMs =
     sliceOptions?.coalesceMs ?? definition.coalesceMs ?? DEFAULT_EDITOR_COALESCE_MS;
   const maxVersions = Math.max(
@@ -155,11 +179,36 @@ export const makeEditorSlice = <K extends EditorName>(
     ...(definition.secretFields ?? []),
     ...(sliceOptions?.secretFields ?? []),
   ]);
+  const defaultDraft = defaultDraftOf(definition) as T | undefined;
+  if (defaultDraft !== undefined) {
+    validateNoSecretFields(name, defaultDraft, forbiddenSecrets);
+  }
 
-  const records = (): Readonly<Record<string, EditorEntry<T, P>>> =>
-    get().editors[name].records as Readonly<Record<string, EditorEntry<T, P>>>;
+  const modelParties: readonly string[] =
+    definition.model in PolymorphismRegistry
+      ? polymorphicPartiesOf(definition.model as keyof typeof PolymorphismRegistry)
+      : [];
+  const requiresParty = modelParties.some((party) => party !== 'owner');
+  const allowedParties = modelParties.length > 0 ? new Set(modelParties) : null;
 
-  const writeRecords = (nextRecords: Readonly<Record<string, EditorEntry<T, P>>>) =>
+  const serializeKey = (key: Key): string => {
+    if (requiresParty && !key.party) {
+      throw new Error(
+        `Editor "${name}": party is required for ${definition.model} (${modelParties.join(' | ')})`,
+      );
+    }
+    if (key.party !== undefined && allowedParties && !allowedParties.has(key.party)) {
+      throw new Error(
+        `Editor "${name}": invalid party "${key.party}" for ${definition.model} (${modelParties.join(' | ')})`,
+      );
+    }
+    return editorKey(key);
+  };
+
+  const records = (): Readonly<Record<string, EditorEntry<T, P, R>>> =>
+    get().editors[name].records as Readonly<Record<string, EditorEntry<T, P, R>>>;
+
+  const writeRecords = (nextRecords: Readonly<Record<string, EditorEntry<T, P, R>>>) =>
     set((state) => ({
       editors: {
         ...state.editors,
@@ -170,31 +219,36 @@ export const makeEditorSlice = <K extends EditorName>(
       },
     }));
 
-  const writeEntry = (serializedKey: string, entry: EditorEntry<T, P>) =>
+  const writeEntry = (serializedKey: string, entry: EditorEntry<T, P, R>) =>
     writeRecords({ ...records(), [serializedKey]: entry });
 
   return {
     records: {},
 
-    update: (key: EditorKey<P>, patch: Partial<T>, options?: EditorUpdateOptions<T>) => {
+    update: (key: Key, patch: Partial<T>, options?: EditorUpdateOptions<T>) => {
       validateNoSecretFields(name, patch, forbiddenSecrets);
       if (options?.baseline !== undefined) {
         validateNoSecretFields(name, options.baseline, forbiddenSecrets);
       }
 
-      const serializedKey = editorKey(key);
+      const serializedKey = serializeKey(key);
       const now = options?.now ?? Date.now();
       const existing = records()[serializedKey];
 
-      if (!existing) {
-        const baseline = options?.baseline;
+      const isStaleClean = isStaleCleanEntry(existing, options?.baseline);
+
+      if (!existing || isStaleClean) {
+        const baseline = options?.baseline ?? (key.id === EDITOR_DRAFT ? defaultDraft : undefined);
         if (!baseline) {
           throw new Error(
             `Editor "${name}": cannot update "${serializedKey}" without options.baseline on first edit`,
           );
         }
         const next = { ...baseline, ...patch };
-        if (isEqualValue(next, baseline)) return;
+        if (isEqualValue(next, baseline)) {
+          if (isStaleClean) writeRecords(omit(records(), [serializedKey]));
+          return;
+        }
         writeEntry(serializedKey, {
           key,
           versions: [baseline, next],
@@ -257,8 +311,8 @@ export const makeEditorSlice = <K extends EditorName>(
       });
     },
 
-    undo: (key: EditorKey<P>) => {
-      const serializedKey = editorKey(key);
+    undo: (key: Key) => {
+      const serializedKey = serializeKey(key);
       const existing = records()[serializedKey];
       if (!existing || existing.index <= 0) return;
       const index = existing.index - 1;
@@ -271,8 +325,8 @@ export const makeEditorSlice = <K extends EditorName>(
       });
     },
 
-    redo: (key: EditorKey<P>) => {
-      const serializedKey = editorKey(key);
+    redo: (key: Key) => {
+      const serializedKey = serializeKey(key);
       const existing = records()[serializedKey];
       if (!existing || existing.index >= existing.versions.length - 1) return;
       const index = existing.index + 1;
@@ -285,8 +339,8 @@ export const makeEditorSlice = <K extends EditorName>(
       });
     },
 
-    reset: (key: EditorKey<P>, toIndex?: number) => {
-      const serializedKey = editorKey(key);
+    reset: (key: Key, toIndex?: number) => {
+      const serializedKey = serializeKey(key);
       const existing = records()[serializedKey];
       if (!existing) return;
 
@@ -341,19 +395,23 @@ export const makeEditorSlice = <K extends EditorName>(
       });
     },
 
-    markSaved: (key: EditorKey<P>, saved: T, submitted?: T, now = Date.now()) => {
+    markSaved: (key: Key, saved: T, submitted?: T, now = Date.now()) => {
       validateNoSecretFields(name, saved, forbiddenSecrets);
       if (submitted !== undefined) {
         validateNoSecretFields(name, submitted, forbiddenSecrets);
       }
 
-      const serializedKey = editorKey(key);
+      const serializedKey = serializeKey(key);
       const existing = records()[serializedKey];
       if (!existing) return;
       const current = existing.versions[existing.index];
       if (!current) return;
 
       const reconciled = reconcileSaved(saved, current, submitted);
+      const nextStaleBaseline = isEqualValue(existing.baseline, saved)
+        ? undefined
+        : existing.baseline;
+      const staleBaseline = existing.staleBaseline ?? nextStaleBaseline;
       if (isEqualValue(reconciled, current)) {
         const nextSavedIndex = isEqualValue(current, saved) ? existing.index : null;
         if (existing.savedIndex === nextSavedIndex && isEqualValue(existing.baseline, saved)) {
@@ -362,6 +420,7 @@ export const makeEditorSlice = <K extends EditorName>(
         writeEntry(serializedKey, {
           ...existing,
           baseline: saved,
+          staleBaseline,
           savedIndex: nextSavedIndex,
           isDirty: !isEqualValue(current, saved),
         });
@@ -380,14 +439,30 @@ export const makeEditorSlice = <K extends EditorName>(
         ...existing,
         ...appended,
         baseline: saved,
+        staleBaseline,
         savedIndex: isDirty ? null : appended.index,
         versionStartedAt: now,
         isDirty,
       });
     },
 
-    remove: (key: EditorKey<P>) => {
-      const serializedKey = editorKey(key);
+    syncBaseline: (key: Key, baseline: T) => {
+      validateNoSecretFields(name, baseline, forbiddenSecrets);
+      const serializedKey = serializeKey(key);
+      const existing = records()[serializedKey];
+      if (!existing) return;
+      if (isEqualValue(baseline, existing.baseline)) {
+        if (existing.staleBaseline !== undefined) {
+          writeEntry(serializedKey, omit(existing, ['staleBaseline']));
+        }
+        return;
+      }
+      if (!isStaleCleanEntry(existing, baseline)) return;
+      writeRecords(omit(records(), [serializedKey]));
+    },
+
+    remove: (key: Key) => {
+      const serializedKey = serializeKey(key);
       const current = records();
       if (!(serializedKey in current)) return;
       writeRecords(omit(current, [serializedKey]));

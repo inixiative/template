@@ -16,6 +16,7 @@ const invitation = (page: Page) => {
     close: dialog.getByRole('button', { name: 'Close' }),
     email: dialog.getByLabel('Email Address'),
     role: dialog.getByRole('combobox', { name: 'Role' }),
+    undo: dialog.getByRole('button', { name: 'Undo' }),
     cancel: dialog.getByRole('button', { name: 'Cancel' }),
     send: dialog.getByRole('button', { name: 'Send Invitation' }),
   };
@@ -33,7 +34,7 @@ for (const width of [375, 1280]) {
     openStory,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    const { opener, dialog, close, email, role, cancel, send } = invitation(page);
+    const { opener, dialog, close, email, role, undo, cancel, send } = invitation(page);
     await openStory('invitation--members', opener);
     await page.getByRole('checkbox', { name: 'Preview space theme' }).press('Tab');
     await expect(opener).toBeFocused();
@@ -42,7 +43,7 @@ for (const width of [375, 1280]) {
     await expect(send).toBeDisabled();
     await email.fill('maya@example.invalid');
     await expect(page.locator('[inert] section[aria-label="Member invitation"]')).toBeAttached();
-    for (const field of [role, cancel, send]) {
+    for (const field of [role, undo, cancel, send]) {
       await page.keyboard.press('Tab');
       await expect(field).toBeFocused();
     }
@@ -54,11 +55,16 @@ for (const width of [375, 1280]) {
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
     await opener.click();
-    await expect(email).toHaveValue('');
+    await expect(email).toHaveValue('maya@example.invalid');
     await close.press('Enter');
     await expect(opener).toBeFocused();
     await opener.click();
+    await expect(email).toHaveValue('maya@example.invalid');
+    await cancel.click();
+    await expect(dialog).toBeHidden();
+    await opener.click();
     await expect(email).toBeFocused();
+    await expect(email).toHaveValue('');
     await page.mouse.click(5, 5);
     await expect(dialog).toBeHidden();
   });
@@ -74,7 +80,7 @@ test('invalid email stays editable and saving prevents dismissal', async ({ page
   await expect(send).toBeEnabled();
   await email.fill('maya@example.invalid');
   await send.click();
-  await expect(send).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeDisabled();
   await expect(cancel).toBeDisabled();
   await expect(close).toBeDisabled();
   await page.keyboard.press('Escape');
