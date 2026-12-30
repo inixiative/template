@@ -63,9 +63,9 @@ describe('sharing through a customer relationship: either party shares, and it r
     (await share(user, artifactId, relationshipGrant())).status;
 
   const sharedWith = async ({ id, admin }: Party) => {
-    const response = await request(admin, 'GET', `/organization/${id}/artifactPermissions`);
-    const { data } = await parseSuccessBody<{ artifact: { name: string } }[]>(response);
-    return data.map(({ artifact }) => artifact.name);
+    const response = await request(admin, 'GET', `/organization/${id}/artifacts/shared`);
+    const { data } = await parseSuccessBody<{ name: string }[]>(response);
+    return data.map(({ name }) => name);
   };
 
   beforeEach(async () => {

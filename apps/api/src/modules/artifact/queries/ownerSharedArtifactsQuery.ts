@@ -31,21 +31,26 @@ const sharedThroughCustomerRelationship = (
   ];
 };
 
-export const ownerArtifactPermissionsQuery = (c: Context<AppEnv>) => {
+export const ownerSharedArtifactsQuery = (c: Context<AppEnv>) => {
   const owner = contextResource<'user' | 'organization' | 'space'>(c);
-  const sharedDirectly = submodelOwnerWhere(c);
+  const directGrantee = submodelOwnerWhere(c, 'artifactPermission');
+  const activeGrantWhere: Prisma.ArtifactPermissionWhereInput = {
+    AND: [
+      {
+        OR: [
+          directGrantee,
+          ...sharedThroughCustomerRelationship(directGrantee.granteeModel, owner.id),
+        ],
+      },
+      { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    ],
+  };
+
   return {
-    where: {
-      AND: [
-        {
-          OR: [
-            sharedDirectly,
-            ...sharedThroughCustomerRelationship(sharedDirectly.granteeModel, owner.id),
-          ],
-        },
-        { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-      ],
-    } satisfies Prisma.ArtifactPermissionWhereInput,
-    include: { artifact: true },
+    where: { artifactPermissions: { some: activeGrantWhere } } satisfies Prisma.ArtifactWhereInput,
+    include: {
+      artifactPermissions: { where: activeGrantWhere, orderBy: { createdAt: 'asc' as const } },
+    } satisfies Prisma.ArtifactInclude,
+    defaultOrderBy: { name: 'asc' as const },
   };
 };

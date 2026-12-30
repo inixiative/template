@@ -122,7 +122,7 @@ describe('artifact actions', () => {
     expect(reparented!.operateAccess).toBe('private');
   });
 
-  it('owner artifacts is a flat searchable list, artifactPlacements lists root items, and artifactPermissions lists shares + allows leaving', async () => {
+  it('owner artifacts is a flat searchable list, artifactPlacements lists root items, and artifacts/shared lists shares + allows leaving', async () => {
     const hidden = await orgFolder();
     const report = await orgFolder({ name: 'quarterly-report' });
     await createArtifactPlacement({
@@ -152,10 +152,10 @@ describe('artifact actions', () => {
     );
     expect(ids(searchAsMember.data)).toContain(report.id);
 
-    const sharedWithMe = await parseSuccessBody<{ id: string; artifact: Artifact }[]>(
-      await memberFetch(get('/api/v1/me/artifactPermissions')),
-    );
-    expect(sharedWithMe.data.map((row) => [row.id, row.artifact.id])).toEqual([
+    const sharedWithMe = await parseSuccessBody<
+      (Artifact & { artifactPermissions: { id: string }[] })[]
+    >(await memberFetch(get('/api/v1/me/artifacts/shared')));
+    expect(sharedWithMe.data.map((row) => [row.artifactPermissions[0]?.id, row.id])).toEqual([
       [grant.id, report.id],
     ]);
 
