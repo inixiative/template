@@ -9,7 +9,7 @@ import { FileVersionScalarSchema } from '@template/db';
 import { contentTypeSchema, FILE_MAX_BYTES, sha256Schema } from '@template/shared/artifact';
 import { presignedGetSchema, presignedPostSchema } from '#/lib/storage';
 
-const fileVersionDescriptionSchema = z.string().trim().max(1000).nullish();
+const fileVersionDescriptionSchema = z.string().max(1000).nullish();
 
 export const fileVersionReadResponseSchema = FileVersionScalarSchema.omit({ key: true });
 

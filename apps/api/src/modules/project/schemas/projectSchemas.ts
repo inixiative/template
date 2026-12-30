@@ -19,7 +19,7 @@ export const projectCreateBodySchema = ProjectScalarInputSchema.omit({
   organizationId: true,
   spaceId: true,
 }).extend({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().min(1).max(120),
 });
 
 export const projectUpdateBodySchema = projectCreateBodySchema.partial();

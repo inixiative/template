@@ -1231,6 +1231,8 @@ Every info route answers `{ guide, types }`. `types` is what the table lists; `g
 
 An info route is a `readRoute({ action: 'info', skipId: true, public: true })` mounted by hand ahead of `autoRegisterRoutes` (see `apps/api/src/modules/inquiry/index.ts`). Because it declares `public: true`, it answers without a session. Zod schemas become JSON Schema through `toJsonSchema` (`apps/api/src/lib/jsonSchema/toJsonSchema.ts`, zod 4 `z.toJSONSchema`): `input` for what a caller sends, `output` for what is stored. The body field points at its route with `z.unknown().describe('… see GET /api/v1/<module>/info')`; `transformJsonFields` keeps that description on the JSON value it substitutes.
 
+`sanitizeRequestSchema` also runs `normalizeStringFields` (`apps/api/src/lib/routeTemplates/utils/normalizeStringFields.ts`) over every request body: plain string fields trim leading and trailing whitespace before validation, and nullable plain string fields coerce empty/whitespace-only strings to `null` (preserving OpenAPI 3.1 emission verbatim). Sensitive fields (`SENSITIVE_FIELD_NAMES`), password write fields (`currentPassword`, `newPassword`), and raw `mjml` markup are skipped automatically.
+
 ---
 
 ## File Organization
