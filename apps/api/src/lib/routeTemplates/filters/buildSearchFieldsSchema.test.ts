@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
+import { OpenAPIHono } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { labelledId, lensFor } from '@template/db/lens';
+import { FILTER_SOURCE_OPENAPI_KEY } from '@template/shared/rules';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
 
 // User → organizationUsers (to-many) → role (enum: owner/admin/member/viewer), narrowed to admin/member.
@@ -88,6 +90,29 @@ describe('buildSearchFieldsSchema', () => {
   it('accepts a bare value (no operator) — defaults to the field operator at runtime', () => {
     ok({ name: 'dragon' });
     ok({ organizationUsers: { some: { role: 'admin' } } });
+  });
+
+  it('marks sourced filter leaves with x-source metadata in OpenAPI', () => {
+    const sourcedSchema = buildSearchFieldsSchema({
+      parent: lensFor('Integration'),
+      root: { picks: ['name'], relations: { integrationFamily: labelledId() } },
+    });
+    if (!sourcedSchema) throw new Error('expected a schema');
+
+    const app = new OpenAPIHono();
+    app.openAPIRegistry.register('SearchFields', sourcedSchema);
+    const doc = app.getOpenAPI31Document({
+      openapi: '3.1.0',
+      info: { title: 'test', version: '1.0.0' },
+    });
+    const root = doc.components?.schemas?.SearchFields as Record<string, unknown>;
+    const props = root.properties as Record<string, Record<string, unknown>>;
+    const familyProps = props.integrationFamily.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(props.name[FILTER_SOURCE_OPENAPI_KEY]).toBeUndefined();
+    expect(familyProps.id[FILTER_SOURCE_OPENAPI_KEY]).toEqual({ kind: 'endpoint' });
   });
 });
 

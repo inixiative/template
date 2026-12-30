@@ -70,7 +70,6 @@ export type RouteArgs = Omit<
   internal?: boolean;
   version?: `v${number}`;
   filterLens?: LensNarrowing;
-  sourcesLens?: LensNarrowing;
   includeDeleted?: boolean;
   forbid?: RouteForbid;
   rateLimits?: readonly MiddlewareHandler[];

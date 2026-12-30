@@ -20,6 +20,12 @@ export {
   typeIs,
 } from './conditions';
 export { RuleDegradedError, RuleEvaluationError } from './errors';
+export {
+  FILTER_SOURCE_KINDS,
+  FILTER_SOURCE_OPENAPI_KEY,
+  type FilterSource,
+  type FilterSourceKind,
+} from './filterSource';
 export { type LensField, lensFields } from './lensFields';
 export {
   branchOnRuleHealth,

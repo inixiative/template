@@ -161,14 +161,14 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
           value={status}
           onChange={handleStatusChange}
         />
-        <Skeleton query={{ ...queries.lensSources, staleTime: Number.POSITIVE_INFINITY }}>
+        <Skeleton query={{ ...queries.filterSources, staleTime: Number.POSITIVE_INFINITY }}>
           {(sources) => (
             <>
               <Select
                 aria-label="Filter by template"
                 disabled={!sources}
                 options={sourceFilterSelectOptions(
-                  sources?.data,
+                  sources?.data.sources,
                   'emailTemplate.slug',
                   'All templates',
                 )}
@@ -179,7 +179,7 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
                 aria-label="Filter by component"
                 disabled={!sources}
                 options={sourceFilterSelectOptions(
-                  sources?.data,
+                  sources?.data.sources,
                   'componentVersions.emailComponent.slug',
                   'All components',
                 )}

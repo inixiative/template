@@ -12,11 +12,11 @@ import {
 } from '@template/db/generated/client/enums';
 import { buildCommunicationLog } from '@template/db/test';
 import type {
-  MeReadLensSourcesCommunicationLogResponse,
+  MeReadFilterSourcesCommunicationLogResponse,
   MeReadManyCommunicationLogsResponse,
-  OrganizationReadLensSourcesCommunicationLogResponse,
+  OrganizationReadFilterSourcesCommunicationLogResponse,
   OrganizationReadManyCommunicationLogsResponse,
-  OrganizationUserReadLensSourcesCommunicationLogResponse,
+  OrganizationUserReadFilterSourcesCommunicationLogResponse,
   OrganizationUserReadManyCommunicationLogsResponse,
 } from '@template/sdk';
 import { OutboxPage } from '@template/ui/pages/OutboxPage';
@@ -40,23 +40,12 @@ const buildLogRow = async (
 const makeSources = (
   templates: { value: string; label: string }[] = [],
   components: { value: string; label: string }[] = [],
-): MeReadLensSourcesCommunicationLogResponse['data'] => [
-  {
-    path: 'CommunicationLog.emailTemplate',
-    mapName: 'prisma',
-    model: 'EmailTemplate',
-    field: 'slug',
-    label: 'name',
-    options: templates,
-  },
-  {
-    path: 'CommunicationLog.componentVersions.emailComponent',
-    mapName: 'prisma',
-    model: 'EmailComponent',
-    field: 'slug',
-    options: components,
-  },
-];
+): MeReadFilterSourcesCommunicationLogResponse['data'] => ({
+  sources: [
+    { key: 'emailTemplate.slug', options: templates },
+    { key: 'componentVersions.emailComponent.slug', options: components },
+  ],
+});
 
 describe('OutboxPage', () => {
   it('loads personal outbox and lens sources in user context', async () => {
@@ -79,8 +68,8 @@ describe('OutboxPage', () => {
             jsonResponse<MeReadManyCommunicationLogsResponse>(
               paginatedBody([row], { pageSize: 20 }),
             ),
-          'GET /api/v1/me/communicationLog/readLensSources': () =>
-            jsonResponse<MeReadLensSourcesCommunicationLogResponse>({ data: makeSources() }),
+          'GET /api/v1/me/communicationLog/readFilterSources': () =>
+            jsonResponse<MeReadFilterSourcesCommunicationLogResponse>({ data: makeSources() }),
         },
       },
       async () => {
@@ -122,8 +111,8 @@ describe('OutboxPage', () => {
             jsonResponse<OrganizationReadManyCommunicationLogsResponse>(
               paginatedBody([orgRow], { pageSize: 20 }),
             ),
-          [`GET /api/v1/organization/${organizationId}/communicationLog/readLensSources`]: () =>
-            jsonResponse<OrganizationReadLensSourcesCommunicationLogResponse>({
+          [`GET /api/v1/organization/${organizationId}/communicationLog/readFilterSources`]: () =>
+            jsonResponse<OrganizationReadFilterSourcesCommunicationLogResponse>({
               data: makeSources([{ value: 'org-newsletter', label: 'Org Newsletter' }]),
             }),
           [`GET /api/v1/organizationUser/${organizationUserId}/communicationLogs`]: (
@@ -135,9 +124,9 @@ describe('OutboxPage', () => {
               paginatedBody([memberRow], { pageSize: 20 }),
             );
           },
-          [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readLensSources`]:
+          [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readFilterSources`]:
             () =>
-              jsonResponse<OrganizationUserReadLensSourcesCommunicationLogResponse>({
+              jsonResponse<OrganizationUserReadFilterSourcesCommunicationLogResponse>({
                 data: makeSources([{ value: memberTemplateSlug, label: 'Personal Followup' }]),
               }),
         },
@@ -189,9 +178,9 @@ describe('OutboxPage', () => {
             jsonResponse<OrganizationUserReadManyCommunicationLogsResponse>(
               paginatedBody([memberRow], { pageSize: 20 }),
             ),
-          [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readLensSources`]:
+          [`GET /api/v1/organizationUser/${organizationUserId}/communicationLog/readFilterSources`]:
             () =>
-              jsonResponse<OrganizationUserReadLensSourcesCommunicationLogResponse>({
+              jsonResponse<OrganizationUserReadFilterSourcesCommunicationLogResponse>({
                 data: makeSources(),
               }),
         },

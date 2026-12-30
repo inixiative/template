@@ -5,7 +5,7 @@
  * @uses none
  */
 import { z } from '@hono/zod-openapi';
-import { sourceValuesSchema } from '#/lib/jsonSchema/sourceValuesResponseSchema';
+import { sourceValuesSchema } from '#/lib/jsonSchema/sourceValuesSchema';
 
 /** An authoring lens, as `RuleBuilder` takes it: what a rule may read, the rows it may name, and the picker's presets and labels. */
 export const lensResponseSchema = z

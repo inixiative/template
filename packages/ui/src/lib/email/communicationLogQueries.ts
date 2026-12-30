@@ -6,7 +6,7 @@
  */
 import {
   type AdminCommunicationLogReadManyResponses,
-  type MeReadLensSourcesCommunicationLogResponse,
+  type MeReadFilterSourcesCommunicationLogResponse,
   type MeReadManyCommunicationLogsResponse,
   sdk,
 } from '@template/sdk';
@@ -20,7 +20,7 @@ export type ListedCommunicationLog = AdminCommunicationLogReadManyResponses[200]
 export type CommunicationLogQueries = {
   operationId: string;
   list: QuerySlot<MeReadManyCommunicationLogsResponse>;
-  lensSources: QuerySlot<MeReadLensSourcesCommunicationLogResponse>;
+  filterSources: QuerySlot<MeReadFilterSourcesCommunicationLogResponse>;
 };
 
 const OPERATION_ID_BY_MODULE = {
@@ -34,7 +34,7 @@ const OPERATION_ID_BY_MODULE = {
 export const adminCommunicationLogQueries: CommunicationLogQueries = {
   operationId: 'adminCommunicationLogReadMany',
   list: apiQueryOptions(sdk.admin.communicationLog.readMany),
-  lensSources: apiQueryOptions(sdk.admin.communicationLog.readLensSources),
+  filterSources: apiQueryOptions(sdk.admin.communicationLog.readFilterSources),
 };
 
 export const communicationLogQueries = (
@@ -46,6 +46,6 @@ export const communicationLogQueries = (
   return {
     operationId: OPERATION_ID_BY_MODULE[module],
     list: apiQueryOptions(sdk[module].communicationLog.readMany, boundPath),
-    lensSources: apiQueryOptions(sdk[module].communicationLog.readLensSources, boundPath),
+    filterSources: apiQueryOptions(sdk[module].communicationLog.readFilterSources, boundPath),
   };
 };

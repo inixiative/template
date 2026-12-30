@@ -5,6 +5,7 @@
  * @uses none
  */
 import { z } from '@hono/zod-openapi';
+import type { SourceValues } from '@inixiative/json-rules';
 
 export const sourceOptionSchema = z.object({
   value: z.string(),
@@ -18,12 +19,19 @@ export const sourceValuesSchema = z
     mapName: z.string(),
     model: z.string(),
     field: z.string(),
-    label: z.string().optional(),
-    groupBy: z.array(z.string()).readonly().optional(),
     options: z.array(sourceOptionSchema).readonly(),
   })
-  .openapi('SourceValues');
+  .openapi('SourceValues') satisfies z.ZodType<SourceValues>;
 
-export const sourceValuesResponseSchema = z
-  .array(sourceValuesSchema)
-  .openapi('SourceValuesResponse');
+export const filterSourceEntrySchema = z
+  .object({
+    key: z.string(),
+    options: z.array(sourceOptionSchema).readonly(),
+  })
+  .openapi('FilterSourceEntry');
+
+export const filterSourcesResponseSchema = z
+  .object({
+    sources: z.array(filterSourceEntrySchema),
+  })
+  .openapi('FilterSourcesResponse');

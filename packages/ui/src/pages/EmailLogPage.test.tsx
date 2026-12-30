@@ -13,7 +13,7 @@ import {
 } from '@template/db/generated/client/enums';
 import { buildCommunicationLog } from '@template/db/test';
 import type {
-  AdminCommunicationLogReadLensSourcesResponse,
+  AdminCommunicationLogReadFilterSourcesResponse,
   AdminCommunicationLogReadManyResponse,
 } from '@template/sdk';
 import { EmailLogPage } from '@template/ui/pages/EmailLogPage';
@@ -47,23 +47,18 @@ const buildFailedLog = async (): Promise<AdminCommunicationLogReadManyResponse['
   ]) as AdminCommunicationLogReadManyResponse['data'][number];
 };
 
-const sampleSources: AdminCommunicationLogReadLensSourcesResponse['data'] = [
-  {
-    path: 'CommunicationLog.emailTemplate',
-    mapName: 'prisma',
-    model: 'EmailTemplate',
-    field: 'slug',
-    label: 'name',
-    options: [{ value: TEMPLATE_SLUG, label: 'Password Reset' }],
-  },
-  {
-    path: 'CommunicationLog.componentVersions.emailComponent',
-    mapName: 'prisma',
-    model: 'EmailComponent',
-    field: 'slug',
-    options: [{ value: COMPONENT_SLUG }],
-  },
-];
+const sampleSources: AdminCommunicationLogReadFilterSourcesResponse['data'] = {
+  sources: [
+    {
+      key: 'emailTemplate.slug',
+      options: [{ value: TEMPLATE_SLUG, label: 'Password Reset' }],
+    },
+    {
+      key: 'componentVersions.emailComponent.slug',
+      options: [{ value: COMPONENT_SLUG }],
+    },
+  ],
+};
 
 const run = async (
   page: ReactElement,
@@ -83,8 +78,8 @@ const run = async (
             paginatedBody([failed], { pageSize: 20, total: 41 }),
           );
         },
-        'GET /api/admin/communicationLog/readLensSources': () =>
-          jsonResponse<AdminCommunicationLogReadLensSourcesResponse>({ data: sampleSources }),
+        'GET /api/admin/communicationLog/readFilterSources': () =>
+          jsonResponse<AdminCommunicationLogReadFilterSourcesResponse>({ data: sampleSources }),
       },
     },
     () => check(requests, failed.sendKey),
