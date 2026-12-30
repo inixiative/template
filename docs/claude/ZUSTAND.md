@@ -284,6 +284,7 @@ const permissions = useAppStore((state) => state.permissions);
 | Action | Effect |
 |---|---|
 | `switchToPublicContext()` | `{ type: 'public' }` |
+| `switchToUnscopedContext()` | `{ type: 'unscoped' }` (authenticated, no tenant chosen; navigate to an unscoped route) |
 | `switchToUserContext()` | `{ type: 'user' }` (personal) |
 | `switchToOrganizationContext(organizationId)` | Looks up `auth.organizations`; returns `false` if missing |
 | `switchToSpaceContext(spaceId)` | Looks up `auth.spaces` and its organization; returns `false` if either is missing |

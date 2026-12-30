@@ -48,7 +48,7 @@ export const buildSearchParamUpdates = ({
   } else if (context.type === 'organization' && !isContextNamed) {
     updates.org = context.organization!.id;
     updates.space = null;
-  } else if (context.type === 'user' || context.type === 'public') {
+  } else if (context.type === 'user' || context.type === 'unscoped' || context.type === 'public') {
     if (searchParams.organizationId && isKnownOrganization(searchParams.organizationId))
       updates.org = null;
     if (searchParams.spaceId && isKnownSpace(searchParams.spaceId)) updates.space = null;

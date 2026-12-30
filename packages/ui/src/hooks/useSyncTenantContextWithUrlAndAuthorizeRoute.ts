@@ -104,9 +104,27 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
     if (isAuthorized && flow && !isOnFlowPath(pathname, flow)) endActiveFlow();
   }, [isAuthorized, flow, pathname]);
 
+  const previousPathname = useRef('');
+  const previousContextType = useRef('');
+  const isContextNamedInUrl = isContextNamedInSearchParams(
+    tenant.context,
+    parseRoutingSearchParams(search),
+  );
+  // why: a picker switch away from a context-specific page navigates to /dashboard instead of
+  // letting fallback snap the context back; a link naming another context keeps the linked page.
+  const shouldRedirectToDashboardOnContextChange =
+    pathname === previousPathname.current &&
+    pathname !== '/dashboard' &&
+    previousContextType.current !== '' &&
+    previousContextType.current !== 'public' &&
+    previousContextType.current !== tenant.context.type &&
+    tenant.context.type !== 'unscoped' &&
+    !isContextNamedInUrl;
+
   // Check permissions and fallback to valid context
   useEffect(() => {
-    if (!navConfig) return;
+    if (!navConfig || shouldRedirectToDashboardOnContextChange) return;
+    if (useAppStore.getState().tenant.context !== tenant.context) return;
 
     const authorizedContext = findFirstTenantContextThatCanOpenPath({
       path: pathname,
@@ -126,29 +144,30 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
 
     if (hasContextChanged(tenant.context, authorizedContext))
       setTenantContextInStore({ tenant, context: authorizedContext });
-  }, [navConfig, pathname, tenant, auth.organizations, permissions, setCurrentRouteMatch]);
+  }, [
+    navConfig,
+    pathname,
+    shouldRedirectToDashboardOnContextChange,
+    tenant,
+    auth.organizations,
+    permissions,
+    setCurrentRouteMatch,
+  ]);
 
   // Auto-navigate to dashboard when context changes on same page
-  const previousPathname = useRef('');
-  const previousContextType = useRef('');
-  const isContextNamedInUrl = isContextNamedInSearchParams(
-    tenant.context,
-    parseRoutingSearchParams(search),
-  );
   useEffect(() => {
-    const prevContextType = previousContextType.current;
-    previousContextType.current = tenant.context.type;
-    const isSamePath = pathname === previousPathname.current;
     previousPathname.current = pathname;
+    previousContextType.current = tenant.context.type;
 
-    if (!isSamePath || prevContextType === tenant.context.type) return;
-    // Skip redirect when context is being initialized from URL params (public → org/space)
-    if (prevContextType === 'public') return;
-    // why: a link that names another context changes the store after the page, not the user's place
-    if (isContextNamedInUrl) return;
+    if (!shouldRedirectToDashboardOnContextChange) return;
 
     navigateKeepingSearchParams('/dashboard', 'context');
-  }, [tenant.context.type, isContextNamedInUrl, navigateKeepingSearchParams, pathname]);
+  }, [
+    pathname,
+    tenant.context.type,
+    shouldRedirectToDashboardOnContextChange,
+    navigateKeepingSearchParams,
+  ]);
 
   return { isAuthorized };
 };

@@ -11,13 +11,13 @@ type Organization = MeData['organizations'][number];
 type Space = MeData['spaces'][number];
 
 export type TenantContext = {
-  type: 'public' | 'user' | 'organization' | 'space';
+  type: 'public' | 'unscoped' | 'user' | 'organization' | 'space';
   organization?: Organization;
   space?: Space;
 };
 
 export type AuthenticatedContext = Omit<TenantContext, 'type'> & {
-  type: Exclude<TenantContext['type'], 'public'>;
+  type: Exclude<TenantContext['type'], 'public' | 'unscoped'>;
 };
 
 export type ViewedRecords = {
@@ -30,6 +30,7 @@ export type TenantSlice = {
     context: TenantContext;
     viewedRecords: ViewedRecords;
     switchToPublicContext: () => void;
+    switchToUnscopedContext: () => void;
     switchToUserContext: () => void;
     switchToOrganizationContext: (organizationId: string) => boolean;
     switchToSpaceContext: (spaceId: string) => boolean;

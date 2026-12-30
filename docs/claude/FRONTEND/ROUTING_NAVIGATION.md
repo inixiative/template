@@ -148,6 +148,7 @@ type NavConfig = {
   user: NavItem[];
   organization: NavItem[];
   space: NavItem[];
+  unscoped?: NavItem[];
   public?: NavItem[];
 };
 
@@ -201,7 +202,7 @@ export const organizationNavigationItems: NavItem[] = [
 `__root.tsx` registers the config once: `useRegisterNavigation(navConfig)` stores it (and the router's `navigate`) in the navigation slice.
 
 - **Sidebar** renders `navConfig[context.type]`, skipping items whose `access` fails and `alias` items.
-- **Page access.** `useSyncTenantContextWithUrlAndAuthorizeRoute` (in `_authenticated.tsx` and `_fullscreen.tsx`) matches the path with `findRoute` and runs the item's `access`. `findFirstTenantContextThatCanOpenPath` tries the current context, then the space's organization, then `user`, then `public`, and switches to the first context that allows the page. If none does, the layout renders `Unauthorized`. The nav config is the source of truth for "can view".
+- **Page access.** `useSyncTenantContextWithUrlAndAuthorizeRoute` (in `_authenticated.tsx` and `_fullscreen.tsx`) matches the path with `findRoute` and runs the item's `access`. `findFirstTenantContextThatCanOpenPath` tries the current context, then the space's organization, then `user`, then `unscoped`, then `public`, and switches to the first context that allows the page. If none does, the layout renders `Unauthorized`. The nav config is the source of truth for "can view".
 - **Page meta.** `useDocumentTitleAndDescription` sets the document title from the matched item's `title`, else the breadcrumb chain.
 - **Breadcrumbs.** `useBreadcrumbs` builds them from the match chain, using `breadcrumbLabel` for record pages.
 - Switching context while staying on the same page navigates to `/dashboard`. Following a link whose `org` or `space` names another context opens the linked page.

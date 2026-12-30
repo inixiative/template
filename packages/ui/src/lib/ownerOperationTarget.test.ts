@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { ownerOperationTarget } from '@template/ui/lib/ownerOperationTarget';
+import {
+  ownerOperationTarget,
+  ownerOperationTargetFor,
+} from '@template/ui/lib/ownerOperationTarget';
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 
@@ -79,9 +82,12 @@ describe('ownerOperationTarget', () => {
     });
   });
 
-  it('throws on public or incomplete tenant contexts', () => {
+  it('throws on public, unscoped, or incomplete tenant contexts', () => {
     expect(() => ownerOperationTarget({ type: 'public' })).toThrow(
       'No scope registered for context: public',
+    );
+    expect(() => ownerOperationTarget({ type: 'unscoped' })).toThrow(
+      'No scope registered for context: unscoped',
     );
     expect(() => ownerOperationTarget({ type: 'organization' } as TenantContext)).toThrow(
       'No scope registered for context: organization',
@@ -114,5 +120,31 @@ describe('ownerOperationTarget', () => {
     expect(() => ownerOperationTarget({ type: 'space', organization, space }, 'SpaceUser')).toThrow(
       'You are not a member of space space-1',
     );
+  });
+});
+
+describe('ownerOperationTargetFor', () => {
+  it('resolves explicit owner models to their SDK modules and paths', () => {
+    expect(ownerOperationTargetFor('User')).toEqual({ module: 'me', ownerModel: 'User' });
+    expect(ownerOperationTargetFor('Organization', 'org-1')).toEqual({
+      module: 'organization',
+      ownerModel: 'Organization',
+      path: { id: 'org-1' },
+    });
+    expect(ownerOperationTargetFor('OrganizationUser', 'org-user-1')).toEqual({
+      module: 'organizationUser',
+      ownerModel: 'OrganizationUser',
+      path: { id: 'org-user-1' },
+    });
+    expect(ownerOperationTargetFor('Space', 'space-1')).toEqual({
+      module: 'space',
+      ownerModel: 'Space',
+      path: { id: 'space-1' },
+    });
+    expect(ownerOperationTargetFor('SpaceUser', 'space-user-1')).toEqual({
+      module: 'spaceUser',
+      ownerModel: 'SpaceUser',
+      path: { id: 'space-user-1' },
+    });
   });
 });

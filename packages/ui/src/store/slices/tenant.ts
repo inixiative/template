@@ -22,6 +22,15 @@ export const createTenantSlice: StateCreator<AppStore, [], [], TenantSlice> = (s
       }));
     },
 
+    switchToUnscopedContext: () => {
+      set((state) => ({
+        tenant: {
+          ...state.tenant,
+          context: { type: 'unscoped' },
+        },
+      }));
+    },
+
     switchToUserContext: () => {
       set((state) => ({
         tenant: {

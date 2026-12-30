@@ -29,5 +29,6 @@ export type NavConfig = {
   user: NavItem[];
   organization: NavItem[];
   space: NavItem[];
+  unscoped?: NavItem[];
   public?: NavItem[];
 };

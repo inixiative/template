@@ -27,6 +27,7 @@ const tenantContextLabel = (current: TenantContext) => {
   if (current.type === 'organization') return current.organization?.name ?? 'Organization';
   if (current.type === 'space') return current.space?.name ?? 'Space';
   if (current.type === 'user') return 'Personal';
+  if (current.type === 'unscoped') return 'Select workspace';
   return 'Public';
 };
 
@@ -65,7 +66,9 @@ export const TenantContextSelector = ({
         <div className="flex items-center gap-3 p-2 rounded-md bg-muted/50">
           <div className="flex-1 text-left min-w-0">
             <div className="font-semibold truncate">{currentLabel}</div>
-            <div className="text-xs text-muted-foreground capitalize">{current.type}</div>
+            {current.type !== 'unscoped' && (
+              <div className="text-xs text-muted-foreground capitalize">{current.type}</div>
+            )}
           </div>
         </div>
       </div>
@@ -78,7 +81,9 @@ export const TenantContextSelector = ({
         <div className="flex items-center gap-3 p-2 rounded-md hover:bg-accent transition-colors">
           <div className="flex-1 text-left min-w-0">
             <div className="font-semibold truncate">{currentLabel}</div>
-            <div className="text-xs text-muted-foreground capitalize">{current.type}</div>
+            {current.type !== 'unscoped' && (
+              <div className="text-xs text-muted-foreground capitalize">{current.type}</div>
+            )}
           </div>
           <Icon icon="lucide:chevrons-up-down" className="h-4 w-4 shrink-0 text-muted-foreground" />
         </div>

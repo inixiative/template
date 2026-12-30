@@ -40,6 +40,26 @@ describe('tenant slice', () => {
     });
   });
 
+  describe('switchToUnscopedContext', () => {
+    it('should set context to unscoped and clear organization/space', async () => {
+      const { entity } = await buildOrganization({
+        id: 'org-1',
+        name: 'Test Org',
+        deletedAt: new Date('2024-01-01T00:00:00.000Z'),
+      });
+      store.setState({
+        tenant: {
+          ...store.getState().tenant,
+          context: { type: 'organization', organization: entity.__serialize() as Organization },
+        },
+      });
+
+      store.getState().tenant.switchToUnscopedContext();
+
+      expect(store.getState().tenant.context).toEqual({ type: 'unscoped' });
+    });
+  });
+
   describe('switchToUserContext', () => {
     it('should set context to user', () => {
       store.getState().tenant.switchToUserContext();
