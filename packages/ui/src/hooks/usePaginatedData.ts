@@ -19,7 +19,10 @@ import {
   writeToHistoryStateAndUrl,
 } from '@template/ui/lib/dataStatePersistence';
 import { type ListRequest, listHashOf } from '@template/ui/lib/listHashOf';
-import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
+import {
+  type ListQueryCapabilities,
+  queryCapabilitiesFromOpenApi,
+} from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type ListPage = { data?: unknown[]; pagination?: PaginateResponse };
@@ -44,6 +47,12 @@ export const usePaginatedData = <TListPage extends ListPage>(
     defaultPageSize = 20,
   }: UsePaginatedDataOptions = {},
 ) => {
+  const [request] = queryKey as readonly [ListRequest];
+  const capabilities = useMemo(
+    () => config ?? (request?._id ? queryCapabilitiesFromOpenApi(request._id) : undefined),
+    [config, request?._id],
+  );
+
   const listHash = listHashOf(queryKey);
   const stateKey = `data:${listHash}`;
   const initialState = initialListPageState(stateKey, shareableUrl);
@@ -62,7 +71,7 @@ export const usePaginatedData = <TListPage extends ListPage>(
     : [];
   const initialOrderBy = parsedInitialOrderBy.length > 0 ? parsedInitialOrderBy : undefined;
 
-  const dataFilters = useListSearchFilterAndOrderState(config, () => setPage(1), {
+  const dataFilters = useListSearchFilterAndOrderState(capabilities, () => setPage(1), {
     search: initialState.search,
     orderBy: initialOrderBy,
   });
@@ -108,7 +117,6 @@ export const usePaginatedData = <TListPage extends ListPage>(
     setPageSizeRaw(defaultPageSize);
   };
 
-  const [request] = queryKey as readonly [ListRequest];
   const pageQueryKey: QueryKey = [
     { ...request, query: { ...request.query, ...dataFilters.filterQuery, page, pageSize } },
   ];
@@ -140,9 +148,12 @@ export const usePaginatedData = <TListPage extends ListPage>(
       : undefined;
 
   const layoutProps = useMemo(() => ({ sectionId, scrollRef }), [sectionId]);
+  const hasFilters = Boolean(dataFilters.search) || Object.keys(dataFilters.filters).length > 0;
 
   return {
     ...dataFilters,
+    capabilities,
+    hasFilters,
     page,
     pageSize,
     setPage,

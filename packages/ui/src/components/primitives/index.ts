@@ -16,6 +16,7 @@ export * from './FormErrorAlert';
 export * from './Input';
 export * from './Label';
 export * from './List';
+export * from './ListFilters';
 export * from './ListRow';
 export * from './Pagination';
 export * from './PasswordInput';

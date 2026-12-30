@@ -96,9 +96,6 @@ describe('routeAuthorizationMiddleware', () => {
     expect(
       routeAuthorizationMiddlewareFor({ selfAuthorized: 'projectCreateProjectIntegration' }),
     ).toEqual([validateAuthenticatedMiddleware]);
-    expect(routeAuthorizationMiddlewareFor({ selfAuthorized: 'communicationLogReadLens' })).toEqual(
-      [validateAuthenticatedMiddleware],
-    );
     expect(routeAuthorizationMiddlewareFor({ selfAuthorized: 'organizationUserUpdate' })).toEqual([
       validateAuthenticatedMiddleware,
     ]);

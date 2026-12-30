@@ -1,8 +1,3 @@
-export {
-  type EmailTemplateLens,
-  emailLensQueryKey,
-  useEmailLens,
-} from './email';
 export { type StartedFlow, useActiveFlow, useStartFlow } from './flow';
 export {
   useCancelInquiryMutation,

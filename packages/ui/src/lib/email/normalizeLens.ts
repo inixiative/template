@@ -14,11 +14,11 @@ export type NormalizedLensData = {
 };
 
 export const normalizeLens = (raw: {
-  source: unknown;
-  sourceValues: unknown;
-  decoration: unknown;
+  source: Record<string, unknown>;
+  sourceValues: SourceValues[];
+  decoration: Record<string, unknown>;
 }): NormalizedLensData => ({
-  source: raw.source as RuleBuilderSource,
-  sourceValues: raw.sourceValues as SourceValues[],
-  decoration: raw.decoration as Decoration,
+  source: raw.source as unknown as RuleBuilderSource,
+  sourceValues: raw.sourceValues,
+  decoration: raw.decoration as unknown as Decoration,
 });

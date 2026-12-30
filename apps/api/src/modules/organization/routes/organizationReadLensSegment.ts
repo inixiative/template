@@ -4,8 +4,9 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:segment
  */
-import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
+
 import { readRoute } from '#/lib/routeTemplates';
+import { lensResponseSchema } from '#/lib/routeTemplates/lensResponseSchema';
 import { Modules } from '#/modules/modules';
 
 export const organizationReadLensSegmentRoute = readRoute({

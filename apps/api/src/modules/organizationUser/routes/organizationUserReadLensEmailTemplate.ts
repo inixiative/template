@@ -4,8 +4,9 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
-import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
+
 import { readRoute } from '#/lib/routeTemplates';
+import { lensResponseSchema } from '#/lib/routeTemplates/lensResponseSchema';
 import { emailTemplateReadLensQuerySchema } from '#/modules/emailTemplate/schemas/emailTemplateReadLens.schema';
 import { Modules } from '#/modules/modules';
 

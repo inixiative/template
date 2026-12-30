@@ -15,7 +15,6 @@ import {
   createEmailTemplate,
   createUser,
 } from '@template/db/test';
-import { communicationLogRouter } from '#/modules/communicationLog';
 import { adminRouter } from '#/routes/admin';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
@@ -32,12 +31,7 @@ describe('GET /api/admin/communicationLog', () => {
     const { entity: mockUser } = await createUser({ platformRole: PlatformRole.superadmin });
     harness = createTestApp({
       mockUser,
-      mount: [
-        (app) => {
-          app.route('/api/admin', adminRouter);
-          app.route('/api/v1/communicationLog', communicationLogRouter);
-        },
-      ],
+      mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     const { entity: template } = await createEmailTemplate({
       ownerModel: 'default',
@@ -118,7 +112,7 @@ describe('GET /api/admin/communicationLog', () => {
     expect(await search('search=synthetic-reset-token')).toEqual([]);
   });
 
-  it('filters by template slug and component slug, and exposes both sources through readLens?ownerModel=platform', async () => {
+  it('filters by template slug and component slug, and exposes both sources through readSourceValues', async () => {
     const byTemplate = await harness.fetch(
       get(`/api/admin/communicationLog?searchFields[emailTemplate][slug][equals]=${TEMPLATE_SLUG}`),
     );
@@ -141,23 +135,27 @@ describe('GET /api/admin/communicationLog', () => {
       ),
     ).toEqual(['failed@example.com']);
 
-    const lensResponse = await harness.fetch(
-      get('/api/v1/communicationLog/readLens?ownerModel=platform'),
+    const sourcesResponse = await harness.fetch(
+      get('/api/admin/communicationLog/readSourceValues'),
     );
-    expect(lensResponse.status).toBe(200);
-    const { data: lens } = await parseSuccessBody<{
-      sourceValues: {
-        model: string;
-        field: string;
-        options: { value: string; label?: string }[];
-      }[];
-    }>(lensResponse);
+    expect(sourcesResponse.status).toBe(200);
+    const { data: sourceValues } =
+      await parseSuccessBody<
+        {
+          path: string;
+          model: string;
+          field: string;
+          options: { value: string; label?: string }[];
+        }[]
+      >(sourcesResponse);
 
-    const templateSource = lens.sourceValues.find(
-      (entry) => entry.model === 'EmailTemplate' && entry.field === 'slug',
+    const templateSource = sourceValues.find(
+      (entry) => entry.path === 'CommunicationLog.emailTemplate' && entry.field === 'slug',
     );
-    const componentSource = lens.sourceValues.find(
-      (entry) => entry.model === 'EmailComponent' && entry.field === 'slug',
+    const componentSource = sourceValues.find(
+      (entry) =>
+        entry.path === 'CommunicationLog.componentVersions.emailComponent' &&
+        entry.field === 'slug',
     );
     expect(templateSource?.options).toContainEqual({
       value: TEMPLATE_SLUG,
