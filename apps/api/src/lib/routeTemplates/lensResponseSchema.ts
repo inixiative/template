@@ -19,19 +19,20 @@ export const sourceValuesSchema = z
     mapName: z.string(),
     model: z.string(),
     field: z.string(),
+    label: z.string().optional(),
+    groupBy: z.array(z.string()).readonly().optional(),
     options: z.array(sourceOptionSchema).readonly(),
   })
   .openapi('SourceValues') satisfies z.ZodType<SourceValues>;
 
-export const filterSourceEntrySchema = z
-  .object({
-    key: z.string(),
-    options: z.array(sourceOptionSchema).readonly(),
-  })
-  .openapi('FilterSourceEntry');
+export const sourceValuesResponseSchema = z
+  .array(sourceValuesSchema)
+  .openapi('SourceValuesResponse');
 
-export const filterSourcesResponseSchema = z
+export const lensResponseSchema = z
   .object({
-    sources: z.array(filterSourceEntrySchema),
+    source: z.record(z.string(), z.unknown()),
+    sourceValues: z.array(sourceValuesSchema),
+    decoration: z.record(z.string(), z.unknown()),
   })
-  .openapi('FilterSourcesResponse');
+  .openapi('LensResponse');

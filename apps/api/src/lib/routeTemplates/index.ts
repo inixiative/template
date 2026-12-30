@@ -4,6 +4,12 @@ export { deleteRoute } from '#/lib/routeTemplates/delete';
 export { errorResponses, errorSchema } from '#/lib/routeTemplates/errorResponses';
 export { idParamsSchema } from '#/lib/routeTemplates/idParamsSchema';
 export {
+  lensResponseSchema,
+  sourceOptionSchema,
+  sourceValuesResponseSchema,
+  sourceValuesSchema,
+} from '#/lib/routeTemplates/lensResponseSchema';
+export {
   type PaginationMetadata,
   paginateRequestSchema,
   paginateResponseSchema,

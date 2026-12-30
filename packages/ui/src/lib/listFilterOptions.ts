@@ -4,10 +4,16 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import type { FilterSourceEntry } from '@template/sdk';
+import type { SourceValues } from '@template/sdk';
 import { formatEnumLabel, type SelectOption } from '@template/ui/lib/enumOptions';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { uniqBy } from 'es-toolkit';
+
+const sourceFieldPath = (source: Pick<SourceValues, 'path' | 'field'>): string => {
+  const dot = source.path.indexOf('.');
+  const relationPath = dot === -1 ? '' : source.path.slice(dot + 1);
+  return relationPath ? `${relationPath}.${source.field}` : source.field;
+};
 
 export const enumFilterSelectOptions = (
   capabilities: Pick<ListQueryCapabilities, 'enumFilters'>,
@@ -20,11 +26,11 @@ export const enumFilterSelectOptions = (
 };
 
 export const sourceFilterSelectOptions = (
-  sources: readonly FilterSourceEntry[] | undefined,
+  sources: readonly SourceValues[] | undefined,
   field: string,
   allLabel?: string,
 ): SelectOption<string>[] => {
-  const source = sources?.find((entry) => entry.key === field);
+  const source = sources?.find((entry) => sourceFieldPath(entry) === field);
   const items = uniqBy(
     (source?.options ?? []).map((option) => ({
       value: option.value,

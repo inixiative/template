@@ -1,21 +1,21 @@
 /**
  * @atlas
  * @kind controller
- * @partOf feature:users, feature:email
+ * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
 import { emailCascadeBindings } from '@template/email/render/owner';
 import { contextEmailOwner } from '#/lib/email/contextEmailOwner';
-import { fetchLensFilterSources } from '#/lib/prisma/fetchLensFilterSources';
+import { fetchLensSourceValues } from '#/lib/prisma/fetchLensSourceValues';
 import { makeController } from '#/lib/utils/makeController';
 import { ownerCommunicationLogListFilterLens } from '#/modules/communicationLog/schemas/communicationLogListFilterLens';
-import { meReadFilterSourcesCommunicationLogRoute } from '#/modules/me/routes/meReadFilterSourcesCommunicationLog';
+import { spaceUserReadSourceValuesCommunicationLogRoute } from '#/modules/spaceUser/routes/spaceUserReadSourceValuesCommunicationLog';
 
-export const meReadFilterSourcesCommunicationLogController = makeController(
-  meReadFilterSourcesCommunicationLogRoute,
+export const spaceUserReadSourceValuesCommunicationLogController = makeController(
+  spaceUserReadSourceValuesCommunicationLogRoute,
   async (c, respond) =>
     respond.ok(
-      await fetchLensFilterSources(c, ownerCommunicationLogListFilterLens, {
+      await fetchLensSourceValues(c, ownerCommunicationLogListFilterLens, {
         bindings: emailCascadeBindings(contextEmailOwner(c)),
       }),
     ),

@@ -12,7 +12,6 @@ import {
   projectLens,
 } from '@inixiative/json-rules';
 import { omitSensitiveFieldsAndForeignKeys } from '@template/db/lens';
-import { FILTER_SOURCE_OPENAPI_KEY, type FilterSource } from '@template/shared/rules';
 import { isEmptyObject } from 'es-toolkit';
 import { leafFilterSchema } from '#/lib/routeTemplates/filters/filterComponents';
 
@@ -37,13 +36,7 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
       continue;
     }
     const leaf = leafFilterSchema(visit.model, field, entry);
-    if (leaf) {
-      const sourced = Object.hasOwn(visit.sources, field);
-      const annotated = sourced
-        ? leaf.openapi({ [FILTER_SOURCE_OPENAPI_KEY]: { kind: 'endpoint' } satisfies FilterSource })
-        : leaf;
-      shape[field] = annotated.optional();
-    }
+    if (leaf) shape[field] = leaf.optional();
   }
 
   return shape;

@@ -81,7 +81,6 @@ describe('queryCapabilitiesFromOpenApi', () => {
     expect(config.searchableFields).toEqual([]);
     expect(config.orderableFields).toEqual([]);
     expect(config.enumFilters).toEqual([]);
-    expect(config.sourceFilters).toEqual([]);
   });
 
   it('handles operations with no searchable fields', () => {
@@ -103,14 +102,5 @@ describe('queryCapabilitiesFromOpenApi', () => {
 
     expect(typeFilter).toBeDefined();
     expect(statusFilter).toBeDefined();
-  });
-
-  it('detects source filters from x-source metadata on sourced searchFields leaves', () => {
-    const config = queryCapabilitiesFromOpenApi('organizationReadManyCommunicationLogs');
-
-    expect(config.sourceFilters).toEqual([
-      { field: 'componentVersions.emailComponent.slug', kind: 'endpoint' },
-      { field: 'emailTemplate.slug', kind: 'endpoint' },
-    ]);
   });
 });

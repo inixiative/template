@@ -8,11 +8,6 @@ import { resolveRef } from '@template/sdk/lenses/resolveRef';
 import type { SdkSchema } from '@template/sdk/lenses/sdkSchema';
 import openApiSpec from '@template/sdk/openapi.gen.json';
 import { parseOrderByStrings } from '@template/shared/orderBy';
-import {
-  FILTER_SOURCE_KINDS,
-  FILTER_SOURCE_OPENAPI_KEY,
-  type FilterSourceKind,
-} from '@template/shared/rules';
 import { uniqMap } from '@template/shared/utils/uniqMap';
 
 export type EnumFilter = {
@@ -21,16 +16,10 @@ export type EnumFilter = {
   operators: ['in', 'notIn'] | ['hasSome', 'hasEvery'];
 };
 
-export type SourceFilter = {
-  field: string;
-  kind: FilterSourceKind;
-};
-
 export type ListFieldsFromOpenApi = {
   searchableFields?: string[];
   orderableFields?: string[];
   enumFilters?: EnumFilter[];
-  sourceFilters?: SourceFilter[];
 };
 
 type SpecNode = SdkSchema & {
@@ -82,15 +71,11 @@ const enumValuesOf = (leaf: SpecNode): string[] | undefined => {
   return stringValues(op?.properties?.equals?.enum);
 };
 
-const filterSourceKindOf = (leaf: SpecNode): FilterSourceKind | undefined => {
-  const kind = leaf[FILTER_SOURCE_OPENAPI_KEY]?.kind;
-  return kind && (FILTER_SOURCE_KINDS as readonly string[]).includes(kind) ? kind : undefined;
-};
-
+// Flatten the nested `searchFields` schema → flat dotted paths + enum filters.
 const walkSearchFields = (
   schema: SpecNode | undefined,
   prefix: string,
-  out: { searchable: string[]; enums: EnumFilter[]; sources: SourceFilter[] },
+  out: { searchable: string[]; enums: EnumFilter[] },
 ): void => {
   const props = resolveRef(schema)?.properties;
   if (!props) return;
@@ -99,18 +84,18 @@ const walkSearchFields = (
     const path = prefix ? `${prefix}.${key}` : key;
     const child = resolveRef(raw);
 
+    // scalar/enum/json leaf (bare | operator union)
     if (child?.anyOf) {
       out.searchable.push(path);
       const values = enumValuesOf(child);
       const operators = values ? enumOperatorsOf(child) : undefined;
       if (values && operators) out.enums.push({ field: path, values, operators });
-      const sourceKind = filterSourceKindOf(child);
-      if (sourceKind) out.sources.push({ field: path, kind: sourceKind });
       continue;
     }
 
     const childProps = child?.properties;
     if (!childProps) continue;
+    // to-many relations nest under some/every/none (identical shape) — descend `some`.
     if (Object.keys(childProps).some((k) => RELATION_KEYS.has(k))) {
       walkSearchFields(childProps.some, path, out);
     } else {
@@ -140,18 +125,13 @@ export const fieldsFromOpenApiOperation = (
   const searchFields = params.find((p) => p.name === 'searchFields');
   const orderBy = params.find((p) => p.name === 'orderBy');
 
-  const out = {
-    searchable: [] as string[],
-    enums: [] as EnumFilter[],
-    sources: [] as SourceFilter[],
-  };
+  const out = { searchable: [] as string[], enums: [] as EnumFilter[] };
   if (searchFields?.schema) walkSearchFields(searchFields.schema, '', out);
 
   return {
     searchableFields: out.searchable,
     orderableFields: orderBy?.schema ? extractOrderableFields(orderBy.schema) : [],
     enumFilters: out.enums,
-    sourceFilters: out.sources,
   };
 };
 

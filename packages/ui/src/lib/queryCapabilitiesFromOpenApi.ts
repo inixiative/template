@@ -6,18 +6,13 @@
  * @uses none
  */
 import type { OrderByItem } from '@template/shared/orderBy';
-import {
-  type EnumFilter,
-  fieldsFromOpenApiOperationId,
-  type SourceFilter,
-} from '@template/ui/lib/fieldsFromOpenApi';
+import { type EnumFilter, fieldsFromOpenApiOperationId } from '@template/ui/lib/fieldsFromOpenApi';
 
 export type ListQueryCapabilities = {
   searchableFields: string[];
   orderableFields: string[];
   defaultOrderBy?: OrderByItem[];
   enumFilters: EnumFilter[];
-  sourceFilters: SourceFilter[];
   canSearch: boolean;
   canOrder: boolean;
 };
@@ -39,7 +34,6 @@ export const queryCapabilitiesFromOpenApi = (
     searchableFields,
     orderableFields: metadata.orderableFields ?? [],
     enumFilters: metadata.enumFilters ?? [],
-    sourceFilters: metadata.sourceFilters ?? [],
     defaultOrderBy: options?.defaultOrderBy,
     canSearch: options?.canSearch ?? searchableFields.length > 0,
     canOrder: options?.canOrder ?? true,

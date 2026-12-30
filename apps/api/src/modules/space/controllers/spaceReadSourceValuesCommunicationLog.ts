@@ -6,16 +6,16 @@
  */
 import { emailCascadeBindings } from '@template/email/render/owner';
 import { contextEmailOwner } from '#/lib/email/contextEmailOwner';
-import { fetchLensFilterSources } from '#/lib/prisma/fetchLensFilterSources';
+import { fetchLensSourceValues } from '#/lib/prisma/fetchLensSourceValues';
 import { makeController } from '#/lib/utils/makeController';
 import { ownerCommunicationLogListFilterLens } from '#/modules/communicationLog/schemas/communicationLogListFilterLens';
-import { organizationUserReadFilterSourcesCommunicationLogRoute } from '#/modules/organizationUser/routes/organizationUserReadFilterSourcesCommunicationLog';
+import { spaceReadSourceValuesCommunicationLogRoute } from '#/modules/space/routes/spaceReadSourceValuesCommunicationLog';
 
-export const organizationUserReadFilterSourcesCommunicationLogController = makeController(
-  organizationUserReadFilterSourcesCommunicationLogRoute,
+export const spaceReadSourceValuesCommunicationLogController = makeController(
+  spaceReadSourceValuesCommunicationLogRoute,
   async (c, respond) =>
     respond.ok(
-      await fetchLensFilterSources(c, ownerCommunicationLogListFilterLens, {
+      await fetchLensSourceValues(c, ownerCommunicationLogListFilterLens, {
         bindings: emailCascadeBindings(contextEmailOwner(c)),
       }),
     ),

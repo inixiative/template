@@ -28,7 +28,6 @@
     "./integrations/*": "./src/integrations/*.ts",
     "./flows": "./src/flows/index.ts",
     "./rules": "./src/rules/index.ts",
-    "./rules/*": "./src/rules/*.ts",
     "./logger": "./src/logger/index.ts",
     "./logger/*": "./src/logger/*.ts",
     "./adapter": "./src/adapter/index.ts",

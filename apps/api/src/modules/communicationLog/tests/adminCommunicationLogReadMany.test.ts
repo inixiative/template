@@ -112,7 +112,7 @@ describe('GET /api/admin/communicationLog', () => {
     expect(await search('search=synthetic-reset-token')).toEqual([]);
   });
 
-  it('filters by template slug and component slug, and exposes both sources through readFilterSources', async () => {
+  it('filters by template slug and component slug, and exposes both sources through readSourceValues', async () => {
     const byTemplate = await harness.fetch(
       get(`/api/admin/communicationLog?searchFields[emailTemplate][slug][equals]=${TEMPLATE_SLUG}`),
     );
@@ -136,16 +136,26 @@ describe('GET /api/admin/communicationLog', () => {
     ).toEqual(['failed@example.com']);
 
     const sourcesResponse = await harness.fetch(
-      get('/api/admin/communicationLog/readFilterSources'),
+      get('/api/admin/communicationLog/readSourceValues'),
     );
     expect(sourcesResponse.status).toBe(200);
-    const { data } = await parseSuccessBody<{
-      sources: { key: string; options: { value: string; label?: string }[] }[];
-    }>(sourcesResponse);
+    const { data: sourceValues } =
+      await parseSuccessBody<
+        {
+          path: string;
+          model: string;
+          field: string;
+          options: { value: string; label?: string }[];
+        }[]
+      >(sourcesResponse);
 
-    const templateSource = data.sources.find((entry) => entry.key === 'emailTemplate.slug');
-    const componentSource = data.sources.find(
-      (entry) => entry.key === 'componentVersions.emailComponent.slug',
+    const templateSource = sourceValues.find(
+      (entry) => entry.path === 'CommunicationLog.emailTemplate' && entry.field === 'slug',
+    );
+    const componentSource = sourceValues.find(
+      (entry) =>
+        entry.path === 'CommunicationLog.componentVersions.emailComponent' &&
+        entry.field === 'slug',
     );
     expect(templateSource?.options).toContainEqual({
       value: TEMPLATE_SLUG,

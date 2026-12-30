@@ -11,7 +11,7 @@ import {
 import { createPermissions } from '@template/permissions/client';
 import type { Context } from 'hono';
 import { installPermissionsFor } from '#/lib/permissions/userPermissions';
-import { fetchLensFilterSources } from '#/lib/prisma/fetchLensFilterSources';
+import { fetchLensSourceValues } from '#/lib/prisma/fetchLensSourceValues';
 import type { AppEnv } from '#/types/appEnv';
 
 const makeContext = (permix = createPermissions()): Context<AppEnv> =>
@@ -81,18 +81,18 @@ const OPTIONAL_BIND_LENS: LensNarrowing = {
   },
 };
 
-describe('fetchLensFilterSources', () => {
+describe('fetchLensSourceValues', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
 
   it('throws 500 when a required lens binding is omitted', async () => {
-    await expect(fetchLensFilterSources(makeContext(), REQUIRED_BIND_LENS)).rejects.toMatchObject({
+    await expect(fetchLensSourceValues(makeContext(), REQUIRED_BIND_LENS)).rejects.toMatchObject({
       status: 500,
     });
   });
 
-  it('binds bindOptional tokens to null when no bindings are passed and keys by searchFields path', async () => {
+  it('binds bindOptional tokens to null when no bindings are passed', async () => {
     const { entity: superadmin } = await createUser({ platformRole: 'superadmin' });
     const { entity: org } = await createOrganization();
     await createEmailTemplate({
@@ -110,13 +110,17 @@ describe('fetchLensFilterSources', () => {
       spaceUsers: [],
     });
 
-    const result = await fetchLensFilterSources(makeContext(permix), OPTIONAL_BIND_LENS);
-    expect(result).toEqual({
-      sources: [{ key: 'emailTemplate.slug', options: [] }],
+    const result = await fetchLensSourceValues(makeContext(permix), OPTIONAL_BIND_LENS);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      path: 'CommunicationLog.emailTemplate',
+      model: 'EmailTemplate',
+      field: 'slug',
+      options: [],
     });
   });
 
-  it('returns keyed options scoped to the bound owner and deduplicated by value', async () => {
+  it('returns SourceValues scoped to the bound owner', async () => {
     const { entity: superadmin } = await createUser({ platformRole: 'superadmin' });
     const { entity: org } = await createOrganization();
     await createEmailTemplate({
@@ -134,11 +138,15 @@ describe('fetchLensFilterSources', () => {
       spaceUsers: [],
     });
 
-    const result = await fetchLensFilterSources(makeContext(permix), REQUIRED_BIND_LENS, {
+    const result = await fetchLensSourceValues(makeContext(permix), REQUIRED_BIND_LENS, {
       bindings: { organizationId: org.id },
     });
-    expect(result).toEqual({
-      sources: [{ key: 'emailTemplate.slug', options: [{ value: 'welcome', label: 'Welcome' }] }],
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      path: 'CommunicationLog.emailTemplate',
+      model: 'EmailTemplate',
+      field: 'slug',
+      options: [{ value: 'welcome', label: 'Welcome' }],
     });
   });
 });
