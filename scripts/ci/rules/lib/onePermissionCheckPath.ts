@@ -36,7 +36,6 @@ const PSEUDO_RECORD_PRIMITIVE = 'packages/db/src/utils/pseudoRecord.ts';
 const HYDRATE_AND_CHECK_PRIMITIVE = 'packages/ui/src/lib/hydrateAndCheckPermission.ts';
 
 const PREFILTER = /HydratedRecord|ForPermissions|\bid\b/;
-const CHECK_CALL_NAMES = new Set(['check', 'canActOnRecordIfPresent']);
 
 const typeContainsHydratedRecord = (node: ts.TypeNode): boolean => {
   let found = false;
@@ -105,12 +104,12 @@ for (const file of listFiles(['apps', 'packages'], /\.tsx?$/)) {
       });
     }
 
-    // 3. Track `hydrate*ForPermissions(...)` and `.check(...)` / `canActOnRecordIfPresent(...)` calls
+    // 3. Track `hydrate*ForPermissions(...)` and `.check(...)` calls
     if (ts.isCallExpression(node)) {
       const calleeName = callNameOf(node);
       if (calleeName && /^hydrate\w*ForPermissions$/.test(calleeName)) {
         hydrateForPermissionsCalls.push({ node, name: calleeName });
-      } else if (calleeName && CHECK_CALL_NAMES.has(calleeName)) {
+      } else if (calleeName === 'check') {
         hasCheckCall = true;
       }
     }

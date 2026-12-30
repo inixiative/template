@@ -307,7 +307,7 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - Why: the grant check lives inside the one writer ([PERMISSIONS.md § Changing Entitlements](./PERMISSIONS.md#changing-entitlements)). A write anywhere else is a second door the check does not stand in. A review that finds a write beside the writer reports a hole, not a style note
 
 **one-permission-check-path.sh:**
-- Fails, in non-test source under `apps/` and `packages/`, on `as HydratedRecord` / `<HydratedRecord>` casts outside `packages/db/src/hydrate/hydrate.ts`, literal `{ id: '' }` pseudo-record properties outside `packages/db/src/utils/pseudoRecord.ts`, and manual `hydrate*ForPermissions(...)` paired with `check(...)` or `canActOnRecordIfPresent(...)` outside `packages/ui/src/lib/hydrateAndCheckPermission.ts`
+- Fails, in non-test source under `apps/` and `packages/`, on `as HydratedRecord` / `<HydratedRecord>` casts outside `packages/db/src/hydrate/hydrate.ts`, literal `{ id: '' }` pseudo-record properties outside `packages/db/src/utils/pseudoRecord.ts`, and manual `hydrate*ForPermissions(...)` paired with `check(...)` outside `packages/ui/src/lib/hydrateAndCheckPermission.ts`
 - Why: `hydrate`, `hydrateMany`, and `check` accept `Record<string, unknown>`, unsaved pseudo-records go through `pseudoRecord(model, fields)` (or `validatePseudoRecordPermission` / `validatePseudoRecordsPermission` on the API), and frontend hydrate-and-check calls standardize on `hydrateAndCheckPermission`
 
 **bearer-only-auth.sh:**

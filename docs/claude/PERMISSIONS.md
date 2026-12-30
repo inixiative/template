@@ -948,7 +948,7 @@ The body is `{ tenantPermissionRules }`; `null` clears it. `tenantPermissionRule
 
 - **Lists are authorised once, on a stand-in record** that carries the owner keys and no other column. A rule with no condition on the record opens the list as well as each record. A rule with a condition on the record (`label equals 'public'`) opens the single records that match and leaves the list at 403: the list is not filtered row by row.
 - **A null comparison in a rule would open a whole list**, because it holds on the stand-in. The library refuses one in a stored rule from the release that carries the actor model (`permissions` #38). Tenant rules must not ship on a build without it.
-- **The frontend does not see tenant rules.** `canActOnRecordIfPresent` checks the record the API returned, which does not carry its tenant rows. The UI can hide an action the API allows.
+- **The frontend does not see tenant rules.** `permissions.check` and `hydrateAndCheckPermission` check the record the API returned, which does not carry its tenant rows. The UI can hide an action the API allows.
 - **The rules are part of the tenant row.** Whoever can read an organization, space or user row reads its `tenantPermissionRules`.
 - **Two stored rules that delegate to each other are both dropped.**
 
@@ -1074,21 +1074,21 @@ The frontend runs the same ReBAC engine. `permissions.installPermissionsForUser(
 | Route | the route's declared `permission`, naming the action ([Validation Middleware](#validation-middleware)) |
 | Page | `_authenticated.tsx`, `useSyncTenantContextWithUrlAndAuthorizeRoute`, then `findFirstTenantContextThatCanOpenPath`: the nav item's `access` decides "can view"; on failure it falls back to the org (from a space), then user, then public context, else renders `Unauthorized` |
 | Nav item | `access(permissions, context, page?)` on `NavItem`; the Sidebar hides items that fail it |
-| Component | `canActOnRecordIfPresent(permissions, model, record, action)` / `permissions.check(model, record, action)` |
+| Component | `hydrateAndCheckPermission(permissions, model, record, action, auth, context)` / `permissions.check(model, record, action)` |
 
 **Check:**
 
 ```typescript
-import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { hydrateAndCheckPermission } from '@template/ui/lib/hydrateAndCheckPermission';
 
 const permissions = useAppStore((state) => state.permissions);
-const canDelete = canActOnRecordIfPresent(permissions, 'organization', org, 'own');  // false when record is missing
+const canDelete = permissions.check('organization', org, 'own');
 ```
 
 **Visibility.** `Button` takes `show?: boolean | (() => boolean)` and `disabledText` (setting it disables the button and replaces its text):
 
 ```typescript
-<Button show={canActOnRecordIfPresent(permissions, 'organization', org, 'own')}>Delete</Button>
+<Button show={permissions.check('organization', org, 'own')}>Delete</Button>
 ```
 
 **Nav access** (`apps/*/app/config/nav/features/*.ts`):
