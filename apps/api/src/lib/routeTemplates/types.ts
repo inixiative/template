@@ -78,6 +78,7 @@ export type RouteArgs = Omit<
   submodelPermission?: Action;
   authenticated?: true;
   public?: true;
+  static?: true;
   selfAuthorized?: SelfAuthorizedRouteId;
 };
 
@@ -87,6 +88,7 @@ export type RecordPermissionAuthorization = {
   submodelPermission?: never;
   authenticated?: never;
   public?: never;
+  static?: never;
   selfAuthorized?: never;
   admin?: false;
   internal?: false;
@@ -99,6 +101,7 @@ export type SubmodelPermissionAuthorization = {
   permission?: never;
   authenticated?: never;
   public?: never;
+  static?: never;
   selfAuthorized?: never;
   admin?: false;
   internal?: false;
@@ -110,14 +113,16 @@ export type AuthenticatedRouteAuthorization = {
   permission?: never;
   submodelPermission?: never;
   public?: never;
+  static?: never;
   selfAuthorized?: never;
   admin?: false;
   internal?: false;
 };
 
-/** Intentionally answers without authentication or permission checks (emits `x-public: true`). */
+/** Intentionally answers without authentication or permission checks (emits `x-public: true`). Set `static: true` when the response is identical for every caller and fixed per deploy (emits `x-static: true`). */
 export type PublicRouteAuthorization = {
   public: true;
+  static?: true;
   requireRecentTwoFactor?: never;
   permission?: never;
   submodelPermission?: never;
@@ -134,6 +139,7 @@ export type SelfAuthorizedRouteAuthorization = {
   submodelPermission?: never;
   authenticated?: never;
   public?: never;
+  static?: never;
   admin?: false;
   internal?: false;
 };
@@ -146,6 +152,7 @@ export type AdminRouteAuthorization = {
   submodelPermission?: never;
   authenticated?: never;
   public?: never;
+  static?: never;
   selfAuthorized?: never;
 };
 
@@ -158,6 +165,7 @@ export type InternalRouteAuthorization = {
   submodelPermission?: never;
   authenticated?: never;
   public?: never;
+  static?: never;
   selfAuthorized?: never;
 };
 

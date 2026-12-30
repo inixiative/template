@@ -12,6 +12,7 @@ export const webhookSubscriptionInfoRoute = readRoute({
   model: Modules.webhookSubscription,
   action: 'info',
   public: true,
+  static: true,
   skipId: true,
   responseSchema: webhookSubscriptionInfoResponseSchema,
   description:

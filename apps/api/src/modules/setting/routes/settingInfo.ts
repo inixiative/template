@@ -12,6 +12,7 @@ export const settingInfoRoute = readRoute({
   model: Modules.setting,
   action: 'info',
   public: true,
+  static: true,
   skipId: true,
   responseSchema: settingInfoResponseSchema,
   description:

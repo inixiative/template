@@ -20,6 +20,8 @@ type OpenApiOperation = {
   'x-admin'?: boolean;
   'x-internal'?: boolean;
   'x-version'?: string;
+  'x-public'?: boolean;
+  'x-static'?: boolean;
 };
 
 type OpenApiSpec = {
@@ -30,6 +32,7 @@ type TreeLeaf = {
   kind: 'leaf';
   operationId: string;
   queryKeyName?: string;
+  static?: true;
 };
 
 type TreeBranch = {
@@ -50,7 +53,7 @@ const HTTP_METHODS: readonly HttpMethod[] = [
 ];
 
 const RESERVED_TOP_LEVEL_KEYS = new Set(['admin', 'internal']);
-const RESERVED_LEAF_KEYS = new Set(['fn', 'queryKey']);
+const RESERVED_LEAF_KEYS = new Set(['fn', 'queryKey', 'static']);
 const VERSION_KEY_PATTERN = /^v(\d+)$/;
 const VALID_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
@@ -132,6 +135,8 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
     const xAdmin = op['x-admin'] === true;
     const xInternal = op['x-internal'] === true;
     const xVersion = op['x-version'];
+    const xPublic = op['x-public'] === true;
+    const xStatic = op['x-static'] === true;
 
     if (!xModule || !xOperation) {
       throw new Error(
@@ -165,14 +170,29 @@ for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
       }
     }
 
+    if (xStatic && !xPublic) {
+      throw new Error(
+        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}): x-static cannot be set on non-public routes`,
+      );
+    }
+
     let queryKeyName: string | undefined;
     if (method === 'get') {
       queryKeyName = `${operationId}QueryKey`;
       queryKeyImports.add(queryKeyName);
+    } else if (xStatic) {
+      throw new Error(
+        `OpenAPI route ${method.toUpperCase()} ${pathKey} (${operationId}) sets x-static on a non-GET route`,
+      );
     }
 
     sdkImports.add(operationId);
-    const leaf: TreeLeaf = { kind: 'leaf', operationId, queryKeyName };
+    const leaf: TreeLeaf = {
+      kind: 'leaf',
+      operationId,
+      queryKeyName,
+      ...(xStatic ? { static: true as const } : {}),
+    };
 
     if (xAdmin) {
       insertLeaf(getOrCreateBranch(namespaceTrees, 'admin'), segments, leaf);
@@ -194,9 +214,10 @@ const renderBranch = (branch: TreeBranch, indent: string): string => {
   return entries
     .map(([key, node]) => {
       if (node.kind === 'leaf') {
-        return node.queryKeyName
-          ? `${indent}${key}: { fn: ${node.operationId}, queryKey: ${node.queryKeyName} },`
-          : `${indent}${key}: { fn: ${node.operationId} },`;
+        const fields = [`fn: ${node.operationId}`];
+        if (node.queryKeyName) fields.push(`queryKey: ${node.queryKeyName}`);
+        if (node.static) fields.push('static: true');
+        return `${indent}${key}: { ${fields.join(', ')} },`;
       }
       return `${indent}${key}: {\n${renderBranch(node, `${indent}  `)}\n${indent}},`;
     })

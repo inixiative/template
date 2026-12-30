@@ -24,7 +24,6 @@ export const useAuthProviders = () => {
   const platformQuery = useQuery({
     ...apiQueryOptions(sdk.authProvider.readMany),
     enabled: !organizationId,
-    meta: { public: true },
     retry: 2,
   });
 

@@ -218,4 +218,14 @@ describe('validateRoute', () => {
       validateRouteFor({ selfAuthorized: 'projectCreateProjectIntegration' }, 'read'),
     ).toThrow("must match operationId 'organizationRead'");
   });
+
+  it('allows static: true only on public read routes', () => {
+    expect(() => validateRouteFor({ public: true, static: true }, 'read')).not.toThrow();
+    expect(() => validateRouteFor({ permission: 'read', static: true }, 'read')).toThrow(
+      'static requires public: true',
+    );
+    expect(() => validateRouteFor({ public: true, static: true }, 'create')).toThrow(
+      'static is only allowed on read routes',
+    );
+  });
 });

@@ -20,12 +20,16 @@ import {
 import openApiSpec from '@template/sdk/openapi.gen.json';
 
 type OpenApiSpec = {
-  paths?: Record<string, Record<string, { operationId?: string } | undefined>>;
+  paths?: Record<
+    string,
+    Record<string, { operationId?: string; 'x-static'?: boolean } | undefined>
+  >;
 };
 
 type SdkLeaf = {
   fn: (...args: never[]) => unknown;
   queryKey?: (...args: never[]) => readonly [{ _id: string }];
+  static?: true;
 };
 
 const isLeaf = (node: unknown): node is SdkLeaf =>
@@ -49,12 +53,14 @@ const collectLeaves = (
 
 const getOperationIds = new Set<string>();
 const nonGetOperationIds = new Set<string>();
+const staticOperationIds = new Set<string>();
 
 for (const pathItem of Object.values((openApiSpec as OpenApiSpec).paths ?? {})) {
   for (const [method, op] of Object.entries(pathItem)) {
     if (!op?.operationId) continue;
     if (method === 'get') getOperationIds.add(op.operationId);
     else nonGetOperationIds.add(op.operationId);
+    if (op['x-static'] === true) staticOperationIds.add(op.operationId);
   }
 }
 
@@ -114,7 +120,18 @@ describe('sdk tree', () => {
         expect(nonGetOperationIds.has(opId)).toBe(true);
         expect('queryKey' in leaf).toBe(false);
       }
+
+      if (staticOperationIds.has(opId)) {
+        expect(leaf.static).toBe(true);
+      } else {
+        expect('static' in leaf).toBe(false);
+      }
     }
+
+    expect(sdk.contact.info.static).toBe(true);
+    expect(sdk.authProvider.readMany.static).toBe(true);
+    expect('static' in sdk.organization.read).toBe(false);
+    expect('static' in sdk.organization.authProvider.read).toBe(false);
 
     const expectedOpIds = [...getOperationIds, ...nonGetOperationIds].sort();
     expect([...seen.keys()].sort()).toEqual(expectedOpIds);

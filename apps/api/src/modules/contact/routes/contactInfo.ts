@@ -12,6 +12,7 @@ export const contactInfoRoute = readRoute({
   model: Modules.contact,
   action: 'info',
   public: true,
+  static: true,
   skipId: true,
   responseSchema: contactInfoResponseSchema,
   description:

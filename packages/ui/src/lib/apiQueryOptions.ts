@@ -8,6 +8,7 @@
 import type { QueryFunctionContext } from '@tanstack/react-query';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import type { SdkQueryOperation } from '@template/ui/lib/sdkTypes';
+import { staticQueryOptions } from '@template/ui/lib/staticQueryOptions';
 
 export type QuerySlot<TData = unknown> = {
   queryKey: readonly unknown[];
@@ -22,4 +23,5 @@ export const apiQueryOptions = <TOp extends SdkQueryOperation>(
 ) => ({
   queryKey: (op.queryKey as unknown as (opts?: unknown) => ReturnType<TOp['queryKey']>)(args[0]),
   queryFn: apiQuery(op),
+  ...staticQueryOptions(op),
 });

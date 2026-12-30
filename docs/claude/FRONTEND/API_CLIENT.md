@@ -31,7 +31,7 @@ How the apps call apps/api: the generated SDK, the fetch wrappers, optimistic mu
 
 ## Generated SDK
 
-The API client is a standalone package, `@template/sdk`, generated from the OpenAPI spec by hey-api (`@hey-api/openapi-ts`) plus `packages/sdk/scripts/generateSdkTree.ts`. It emits `sdk.gen.ts` (flat operation functions), `types.gen.ts`, `schemas.gen.ts`, TanStack Query helpers (`@tanstack/react-query.gen.ts`, e.g. `organizationReadQueryKey`), and `sdkTree.gen.ts` (the versioned module-rooted `sdk` tree built from the `x-version`, `x-module`, `x-submodel`, `x-operation`, `x-many`, `x-admin`, and `x-internal` OpenAPI extensions stamped by `toOpenApi`, where `sdk.v1.*` addresses v1 explicitly and top-level `sdk.*` resolves directly to the latest version), all re-exported from `@template/sdk`.
+The API client is a standalone package, `@template/sdk`, generated from the OpenAPI spec by hey-api (`@hey-api/openapi-ts`) plus `packages/sdk/scripts/generateSdkTree.ts`. It emits `sdk.gen.ts` (flat operation functions), `types.gen.ts`, `schemas.gen.ts`, TanStack Query helpers (`@tanstack/react-query.gen.ts`, e.g. `organizationReadQueryKey`), and `sdkTree.gen.ts` (the versioned module-rooted `sdk` tree built from the `x-version`, `x-module`, `x-submodel`, `x-operation`, `x-many`, `x-admin`, `x-internal`, and `x-static` OpenAPI extensions stamped by `toOpenApi`, where `sdk.v1.*` addresses v1 explicitly and top-level `sdk.*` resolves directly to the latest version), all re-exported from `@template/sdk`.
 
 ```bash
 bun run --cwd packages/sdk generate:sdk  # regenerate from openapi.gen.json
@@ -54,7 +54,7 @@ Both wrap an SDK call in `makeAuthenticatedApiFetch`, which:
 - throws on error responses by default;
 - unwraps the API envelope: `{ data: { data, pagination } }` → `{ data, pagination }`.
 
-`apiQueryOptions(op, options?)` pairs an `sdk` GET leaf (`{ fn, queryKey }`) into `{ queryKey, queryFn }` with a single call:
+`apiQueryOptions(op, options?)` pairs an `sdk` GET leaf (`{ fn, queryKey }`) into `{ queryKey, queryFn }` with a single call. When the backend route declares `public: true, static: true` (`x-static: true`), `sdk` stamps `static: true` on the leaf and `apiQueryOptions` / `apiBatchQuery` automatically attach `{ meta: { public: true, static: true }, staleTime: Infinity, gcTime: Infinity }`; whenever the API's `x-api-version` response header changes, `makeAuthenticatedApiFetch` automatically invalidates all `meta.static === true` queries:
 
 ```typescript
 import { sdk } from '@template/sdk';

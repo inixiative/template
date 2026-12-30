@@ -55,6 +55,7 @@ const BUILDER_ONLY_MAP = {
   submodelPermission: true,
   authenticated: true,
   public: true,
+  static: true,
   selfAuthorized: true,
   operation: true,
   hasId: true,
@@ -68,7 +69,15 @@ export const toOpenApi = <
     Partial<
       Pick<
         ResolvedRouteArgs,
-        'model' | 'submodel' | 'action' | 'operation' | 'many' | 'admin' | 'internal' | 'version'
+        | 'model'
+        | 'submodel'
+        | 'action'
+        | 'operation'
+        | 'many'
+        | 'admin'
+        | 'internal'
+        | 'version'
+        | 'static'
       >
     >,
 >(
@@ -82,6 +91,7 @@ export const toOpenApi = <
   if (route.many === true) extensions['x-many'] = true;
   if (route.admin === true) extensions['x-admin'] = true;
   if (route.internal === true) extensions['x-internal'] = true;
+  if (route.static === true) extensions['x-static'] = true;
   if (route.model && route.admin !== true && route.internal !== true) {
     extensions['x-version'] = route.version ?? 'v1';
   }

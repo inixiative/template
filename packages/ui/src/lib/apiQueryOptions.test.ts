@@ -3,6 +3,7 @@ import type { QueryFunctionContext } from '@tanstack/react-query';
 import { sdk } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
+import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import { useAppStore } from '@template/ui/store';
 
 type SdkOpts = {
@@ -69,6 +70,25 @@ describe('apiQueryOptions', () => {
       expect.objectContaining({ path: { id: 'proj-42' }, throwOnError: true }),
     );
     expect(result.data).toEqual({ id: 'proj-42' });
+  });
+
+  it('derives static public cache options automatically from static sdk leaves only', () => {
+    const staticQuery = apiQueryOptions(sdk.authProvider.readMany);
+    expect(staticQuery.meta).toEqual({ public: true, static: true });
+    expect(staticQuery.staleTime).toBe(Number.POSITIVE_INFINITY);
+    expect(staticQuery.gcTime).toBe(Number.POSITIVE_INFINITY);
+
+    const staticBatch = apiBatchQuery(sdk.contact.info);
+    expect(staticBatch.meta).toEqual({ public: true, static: true });
+    expect(staticBatch.staleTime).toBe(Number.POSITIVE_INFINITY);
+    expect(staticBatch.gcTime).toBe(Number.POSITIVE_INFINITY);
+
+    const mutablePublic = apiQueryOptions(sdk.organization.authProvider.read, {
+      path: { id: 'org-1' },
+    });
+    expect('meta' in mutablePublic).toBe(false);
+    expect('staleTime' in mutablePublic).toBe(false);
+    expect('gcTime' in mutablePublic).toBe(false);
   });
 });
 

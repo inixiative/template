@@ -12,6 +12,7 @@ export const segmentInfoRoute = readRoute({
   model: Modules.segment,
   action: 'info',
   public: true,
+  static: true,
   skipId: true,
   responseSchema: segmentInfoResponseSchema,
   description:

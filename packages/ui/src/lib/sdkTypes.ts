@@ -19,4 +19,5 @@ export type SdkQueryOperation<
 > = {
   readonly fn: TFn;
   readonly queryKey: TQueryKeyFn;
+  readonly static?: true;
 };

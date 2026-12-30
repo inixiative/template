@@ -9,6 +9,7 @@ import { batchQuery } from '@template/sdk';
 import type { Client } from '@template/sdk/generated/client';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import type { SdkQueryOperation } from '@template/ui/lib/sdkTypes';
+import { staticQueryOptions } from '@template/ui/lib/staticQueryOptions';
 
 export const apiBatchQuery = <TOp extends SdkQueryOperation>(
   op: TOp,
@@ -22,5 +23,6 @@ export const apiBatchQuery = <TOp extends SdkQueryOperation>(
       (args[0] ?? {}) as object,
     ),
     queryFn: apiQuery(op),
+    ...staticQueryOptions(op),
   };
 };
