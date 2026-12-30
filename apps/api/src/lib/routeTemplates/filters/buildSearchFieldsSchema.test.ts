@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { OpenAPIHono } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { labelledId, lensFor } from '@template/db/lens';
 import { FILTER_SOURCE_OPENAPI_KEY } from '@template/shared/rules';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
+import { createTestApp } from '#tests/createTestApp';
 
 // User → organizationUsers (to-many) → role (enum: owner/admin/member/viewer), narrowed to admin/member.
 const userLens: LensNarrowing = {
@@ -99,7 +99,7 @@ describe('buildSearchFieldsSchema', () => {
     });
     if (!sourcedSchema) throw new Error('expected a schema');
 
-    const app = new OpenAPIHono();
+    const { app } = createTestApp();
     app.openAPIRegistry.register('SearchFields', sourcedSchema);
     const doc = app.getOpenAPI31Document({
       openapi: '3.1.0',
