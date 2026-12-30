@@ -145,11 +145,11 @@ Server data primitives for search, filter, sort, pagination, infinite scroll, sc
 
 ```
 queryCapabilitiesFromOpenApi(operationId)     → ListQueryCapabilities (searchable fields, orderable fields, enums)
-    ↓ (auto-derived from queryKey[0]._id)
+    ↓ (auto-derived from queryKey[0]._id in usePaginatedData)
 useListSearchFilterAndOrderState(config)      → shared search/filter/sort state + filterQuery
     ↓
 usePaginatedData(query, options?)             → filters + capabilities + page/pageSize + scroll restore + URL sync
-useInfiniteData({ queryKey, queryFn, ... })   → filters + capabilities + TanStack infinite query + scroll restore
+useInfiniteData({ config })                   → filters + TanStack infinite query + scroll restore
     ↓
 ListFilters + Table / Pagination / any renderer
 ```
@@ -240,7 +240,8 @@ Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPag
 import { useInfiniteData } from '@template/ui/hooks';
 
 const feed = useInfiniteData({
-  queryKey: sdk.admin.organization.readMany.queryKey(),
+  config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
+  queryKey: ['orgs'],
   queryFn: (page, filterQuery) => fetchOrgPage({ ...filterQuery, page }), // returns one page
   sectionId: 'orgFeed',
 });
@@ -254,7 +255,7 @@ const feed = useInfiniteData({
 />
 ```
 
-`config` is optional and auto-derived from `queryKey[0]._id` when an SDK query key is passed. Returns the filter state plus `capabilities`, `hasFilters`, `data`, `pageCount`, `total`, `isLoading`, `isError`, `isFetchingNextPage`, `hasNextPage`, `fetchNextPage`, `infiniteScrollProps`, `layoutProps`.
+Returns the filter state plus `data`, `pageCount`, `total`, `isLoading`, `isError`, `isFetchingNextPage`, `hasNextPage`, `fetchNextPage`, `infiniteScrollProps`, `layoutProps`.
 
 ### Table and Pagination
 

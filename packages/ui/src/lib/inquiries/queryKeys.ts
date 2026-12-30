@@ -46,8 +46,15 @@ export type InquiryFilters = {
   includeExpired?: boolean;
 };
 
+export type InquirySearchFields = {
+  type?: { in: InquiryType[] };
+  status?: { in: InquiryStatus[] };
+  expiresAt?: { gte: string };
+  targetModel?: { in: ['admin'] };
+};
+
 export const inquiryFilterFields = (filters?: InquiryFilters): ListFilterField[] => [
-  ...(filters?.types
+  ...(filters?.types?.length
     ? []
     : [
         {
@@ -57,7 +64,7 @@ export const inquiryFilterFields = (filters?: InquiryFilters): ListFilterField[]
           labels: INQUIRY_TYPE_LABELS,
         },
       ]),
-  ...(filters?.statuses
+  ...(filters?.statuses?.length
     ? []
     : [{ field: 'status', label: 'Filter by status', allLabel: 'All statuses' }]),
 ];
@@ -65,8 +72,8 @@ export const inquiryFilterFields = (filters?: InquiryFilters): ListFilterField[]
 export const inquiryFiltersToSearchFields = (
   filters: InquiryFilters,
   now?: Date,
-): Record<string, unknown> => {
-  const searchFields: Record<string, unknown> = {};
+): InquirySearchFields => {
+  const searchFields: InquirySearchFields = {};
   if (filters.types?.length) searchFields.type = { in: filters.types };
   if (filters.statuses?.length) searchFields.status = { in: filters.statuses };
   if (filters.includeExpired === false) {

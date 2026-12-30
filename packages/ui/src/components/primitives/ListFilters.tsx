@@ -19,9 +19,7 @@ import {
 } from '@template/ui/lib/listFilterOptions';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { cn } from '@template/ui/lib/utils';
-import type * as React from 'react';
-
-export type { ListFilterField };
+import { Children, type ReactNode } from 'react';
 
 export type ListFiltersListHandle = Pick<
   ListSearchFilterAndOrderState,
@@ -36,7 +34,7 @@ export type ListFiltersProps = {
   searchLabel?: string;
   searchPlaceholder?: string;
   filters?: readonly ListFilterField[];
-  children?: React.ReactNode;
+  children?: ReactNode;
   className?: string;
 };
 
@@ -58,13 +56,14 @@ export const ListFilters = ({
   className,
 }: ListFiltersProps) => {
   const searchFor = useDebouncedCallback(list.setSearch);
-  const showSearch = Boolean(searchPlaceholder) && list.capabilities?.canSearch !== false;
+  const showSearch = Boolean(searchPlaceholder) && Boolean(list.capabilities?.canSearch);
 
   const enumFilters = filters.filter(({ field }) => isEnumFilterField(list.capabilities, field));
   const sourceFilters = filters.filter(({ field }) => !isEnumFilterField(list.capabilities, field));
-  const showSources = Boolean(sourceValues && sourceFilters.length > 0);
+  const activeSourceValues = sourceFilters.length > 0 ? sourceValues : undefined;
+  const hasChildren = Children.toArray(children).length > 0;
 
-  if (!showSearch && enumFilters.length === 0 && !showSources && !children) return null;
+  if (!showSearch && enumFilters.length === 0 && !activeSourceValues && !hasChildren) return null;
 
   const handleSelectChange = (field: string) => (next: string) => {
     list.setFilter(field, next ? { operator: 'equals', value: next } : null);
@@ -91,8 +90,8 @@ export const ListFilters = ({
           onChange={handleSelectChange(field)}
         />
       ))}
-      {showSources && sourceValues && (
-        <Skeleton query={{ ...sourceValues, staleTime: Number.POSITIVE_INFINITY }}>
+      {activeSourceValues && (
+        <Skeleton query={{ ...activeSourceValues, staleTime: Number.POSITIVE_INFINITY }}>
           {(sources) => (
             <>
               {sourceFilters.map(({ field, label, allLabel }) => (

@@ -77,4 +77,32 @@ describe('ListFilters', () => {
       },
     );
   });
+
+  it('renders nothing when capabilities are absent and children are falsy', async () => {
+    const EmptyFixture = () => (
+      <div data-testid="wrapper">
+        <ListFilters
+          list={{
+            search: '',
+            filters: {},
+            setSearch: () => {},
+            setFilter: () => {},
+            capabilities: undefined,
+          }}
+          searchPlaceholder="Search…"
+        >
+          {false}
+          {null}
+        </ListFilters>
+      </div>
+    );
+
+    await withPage(
+      <EmptyFixture />,
+      { actor: await buildActor(), path: '/', routes: {} },
+      async () => {
+        expect(screen.getByTestId('wrapper').innerHTML).toBe('');
+      },
+    );
+  });
 });

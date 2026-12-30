@@ -46,6 +46,10 @@ describe('inquiryFiltersToSearchFields', () => {
 describe('inquiryFilterFields', () => {
   it('returns both type and status fields when neither is page-bound', () => {
     expect(inquiryFilterFields().map(({ field }) => field)).toEqual(['type', 'status']);
+    expect(inquiryFilterFields({ types: [], statuses: [] }).map(({ field }) => field)).toEqual([
+      'type',
+      'status',
+    ]);
   });
 
   it('omits fields that are locked by page-level filters', () => {

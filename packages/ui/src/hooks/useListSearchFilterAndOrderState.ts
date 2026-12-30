@@ -19,6 +19,7 @@ export type ListSearchFilterAndOrderInitialState = {
 export type ListSearchFilterAndOrderState = {
   search: string;
   filters: Record<string, FilterState>;
+  hasFilters: boolean;
   orderBy: OrderByItem[];
   sort: TableSortProps;
   setSearch: (s: string) => void;
@@ -87,9 +88,12 @@ export const useListSearchFilterAndOrderState = (
     [orderBy],
   );
 
+  const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
+
   return {
     search,
     filters,
+    hasFilters,
     orderBy,
     sort,
     setSearch,

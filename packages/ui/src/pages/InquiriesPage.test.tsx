@@ -20,6 +20,7 @@ import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 
 const buildInquiryRow = async (overrides: Parameters<typeof buildInquiry>[0]) => {
   const { entity } = await buildInquiry(overrides);
@@ -80,8 +81,76 @@ describe('InquiriesPage', () => {
           expect(requests.at(-1)?.get('searchFields[expiresAt][gte]')).toBeTruthy(),
         );
 
+        fireEvent.click(screen.getByLabelText('Hide expired'));
+        expect((screen.getByLabelText('Hide expired') as HTMLInputElement).checked).toBe(false);
+
+        fireEvent.change(statusSelect, { target: { value: '' } });
+        await waitFor(() => {
+          const latest = requests.at(-1);
+          expect(latest?.get('searchFields[expiresAt][gte]')).toBeNull();
+          expect(latest?.get('searchFields[status][equals]')).toBeNull();
+          expect(latest?.get('searchFields[type][equals]')).toBe('createSpace');
+        });
+
         fireEvent.change(screen.getByLabelText('Search inquiries'), { target: { value: 'acme' } });
         await waitFor(() => expect(requests.at(-1)?.get('search')).toBe('acme'));
+      },
+    );
+  });
+
+  it('resets interactive filters when page-level filters change on a mounted instance', async () => {
+    const actor = await buildActorInOrganization();
+    const requests: URLSearchParams[] = [];
+
+    const SwitchingFilters = () => {
+      const [bound, setBound] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setBound(true)}>
+            Lock bounds
+          </button>
+          <InquiriesPage
+            direction="sent"
+            filters={bound ? { types: ['createSpace'], includeExpired: false } : undefined}
+          />
+        </>
+      );
+    };
+
+    await withPage(
+      <SwitchingFilters />,
+      {
+        actor,
+        path: `/communications/inquiries/sent?org=${actor.organizationId}`,
+        routes: {
+          [`GET /api/v1/organization/${actor.organizationId}/inquiries/sent`]: (_request, url) => {
+            requests.push(url.searchParams);
+            return jsonResponse<OrganizationSentManyInquiriesResponse>(
+              paginatedBody([], { pageSize: 20, total: 0 }),
+            );
+          },
+        },
+      },
+      async () => {
+        await screen.findByText('No sent inquiries');
+
+        fireEvent.change(screen.getByLabelText('Filter by type'), {
+          target: { value: 'updateSpace' },
+        });
+        fireEvent.click(screen.getByLabelText('Hide expired'));
+        await waitFor(() => {
+          const latest = requests.at(-1);
+          expect(latest?.get('searchFields[type][equals]')).toBe('updateSpace');
+          expect(latest?.getAll('searchFields[expiresAt][gte]')).toHaveLength(1);
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Lock bounds' }));
+        await waitFor(() => {
+          const latest = requests.at(-1);
+          expect(latest?.get('searchFields[type][in]')).toBe('createSpace');
+          expect(latest?.get('searchFields[type][equals]')).toBeNull();
+          expect(latest?.getAll('searchFields[expiresAt][gte]')).toHaveLength(1);
+        });
       },
     );
   });

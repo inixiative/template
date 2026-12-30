@@ -23,7 +23,7 @@ import {
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
 import { usePaginatedData } from '@template/ui/hooks';
-import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
+import { apiQueryOptions, type QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
@@ -34,15 +34,109 @@ import {
   inquiryFilterFields,
   inquiryFiltersToSearchFields,
 } from '@template/ui/lib/inquiries/queryKeys';
+import { listHashOf } from '@template/ui/lib/listHashOf';
 import { isEmptyObject } from 'es-toolkit';
 import type * as React from 'react';
 import { useMemo } from 'react';
 
 type Inquiry = AdminInquiryReadManyResponses[200]['data'][number];
+type AdminInquiryListSlot = QuerySlot<AdminInquiryReadManyResponses[200]>;
 
 type AdminInquiriesPageProps = {
   view: 'platform' | 'all';
   filters?: InquiryFilters;
+};
+
+type AdminInquiriesListProps = {
+  listSlot: AdminInquiryListSlot;
+  view: 'platform' | 'all';
+  filters?: InquiryFilters;
+};
+
+const AdminInquiriesList = ({ listSlot, view, filters }: AdminInquiriesListProps) => {
+  const paginatedInquiries = usePaginatedData(listSlot);
+
+  return (
+    <div className="space-y-4">
+      <ListFilters
+        list={paginatedInquiries}
+        searchLabel="Search inquiries"
+        searchPlaceholder="Search inquiries…"
+        filters={inquiryFilterFields(filters)}
+      />
+      <Skeleton query={paginatedInquiries.query}>
+        {(inquiries) =>
+          view === 'all' ? (
+            <Table
+              columns={adminAllInquiryColumns}
+              data={inquiries?.data}
+              keyExtractor={(inq) => inq.id}
+              pagination={paginatedInquiries.pagination}
+              emptyMessage={paginatedInquiries.hasFilters ? 'No inquiries match' : 'No inquiries'}
+              empty={{
+                icon: 'lucide:inbox',
+                description:
+                  'Inquiries sent between users, organizations and spaces will appear here.',
+              }}
+              renderItemRows={(inq) => <AdminAllInquiryRows cells={adminAllInquiryCellsFor(inq)} />}
+              skeletonItemRows={<AdminAllInquiryRows cells={adminAllInquirySkeletonCells} />}
+            />
+          ) : (
+            <Table
+              columns={[
+                {
+                  key: 'type',
+                  label: 'Type',
+                  render: (inq: Inquiry) => INQUIRY_TYPE_LABELS[inq.type],
+                  skeleton: <SkeletonText width="10rem" />,
+                },
+                {
+                  key: 'status',
+                  label: 'Status',
+                  render: (inq: Inquiry) => <InquiryStatusBadge inquiry={inq} />,
+                  skeleton: <Badge tone="muted">pending</Badge>,
+                },
+                {
+                  key: 'source',
+                  label: 'Source',
+                  render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'source'),
+                  skeleton: <SkeletonText width="8rem" />,
+                },
+                {
+                  key: 'target',
+                  label: 'Target',
+                  render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'target'),
+                  skeleton: <SkeletonText width="8rem" />,
+                },
+                {
+                  key: 'sentAt',
+                  label: 'Sent',
+                  render: (inq: Inquiry) => (inq.sentAt ? formatLocalDate(inq.sentAt) : '—'),
+                  skeleton: <SkeletonText width="5.5rem" />,
+                },
+                {
+                  key: 'expiresAt',
+                  label: 'Expires',
+                  render: (inq: Inquiry) => (inq.expiresAt ? formatLocalDate(inq.expiresAt) : '—'),
+                  skeleton: <SkeletonText width="5.5rem" />,
+                },
+              ]}
+              data={inquiries?.data}
+              keyExtractor={(inq) => inq.id}
+              pagination={paginatedInquiries.pagination}
+              emptyMessage={
+                paginatedInquiries.hasFilters ? 'No inquiries match' : 'No platform inquiries'
+              }
+              empty={{
+                icon: 'lucide:inbox',
+                description: 'Requests that need platform approval will show up here.',
+              }}
+            />
+          )
+        }
+      </Skeleton>
+    </div>
+  );
 };
 
 export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) => {
@@ -52,18 +146,11 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   );
   const searchFields = inquiryFiltersToSearchFields(filters ?? {}, expiredCutoff);
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
-  const hasSearchFields = !isEmptyObject(searchFields);
 
-  const paginatedInquiries = usePaginatedData(
-    inquiryQuery(
-      apiQueryOptions(
-        sdk.admin.inquiry.readMany,
-        hasSearchFields
-          ? ({
-              query: { searchFields },
-            } as Parameters<typeof sdk.admin.inquiry.readMany.queryKey>[0])
-          : undefined,
-      ),
+  const listSlot = inquiryQuery(
+    apiQueryOptions(
+      sdk.admin.inquiry.readMany,
+      isEmptyObject(searchFields) ? undefined : { query: { searchFields } },
     ),
   );
 
@@ -76,88 +163,12 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
           : 'Every inquiry across the platform, with controls for both sides.'
       }
     >
-      <div className="space-y-4">
-        <ListFilters
-          list={paginatedInquiries}
-          searchLabel="Search inquiries"
-          searchPlaceholder="Search inquiries…"
-          filters={inquiryFilterFields(filters)}
-        />
-        <Skeleton query={paginatedInquiries.query}>
-          {(inquiries) =>
-            view === 'all' ? (
-              <Table
-                columns={adminAllInquiryColumns}
-                data={inquiries?.data}
-                keyExtractor={(inq) => inq.id}
-                pagination={paginatedInquiries.pagination}
-                emptyMessage={paginatedInquiries.hasFilters ? 'No inquiries match' : 'No inquiries'}
-                empty={{
-                  icon: 'lucide:inbox',
-                  description:
-                    'Inquiries sent between users, organizations and spaces will appear here.',
-                }}
-                renderItemRows={(inq) => (
-                  <AdminAllInquiryRows cells={adminAllInquiryCellsFor(inq)} />
-                )}
-                skeletonItemRows={<AdminAllInquiryRows cells={adminAllInquirySkeletonCells} />}
-              />
-            ) : (
-              <Table
-                columns={[
-                  {
-                    key: 'type',
-                    label: 'Type',
-                    render: (inq: Inquiry) => INQUIRY_TYPE_LABELS[inq.type],
-                    skeleton: <SkeletonText width="10rem" />,
-                  },
-                  {
-                    key: 'status',
-                    label: 'Status',
-                    render: (inq: Inquiry) => <InquiryStatusBadge inquiry={inq} />,
-                    skeleton: <Badge tone="muted">pending</Badge>,
-                  },
-                  {
-                    key: 'source',
-                    label: 'Source',
-                    render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'source'),
-                    skeleton: <SkeletonText width="8rem" />,
-                  },
-                  {
-                    key: 'target',
-                    label: 'Target',
-                    render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'target'),
-                    skeleton: <SkeletonText width="8rem" />,
-                  },
-                  {
-                    key: 'sentAt',
-                    label: 'Sent',
-                    render: (inq: Inquiry) => (inq.sentAt ? formatLocalDate(inq.sentAt) : '—'),
-                    skeleton: <SkeletonText width="5.5rem" />,
-                  },
-                  {
-                    key: 'expiresAt',
-                    label: 'Expires',
-                    render: (inq: Inquiry) =>
-                      inq.expiresAt ? formatLocalDate(inq.expiresAt) : '—',
-                    skeleton: <SkeletonText width="5.5rem" />,
-                  },
-                ]}
-                data={inquiries?.data}
-                keyExtractor={(inq) => inq.id}
-                pagination={paginatedInquiries.pagination}
-                emptyMessage={
-                  paginatedInquiries.hasFilters ? 'No inquiries match' : 'No platform inquiries'
-                }
-                empty={{
-                  icon: 'lucide:inbox',
-                  description: 'Requests that need platform approval will show up here.',
-                }}
-              />
-            )
-          }
-        </Skeleton>
-      </div>
+      <AdminInquiriesList
+        key={listHashOf(listSlot.queryKey)}
+        listSlot={listSlot}
+        view={view}
+        filters={filters}
+      />
     </Page>
   );
 };

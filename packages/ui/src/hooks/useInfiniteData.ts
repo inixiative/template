@@ -2,7 +2,7 @@
  * @atlas
  * @kind hook
  * @partOf primitive:ui
- * @uses primitive:sdk
+ * @uses none
  */
 import type { QueryKey } from '@tanstack/react-query';
 import type { InfiniteScrollProps } from '@template/ui/components/primitives/Table';
@@ -15,16 +15,12 @@ import {
   useListSearchFilterAndOrderState,
 } from '@template/ui/hooks/useListSearchFilterAndOrderState';
 import { useScrollState } from '@template/ui/hooks/useScrollState';
-import type { ListRequest } from '@template/ui/lib/listHashOf';
-import {
-  type ListQueryCapabilities,
-  queryCapabilitiesFromOpenApi,
-} from '@template/ui/lib/queryCapabilitiesFromOpenApi';
+import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import * as React from 'react';
 import { useRef } from 'react';
 
 export type UseInfiniteDataOptions<TItem> = {
-  config?: ListQueryCapabilities;
+  config: ListQueryCapabilities;
   queryKey: QueryKey;
   queryFn: (
     pageParam: number,
@@ -36,8 +32,6 @@ export type UseInfiniteDataOptions<TItem> = {
 };
 
 export type InfiniteDataResult<TItem> = ListSearchFilterAndOrderState & {
-  capabilities: ListQueryCapabilities | undefined;
-  hasFilters: boolean;
   data: TItem[];
   pageCount: number;
   isLoading: boolean;
@@ -63,14 +57,10 @@ export function useInfiniteData<TItem>(
 
   const shouldRestoreScroll = scrollRestore ?? sectionId != null;
 
-  const [request] = queryKey as readonly [ListRequest | undefined];
-  const capabilities = React.useMemo(
-    () => config ?? (request?._id ? queryCapabilitiesFromOpenApi(request._id) : undefined),
-    [config, request?._id],
-  );
+  const dataFilters = useListSearchFilterAndOrderState(config);
 
-  const dataFilters = useListSearchFilterAndOrderState(capabilities);
-
+  // Include filterQuery in the query key so filter changes trigger a refetch
+  // from page 0 (TanStack Query treats a new key as a new query).
   const fullQueryKey = [...queryKey, dataFilters.filterQuery];
 
   const query = useInfiniteDataQuery({
@@ -79,6 +69,7 @@ export function useInfiniteData<TItem>(
     enabled,
   });
 
+  // Scroll restoration.
   const scrollRef = useRef<HTMLDivElement>(null);
   useScrollState({
     id: sectionId ?? 'default',
@@ -97,12 +88,9 @@ export function useInfiniteData<TItem>(
   );
 
   const layoutProps = React.useMemo(() => ({ sectionId, scrollRef }), [sectionId]);
-  const hasFilters = Boolean(dataFilters.search) || Object.keys(dataFilters.filters).length > 0;
 
   return {
     ...dataFilters,
-    capabilities,
-    hasFilters,
     data: query.data,
     pageCount: query.pageCount,
     isLoading: query.isLoading,
