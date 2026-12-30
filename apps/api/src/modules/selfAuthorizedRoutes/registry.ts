@@ -6,13 +6,11 @@
  */
 import { bodyScopedRoutes } from '#/modules/selfAuthorizedRoutes/bodyScoped';
 import { filteredListRoutes } from '#/modules/selfAuthorizedRoutes/filteredList';
-import { queryScopedRoutes } from '#/modules/selfAuthorizedRoutes/queryScoped';
 import { transitionRoutes } from '#/modules/selfAuthorizedRoutes/transition';
 
 const routesByCategory = {
   filteredList: filteredListRoutes,
   bodyScoped: bodyScopedRoutes,
-  queryScoped: queryScopedRoutes,
   transition: transitionRoutes,
 } as const;
 

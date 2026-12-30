@@ -4,8 +4,6 @@
  * @partOf feature:email
  * @uses primitive:sdk, primitive:ui
  */
-import type { SourceValues } from '@inixiative/json-rules';
-import { CommunicationChannel, CommunicationStatus } from '@template/db/generated/client/enums';
 import {
   Badge,
   type BadgeTone,
@@ -21,45 +19,21 @@ import type {
   CommunicationLogQueries,
   ListedCommunicationLog,
 } from '@template/ui/lib/email/communicationLogQueries';
+import { formatEnumLabel } from '@template/ui/lib/enumOptions';
 import {
-  enumToSelectOptions,
-  formatEnumLabel,
-  type SelectOption,
-} from '@template/ui/lib/enumOptions';
+  enumFilterSelectOptions,
+  sourceFilterSelectOptions,
+} from '@template/ui/lib/listFilterOptions';
 import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-const communicationLogStatusTones: Record<CommunicationStatus, BadgeTone> = {
+const communicationLogStatusTones: Record<ListedCommunicationLog['status'], BadgeTone> = {
   queued: 'muted',
   sending: 'muted',
   sent: 'success',
   suppressed: 'warning',
   failed: 'destructive',
   undeliverable: 'destructive',
-};
-
-const channelFilterOptions: readonly SelectOption<CommunicationChannel | ''>[] = [
-  { value: '', label: 'All channels' },
-  ...enumToSelectOptions<CommunicationChannel>(CommunicationChannel),
-];
-
-const statusFilterOptions: readonly SelectOption<CommunicationStatus | ''>[] = [
-  { value: '', label: 'All statuses' },
-  ...enumToSelectOptions<CommunicationStatus>(CommunicationStatus),
-];
-
-const optionsForSource = (
-  sourceValues: readonly SourceValues[],
-  model: string,
-  field: string,
-  allLabel: string,
-): SelectOption<string>[] => {
-  const source = sourceValues.find((entry) => entry.model === model && entry.field === field);
-  const items = (source?.options ?? []).map((option) => ({
-    value: String(option.value),
-    label: option.label ?? String(option.value),
-  }));
-  return [{ value: '', label: allLabel }, ...items];
 };
 
 const communicationLogColumns = [
@@ -118,22 +92,35 @@ export type CommunicationLogTableProps = {
 };
 
 export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) => {
-  const [channel, setChannel] = useState<CommunicationChannel | ''>('');
-  const [status, setStatus] = useState<CommunicationStatus | ''>('');
+  const [channel, setChannel] = useState('');
+  const [status, setStatus] = useState('');
   const [templateSlug, setTemplateSlug] = useState('');
   const [componentSlug, setComponentSlug] = useState('');
 
+  const capabilities = useMemo(
+    () => queryCapabilitiesFromOpenApi(queries.operationId),
+    [queries.operationId],
+  );
+  const channelFilterOptions = useMemo(
+    () => enumFilterSelectOptions(capabilities, 'channel', 'All channels'),
+    [capabilities],
+  );
+  const statusFilterOptions = useMemo(
+    () => enumFilterSelectOptions(capabilities, 'status', 'All statuses'),
+    [capabilities],
+  );
+
   const { query, pagination, search, setSearch, setFilter } = usePaginatedData(queries.list, {
-    config: queryCapabilitiesFromOpenApi(queries.operationId),
+    config: capabilities,
   });
   const searchFor = useDebouncedCallback(setSearch);
 
-  const handleChannelChange = (next: CommunicationChannel | '') => {
+  const handleChannelChange = (next: string) => {
     setChannel(next);
     setFilter('channel', next ? { operator: 'equals', value: next } : null);
   };
 
-  const handleStatusChange = (next: CommunicationStatus | '') => {
+  const handleStatusChange = (next: string) => {
     setStatus(next);
     setFilter('status', next ? { operator: 'equals', value: next } : null);
   };
@@ -174,16 +161,15 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
           value={status}
           onChange={handleStatusChange}
         />
-        <Skeleton query={{ ...queries.readLens, staleTime: Number.POSITIVE_INFINITY }}>
-          {(lens) => (
+        <Skeleton query={{ ...queries.lensSources, staleTime: Number.POSITIVE_INFINITY }}>
+          {(sources) => (
             <>
               <Select
                 aria-label="Filter by template"
-                disabled={!lens}
-                options={optionsForSource(
-                  lens?.sourceValues ?? [],
-                  'EmailTemplate',
-                  'slug',
+                disabled={!sources}
+                options={sourceFilterSelectOptions(
+                  sources?.data,
+                  'emailTemplate.slug',
                   'All templates',
                 )}
                 value={templateSlug}
@@ -191,11 +177,10 @@ export const CommunicationLogTable = ({ queries }: CommunicationLogTableProps) =
               />
               <Select
                 aria-label="Filter by component"
-                disabled={!lens}
-                options={optionsForSource(
-                  lens?.sourceValues ?? [],
-                  'EmailComponent',
-                  'slug',
+                disabled={!sources}
+                options={sourceFilterSelectOptions(
+                  sources?.data,
+                  'componentVersions.emailComponent.slug',
                   'All components',
                 )}
                 value={componentSlug}

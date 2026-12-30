@@ -907,7 +907,8 @@ const { search, setSearch, orderBy, toggleOrderBy, query } = useListSearchFilter
 
 **Benefits:**
 - Single source of truth — searchable/orderable fields + enum values come from the OpenAPI spec (generated from the `filterLens`), no hand-maintained field lists
-- Frontend stays in sync with the API automatically; `fieldsFromOpenApiOperation` reads the typed schema (no `x-*` extensions)
+- Frontend stays in sync with the API automatically; `fieldsFromOpenApiOperation` reads the typed schema (no `x-*` extensions), and `enumFilterSelectOptions` (`packages/ui/src/lib/listFilterOptions.ts`) turns `enumFilters` straight into `<Select>` options without importing DB enums
+- For DB-backed dropdown options (sourced relations declared on `filterLens`), derive a paired `readLensSourcesRoute(listRoute)` (`apps/api/src/lib/routeTemplates/readLensSources.ts`) returning typed `sourceValuesResponseSchema` (`SourceValues[]`) via `fetchRouteLensSources(c, { bindings })` (`apps/api/src/lib/prisma/fetchRouteLensSources.ts`, automatically intersecting every sourced model with `fetchAdmittedRecordsWhere`). Join the returned `SourceValues[]` onto the SDK's `searchableFields` via `sourceFilterSelectOptions` (`packages/ui/src/lib/listFilterOptions.ts`). Keep `readLens` (`lensResponseSchema`: `{ source, sourceValues, decoration }`) for authoring lenses (`segment`, `emailTemplate`) whose lens shape itself is narrowed at runtime.
 
 ---
 

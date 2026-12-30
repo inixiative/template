@@ -22,7 +22,6 @@ import {
   createSpaceUser,
   createUser,
 } from '@template/db/test';
-import { communicationLogRouter } from '#/modules/communicationLog';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
@@ -33,7 +32,6 @@ import { get, parseSuccessBody } from '#tests/utils/request';
 
 const mount: MountFn[] = [
   (app) => {
-    app.route('/api/v1/communicationLog', communicationLogRouter);
     app.route('/api/v1/me', meRouter);
     app.route('/api/v1/organization', organizationRouter);
     app.route('/api/v1/organizationUser', organizationUserRouter);
@@ -42,14 +40,17 @@ const mount: MountFn[] = [
   },
 ];
 
-type LensBody = {
-  sourceValues: { model: string; field: string; options: { value: string; label?: string }[] }[];
-};
+type SourceValuesBody = {
+  path: string;
+  model: string;
+  field: string;
+  options: { value: string; label?: string }[];
+}[];
 
-const optionsOf = (lens: LensBody, model: string) =>
-  lens.sourceValues.find((entry) => entry.model === model && entry.field === 'slug')?.options ?? [];
+const optionsOf = (sources: SourceValuesBody, model: string) =>
+  sources.find((entry) => entry.model === model && entry.field === 'slug')?.options ?? [];
 
-describe('owner-scoped communicationLog routes and query-scoped readLens', () => {
+describe('owner-scoped communicationLog routes and derived readLensSources', () => {
   let org: Organization;
   let space: Space;
   let ownerUser: User;
@@ -173,33 +174,14 @@ describe('owner-scoped communicationLog routes and query-scoped readLens', () =>
     ]);
   });
 
-  it('enforces operate on tenant outboxes, member privacy, polymorphic query validation, and platform superadmin gating', async () => {
+  it('enforces operate on tenant outboxes, member privacy, and identical submodelPermission on readLensSources', async () => {
     const anonFetch = createTestApp({ mount }).fetch;
     const viewerFetch = fetchAs(viewerUser, [viewerOrgUser], [viewerSpaceUser]);
     const adminFetch = fetchAs(adminUser, [adminOrgUser]);
     const ownerFetch = fetchAs(ownerUser, [ownerOrgUser]);
     const outsiderFetch = fetchAs(outsiderUser);
 
-    expect(
-      (await anonFetch(get('/api/v1/communicationLog/readLens?ownerModel=platform'))).status,
-    ).toBe(401);
-    expect(
-      (await ownerFetch(get('/api/v1/communicationLog/readLens?ownerModel=Organization'))).status,
-    ).toBe(422);
-    expect(
-      (
-        await ownerFetch(
-          get(`/api/v1/communicationLog/readLens?ownerModel=platform&organizationId=${org.id}`),
-        )
-      ).status,
-    ).toBe(422);
-    expect(
-      (await ownerFetch(get('/api/v1/communicationLog/readLens?ownerModel=platform'))).status,
-    ).toBe(403);
-    expect(
-      (await ownerFetch(get('/api/v1/communicationLog/readLens?ownerModel=admin'))).status,
-    ).toBe(403);
-
+    expect((await anonFetch(get('/api/v1/me/communicationLog/readLensSources'))).status).toBe(401);
     expect(
       (await viewerFetch(get(`/api/v1/organization/${org.id}/communicationLogs`))).status,
     ).toBe(403);
@@ -226,24 +208,19 @@ describe('owner-scoped communicationLog routes and query-scoped readLens', () =>
       (await outsiderFetch(get(`/api/v1/organization/${org.id}/communicationLogs`))).status,
     ).toBe(403);
     expect(
-      (
-        await viewerFetch(
-          get(`/api/v1/communicationLog/readLens?ownerModel=Organization&organizationId=${org.id}`),
-        )
-      ).status,
+      (await viewerFetch(get(`/api/v1/organization/${org.id}/communicationLog/readLensSources`)))
+        .status,
     ).toBe(403);
     expect(
       (
         await adminFetch(
-          get(
-            `/api/v1/communicationLog/readLens?ownerModel=OrganizationUser&organizationId=${org.id}&userId=${memberUser.id}`,
-          ),
+          get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLensSources`),
         )
       ).status,
     ).toBe(403);
   });
 
-  it('filters by channel, template, and component, and scopes readLens sources to the owner cascade', async () => {
+  it('filters by channel, template, and component, and scopes readLensSources to the owner cascade', async () => {
     const { entity: defaultTemplate } = await createEmailTemplate({
       ownerModel: 'default',
       name: 'Platform Welcome',
@@ -329,28 +306,28 @@ describe('owner-scoped communicationLog routes and query-scoped readLens', () =>
     );
     expect((await parseSuccessBody<unknown[]>(secretSearch)).data).toEqual([]);
 
-    const orgLensRes = await memberFetch(
-      get(`/api/v1/communicationLog/readLens?ownerModel=Organization&organizationId=${org.id}`),
+    const orgSourcesRes = await memberFetch(
+      get(`/api/v1/organization/${org.id}/communicationLog/readLensSources`),
     );
-    expect(orgLensRes.status).toBe(200);
-    const { data: orgLens } = await parseSuccessBody<LensBody>(orgLensRes);
-    const orgTemplateSlugs = optionsOf(orgLens, 'EmailTemplate').map(({ value }) => value);
-    const orgComponentSlugs = optionsOf(orgLens, 'EmailComponent').map(({ value }) => value);
+    expect(orgSourcesRes.status).toBe(200);
+    const { data: orgSources } = await parseSuccessBody<SourceValuesBody>(orgSourcesRes);
+    const orgTemplateSlugs = optionsOf(orgSources, 'EmailTemplate').map(({ value }) => value);
+    const orgComponentSlugs = optionsOf(orgSources, 'EmailComponent').map(({ value }) => value);
     expect(orgTemplateSlugs).toContain(defaultTemplate.slug);
     expect(orgTemplateSlugs).toContain(orgTemplate.slug);
     expect(orgTemplateSlugs).not.toContain(memberTemplate.slug);
     expect(orgComponentSlugs).toContain(orgComponent.slug);
     expect(orgComponentSlugs).not.toContain(memberComponent.slug);
 
-    const memberLensRes = await memberFetch(
-      get(
-        `/api/v1/communicationLog/readLens?ownerModel=OrganizationUser&organizationId=${org.id}&userId=${memberUser.id}`,
-      ),
+    const memberSourcesRes = await memberFetch(
+      get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLensSources`),
     );
-    expect(memberLensRes.status).toBe(200);
-    const { data: memberLens } = await parseSuccessBody<LensBody>(memberLensRes);
-    const memberTemplateSlugs = optionsOf(memberLens, 'EmailTemplate').map(({ value }) => value);
-    const memberComponentSlugs = optionsOf(memberLens, 'EmailComponent').map(({ value }) => value);
+    expect(memberSourcesRes.status).toBe(200);
+    const { data: memberSources } = await parseSuccessBody<SourceValuesBody>(memberSourcesRes);
+    const memberTemplateSlugs = optionsOf(memberSources, 'EmailTemplate').map(({ value }) => value);
+    const memberComponentSlugs = optionsOf(memberSources, 'EmailComponent').map(
+      ({ value }) => value,
+    );
     expect(memberTemplateSlugs).toContain(defaultTemplate.slug);
     expect(memberTemplateSlugs).toContain(memberTemplate.slug);
     expect(memberTemplateSlugs).not.toContain(orgTemplate.slug);
@@ -358,7 +335,7 @@ describe('owner-scoped communicationLog routes and query-scoped readLens', () =>
     expect(memberComponentSlugs).not.toContain(orgComponent.slug);
   });
 
-  it('never leaks private User-tier or OrganizationUser-tier sourceValues to org/space owners on member readLens', async () => {
+  it('never leaks private User-tier or OrganizationUser-tier sourceValues to org/space owners on member readLensSources', async () => {
     const { entity: privateUserTemplate } = await createEmailTemplate({
       ownerModel: 'User',
       userId: memberUser.id,
@@ -401,15 +378,15 @@ describe('owner-scoped communicationLog routes and query-scoped readLens', () =>
     );
 
     const orgOwnerFetch = fetchAs(ownerUser, [ownerOrgUser]);
-    const orgOwnerLensRes = await orgOwnerFetch(
-      get(
-        `/api/v1/communicationLog/readLens?ownerModel=OrganizationUser&organizationId=${org.id}&userId=${memberUser.id}`,
-      ),
+    const orgOwnerSourcesRes = await orgOwnerFetch(
+      get(`/api/v1/organizationUser/${memberOrgUser.id}/communicationLog/readLensSources`),
     );
-    expect(orgOwnerLensRes.status).toBe(200);
-    const { data: orgOwnerLens } = await parseSuccessBody<LensBody>(orgOwnerLensRes);
-    const orgOwnerTplSlugs = optionsOf(orgOwnerLens, 'EmailTemplate').map(({ value }) => value);
-    const orgOwnerCompSlugs = optionsOf(orgOwnerLens, 'EmailComponent').map(({ value }) => value);
+    expect(orgOwnerSourcesRes.status).toBe(200);
+    const { data: orgOwnerSources } = await parseSuccessBody<SourceValuesBody>(orgOwnerSourcesRes);
+    const orgOwnerTplSlugs = optionsOf(orgOwnerSources, 'EmailTemplate').map(({ value }) => value);
+    const orgOwnerCompSlugs = optionsOf(orgOwnerSources, 'EmailComponent').map(
+      ({ value }) => value,
+    );
     expect(orgOwnerTplSlugs).toContain(orgUserTemplate.slug);
     expect(orgOwnerTplSlugs).not.toContain(privateUserTemplate.slug);
     expect(orgOwnerCompSlugs).not.toContain(privateUserComponent.slug);
@@ -419,14 +396,15 @@ describe('owner-scoped communicationLog routes and query-scoped readLens', () =>
       [spaceOwnerOrgSetup.entity],
       [spaceOwnerSpaceSetup.entity],
     );
-    const spaceOwnerLensRes = await spaceOwnerFetch(
-      get(
-        `/api/v1/communicationLog/readLens?ownerModel=SpaceUser&organizationId=${org.id}&spaceId=${space.id}&userId=${memberUser.id}`,
-      ),
+    const spaceOwnerSourcesRes = await spaceOwnerFetch(
+      get(`/api/v1/spaceUser/${memberSpaceUser.id}/communicationLog/readLensSources`),
     );
-    expect(spaceOwnerLensRes.status).toBe(200);
-    const { data: spaceOwnerLens } = await parseSuccessBody<LensBody>(spaceOwnerLensRes);
-    const spaceOwnerTplSlugs = optionsOf(spaceOwnerLens, 'EmailTemplate').map(({ value }) => value);
+    expect(spaceOwnerSourcesRes.status).toBe(200);
+    const { data: spaceOwnerSources } =
+      await parseSuccessBody<SourceValuesBody>(spaceOwnerSourcesRes);
+    const spaceOwnerTplSlugs = optionsOf(spaceOwnerSources, 'EmailTemplate').map(
+      ({ value }) => value,
+    );
     expect(spaceOwnerTplSlugs).toContain(spaceUserTemplate.slug);
     expect(spaceOwnerTplSlugs).not.toContain(orgUserTemplate.slug);
     expect(spaceOwnerTplSlugs).not.toContain(privateUserTemplate.slug);

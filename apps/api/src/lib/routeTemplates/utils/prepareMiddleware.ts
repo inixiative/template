@@ -24,6 +24,13 @@ const filterLensSetter =
     await next();
   };
 
+const sourcesLensSetter =
+  (sourcesLens: LensNarrowing): MiddlewareHandler =>
+  async (c, next) => {
+    c.set('sourcesLens', sourcesLens);
+    await next();
+  };
+
 const routeArgsSetter =
   (routeArgs: ResolvedRouteArgs): MiddlewareHandler =>
   async (c, next) => {
@@ -39,6 +46,7 @@ export const prepareMiddleware = (routeArgs: ResolvedRouteArgs): MiddlewareHandl
     rateLimits = [],
     middleware,
     filterLens,
+    sourcesLens,
     includeDeleted = false,
     forbid,
   } = routeArgs;
@@ -46,6 +54,7 @@ export const prepareMiddleware = (routeArgs: ResolvedRouteArgs): MiddlewareHandl
   const forbidMiddleware = forbid ? [makeForbidMiddleware(forbid)] : [];
   const resourceMiddleware = hasId ? [resourceContextMiddleware()] : [];
   const filterMiddleware = filterLens ? [filterLensSetter(filterLens)] : [];
+  const sourcesMiddleware = sourcesLens ? [sourcesLensSetter(sourcesLens)] : [];
   const deletedMiddleware = includeDeleted ? [includeDeletedMiddleware()] : [];
   return [
     ...(model === Modules.me ? [meResourceMiddleware] : []),
@@ -55,6 +64,7 @@ export const prepareMiddleware = (routeArgs: ResolvedRouteArgs): MiddlewareHandl
     ...deletedMiddleware,
     ...resourceMiddleware,
     ...filterMiddleware,
+    ...sourcesMiddleware,
     ...routeAuthorizationMiddleware(routeArgs),
     ...routeTwoFactorMiddleware(routeArgs),
     ...middlewareArray,

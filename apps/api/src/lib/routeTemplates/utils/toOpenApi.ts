@@ -47,6 +47,7 @@ const BUILDER_ONLY_MAP = {
   internal: true,
   version: true,
   filterLens: true,
+  sourcesLens: true,
   includeDeleted: true,
   forbid: true,
   rateLimits: true,

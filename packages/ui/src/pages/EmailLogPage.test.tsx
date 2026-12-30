@@ -13,8 +13,8 @@ import {
 } from '@template/db/generated/client/enums';
 import { buildCommunicationLog } from '@template/db/test';
 import type {
+  AdminCommunicationLogReadLensSourcesResponse,
   AdminCommunicationLogReadManyResponse,
-  CommunicationLogReadLensResponse,
 } from '@template/sdk';
 import { EmailLogPage } from '@template/ui/pages/EmailLogPage';
 import { buildActor } from '@template/ui/test/buildActor';
@@ -47,22 +47,23 @@ const buildFailedLog = async (): Promise<AdminCommunicationLogReadManyResponse['
   ]) as AdminCommunicationLogReadManyResponse['data'][number];
 };
 
-const sampleLens: CommunicationLogReadLensResponse['data'] = {
-  source: { maps: {}, mapName: 'prisma', model: 'CommunicationLog' },
-  sourceValues: [
-    {
-      model: 'EmailTemplate',
-      field: 'slug',
-      options: [{ value: TEMPLATE_SLUG, label: 'Password Reset' }],
-    },
-    {
-      model: 'EmailComponent',
-      field: 'slug',
-      options: [{ value: COMPONENT_SLUG }],
-    },
-  ],
-  decoration: { facets: [] },
-};
+const sampleSources: AdminCommunicationLogReadLensSourcesResponse['data'] = [
+  {
+    path: 'CommunicationLog.emailTemplate',
+    mapName: 'prisma',
+    model: 'EmailTemplate',
+    field: 'slug',
+    label: 'name',
+    options: [{ value: TEMPLATE_SLUG, label: 'Password Reset' }],
+  },
+  {
+    path: 'CommunicationLog.componentVersions.emailComponent',
+    mapName: 'prisma',
+    model: 'EmailComponent',
+    field: 'slug',
+    options: [{ value: COMPONENT_SLUG }],
+  },
+];
 
 const run = async (
   page: ReactElement,
@@ -82,8 +83,8 @@ const run = async (
             paginatedBody([failed], { pageSize: 20, total: 41 }),
           );
         },
-        'GET /api/v1/communicationLog/readLens': () =>
-          jsonResponse<CommunicationLogReadLensResponse>({ data: sampleLens }),
+        'GET /api/admin/communicationLog/readLensSources': () =>
+          jsonResponse<AdminCommunicationLogReadLensSourcesResponse>({ data: sampleSources }),
       },
     },
     () => check(requests, failed.sendKey),

@@ -40,7 +40,12 @@ const pickedForeignKeys = (lens: Lens | LensNarrowing): string[] => {
 };
 
 /** Refuses, while the app boots, a list lens that is invalid, picks a foreign key, or shows a related row's id without a source. */
-export const validateRouteFilterLens = ({ operationId, filterLens }: ResolvedRouteArgs): void => {
+export const validateRouteFilterLens = ({
+  operationId,
+  filterLens,
+  sourcesLens,
+}: ResolvedRouteArgs): void => {
+  if (sourcesLens) assertValidNarrowing(sourcesLens);
   if (!filterLens) return;
   assertValidNarrowing(filterLens);
 
