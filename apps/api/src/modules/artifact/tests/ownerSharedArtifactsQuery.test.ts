@@ -16,7 +16,7 @@ import { app } from '#/app';
 import { createUserJwt } from '#tests/utils/createUserJwt';
 import { parseSuccessBody } from '#tests/utils/request';
 
-describe('"shared with" lists answer with the grants to their own owner', () => {
+describe('"shared with" artifact lists answer with the artifacts granted to their own owner', () => {
   let organization: Organization;
   let space: Space;
   let grantor: User;
@@ -24,6 +24,7 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
   let admin: User;
   let spaceMember: User;
   let outsider: User;
+  let superadmin: User;
   let paths: Record<'me' | 'organization' | 'space' | 'organizationUser' | 'spaceUser', string>;
 
   const share = async (
@@ -36,6 +37,7 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
       userId: grantor.id,
     });
     await createArtifactPermission({ ...grantee, artifactId: artifact.id, role: 'viewer' });
+    return artifact;
   };
 
   const shareWithCustomer = async (
@@ -57,12 +59,12 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
   };
 
   const sharedWith = async (caller: User, path: string) => {
-    const response = await app.request(`/api/v1${path}/artifactPermissions`, {
+    const response = await app.request(`/api/v1${path}/artifacts/shared`, {
       headers: { authorization: (await createUserJwt(caller)).authorization },
     });
     if (!response.ok) return response.status;
-    const { data } = await parseSuccessBody<{ artifact: { name: string } }[]>(response);
-    return data.map(({ artifact }) => artifact.name).sort();
+    const { data } = await parseSuccessBody<{ name: string }[]>(response);
+    return data.map(({ name }) => name).sort();
   };
 
   beforeEach(async () => {
@@ -71,6 +73,7 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
     ({ entity: space } = await createSpace({}, { organization }));
     ({ entity: grantor } = await createUser());
     ({ entity: outsider } = await createUser());
+    ({ entity: superadmin } = await createUser({ platformRole: 'superadmin' }));
     admin = (await createOrganizationUser({ role: 'admin' }, { organization })).context.user;
     const seat = await createOrganizationUser({ role: 'member' }, { organization });
     spaceMember = seat.context.user;
@@ -90,7 +93,16 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
     const granteeOrganizationId = organization.id;
     const granteeSpaceId = space.id;
     await share('user', { granteeModel: 'User', granteeUserId });
-    await share('organization', { granteeModel: 'Organization', granteeOrganizationId });
+    const sharedOrgArtifact = await share('organization', {
+      granteeModel: 'Organization',
+      granteeOrganizationId,
+    });
+    await createArtifactPermission({
+      artifactId: sharedOrgArtifact.id,
+      granteeModel: 'User',
+      granteeUserId: outsider.id,
+      role: 'viewer',
+    });
     await share('space', { granteeModel: 'Space', granteeSpaceId });
     await share('organizationUser', {
       granteeModel: 'OrganizationUser',
@@ -141,6 +153,31 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
     expect(await sharedWith(spaceMember, paths.spaceUser)).toEqual(['spaceUser']);
   });
 
+  it('includes only the anchor’s own active artifactPermissions and never another grantee’s', async () => {
+    const response = await app.request(`/api/v1${paths.organization}/artifacts/shared`, {
+      headers: { authorization: (await createUserJwt(admin)).authorization },
+    });
+    expect(response.status).toBe(200);
+    const { data } =
+      await parseSuccessBody<
+        {
+          name: string;
+          artifactPermissions: { granteeModel: string; granteeUserId: string | null }[];
+        }[]
+      >(response);
+    const orgRow = data.find(({ name }) => name === 'organization');
+    expect(orgRow?.artifactPermissions).toHaveLength(1);
+    expect(orgRow?.artifactPermissions[0]?.granteeModel).toBe('Organization');
+    expect(orgRow?.artifactPermissions[0]?.granteeUserId).toBeNull();
+  });
+
+  it('a superadmin reading an organization’s shared list sees only artifacts shared with that organization', async () => {
+    expect(await sharedWith(superadmin, paths.organization)).toEqual([
+      'organization',
+      'organization as customer',
+    ]);
+  });
+
   it('an organization admin with no space seat reads only the organization’s list', async () => {
     expect(await sharedWith(admin, paths.organization)).toHaveLength(2);
     expect(await sharedWith(admin, paths.space)).toBe(403);
@@ -148,8 +185,8 @@ describe('"shared with" lists answer with the grants to their own owner', () => 
     expect(await sharedWith(admin, paths.spaceUser)).toBe(403);
   });
 
-  it('an outsider reads none of them', async () => {
-    expect(await sharedWith(outsider, paths.me)).toEqual([]);
+  it('an outsider sees only their own personal shares and gets 403 on every tenant list', async () => {
+    expect(await sharedWith(outsider, paths.me)).toEqual(['organization']);
     for (const path of [paths.organization, paths.space, paths.organizationUser, paths.spaceUser])
       expect(await sharedWith(outsider, path)).toBe(403);
   });

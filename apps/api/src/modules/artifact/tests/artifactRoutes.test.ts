@@ -812,7 +812,7 @@ describe('artifact routes', () => {
     expect(flat.data.map((artifact) => artifact.id)).toContain(drafts.id);
   });
 
-  it('organizationUser/artifactPermissions stays private to the member; child permissions never shift across filtered neighbors; deletedAt filter is rejected', async () => {
+  it('organizationUser/artifacts/shared stays private to the member; child permissions never shift across filtered neighbors; deletedAt filter is rejected', async () => {
     const secret = await createFolder(outsiderFetch, '/api/v1/me/artifacts', {
       name: 'confidential',
     });
@@ -828,13 +828,13 @@ describe('artifact routes', () => {
     );
     expect(share.data.id).toBeDefined();
     expect(
-      (await adminFetch(get(`/api/v1/organizationUser/${memberMembership.id}/artifactPermissions`)))
+      (await adminFetch(get(`/api/v1/organizationUser/${memberMembership.id}/artifacts/shared`)))
         .status,
     ).toBe(403);
-    const asMember = await parseSuccessBody<{ id: string; artifact: Artifact }[]>(
-      await memberFetch(get(`/api/v1/organizationUser/${memberMembership.id}/artifactPermissions`)),
+    const asMember = await parseSuccessBody<Artifact[]>(
+      await memberFetch(get(`/api/v1/organizationUser/${memberMembership.id}/artifacts/shared`)),
     );
-    expect(asMember.data.map((row) => row.artifact.id)).toContain(secret.id);
+    expect(asMember.data.map((row) => row.id)).toContain(secret.id);
 
     // Post-filter index shift regression: [unreadable, manageable, viewerOnly]
     const unreadable = await createFolder(
@@ -885,7 +885,7 @@ describe('artifact routes', () => {
     expect(byId.get(viewerOnly.id)!.artifactPermissions).toEqual([]);
 
     expect(
-      (await memberFetch(get('/api/v1/me/artifactPermissions?searchFields[deletedAt][not]=null')))
+      (await memberFetch(get('/api/v1/me/artifacts/shared?searchFields[deletedAt][not]=null')))
         .status,
     ).toBe(400);
     expect(
