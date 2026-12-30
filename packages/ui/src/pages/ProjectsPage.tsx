@@ -18,7 +18,7 @@ import {
   Pagination,
 } from '@template/ui/components/primitives';
 import { CreateProjectModal } from '@template/ui/components/projects/CreateProjectModal';
-import { useHasTenantMembership, usePaginatedData } from '@template/ui/hooks';
+import { useHasTenantMembership, usePaginatedData, usePermissions } from '@template/ui/hooks';
 import {
   authenticatedContextToMembershipOwnerModel,
   authenticatedContextToOwnerColumns,
@@ -31,7 +31,7 @@ import {
   type ProjectRecord,
   projectContextQueries,
 } from '@template/ui/lib/projectContextQueries';
-import { useAppStore } from '@template/ui/store';
+import { EDITOR_DRAFT, useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useMemo, useState } from 'react';
 
@@ -58,6 +58,8 @@ const ProjectOwnerSection = ({
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const { ownerKey } = usePermissions('project', undefined, ownerModel);
+
   const queries = useMemo(
     () => projectContextQueries(context, { ownerModel }),
     [context, ownerModel],
@@ -81,6 +83,7 @@ const ProjectOwnerSection = ({
   const createMutation = useMutation({
     mutationFn: (body: ProjectCreateBody) => queries.create.mutationFn({ body }),
     onSuccess: () => {
+      useAppStore.getState().editors.project.remove({ ownerKey, id: EDITOR_DRAFT });
       setCreateError(null);
       setCreateOpen(false);
       void queryClient.invalidateQueries({ queryKey: queries.readMany.queryKey });
@@ -143,6 +146,7 @@ const ProjectOwnerSection = ({
 
       {isCreateOpen ? (
         <CreateProjectModal
+          ownerKey={ownerKey}
           scopeLabel={title}
           isPending={createMutation.isPending}
           errorMessage={createError}

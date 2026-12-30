@@ -4,10 +4,19 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { Button, Input, Label, Modal } from '@template/ui/components';
-import { memo, useState } from 'react';
+import { EditorControls, Input, Label, Modal, Select } from '@template/ui/components';
+import { useEditor } from '@template/ui/hooks/useEditor';
+import { tenantContextToKey } from '@template/ui/lib/tenantContext';
+import {
+  type EditorKeyOf,
+  editorEmptyDraft,
+  inviteUserDraftKey,
+  useAppStore,
+} from '@template/ui/store';
+import { memo, useMemo } from 'react';
 
 type InviteUserModalProps = {
+  draftKey?: EditorKeyOf<'inquiry'>;
   onClose: () => void;
   onSubmit: (email: string, role: string) => void;
   isSaving: boolean;
@@ -17,19 +26,38 @@ type InviteUserModalProps = {
 
 export const InviteUserModal = memo(
   ({
+    draftKey,
     onClose,
     onSubmit,
     isSaving,
     title = 'Invite User',
     roles = ['member', 'admin', 'owner'],
   }: InviteUserModalProps) => {
-    const [email, setEmail] = useState('');
-    const [role, setRole] = useState(roles.includes('member') ? 'member' : (roles[0] ?? 'member'));
+    const authUserId = useAppStore((state) => state.auth.user?.id ?? null);
+    const context = useAppStore((state) => state.tenant.context);
+    const defaultRole = roles.includes('member') ? 'member' : (roles[0] ?? 'member');
+    const resolvedKey = draftKey ?? inviteUserDraftKey(tenantContextToKey(context, authUserId));
+    const baseline = useMemo(
+      () =>
+        editorEmptyDraft('inquiry', 'inviteOrganizationUser', {
+          content: { role: defaultRole },
+        }),
+      [defaultRole],
+    );
+    const editor = useEditor('inquiry', resolvedKey, baseline);
 
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
+    const email = editor.value.targetEmail ?? '';
+    const rawRole = ((editor.value.content ?? {}) as { role?: string }).role;
+    const role = rawRole && roles.includes(rawRole) ? rawRole : defaultRole;
+    const roleOptions = useMemo(
+      () => roles.map((roleOption) => ({ value: roleOption, label: roleOption })),
+      [roles],
+    );
+
+    const handleSubmit = (event: React.FormEvent) => {
+      event.preventDefault();
       if (email.trim()) {
-        onSubmit(email.trim(), role);
+        onSubmit(email, role);
       }
     };
 
@@ -41,10 +69,9 @@ export const InviteUserModal = memo(
             <Input
               id="user-email"
               type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
               placeholder="user@example.com"
               autoFocus
+              {...editor.textField('targetEmail')}
             />
             <p className="text-xs text-muted-foreground">
               An invitation will be sent to this email address
@@ -53,28 +80,24 @@ export const InviteUserModal = memo(
 
           <div className="space-y-2">
             <Label htmlFor="user-role">Role</Label>
-            <select
+            <Select
               id="user-role"
               value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => editor.update({ content: { role: next } }, { commit: true })}
+              options={roleOptions}
+            />
           </div>
 
-          <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!email.trim() || isSaving}>
-              Send Invitation
-            </Button>
-          </div>
+          <EditorControls
+            editor={editor}
+            showReset={false}
+            submitLabel="Send Invitation"
+            submittingLabel="Sending…"
+            isPending={isSaving}
+            canSave={Boolean(email.trim())}
+            onCancel={onClose}
+            className="pt-4"
+          />
         </form>
       </Modal>
     );

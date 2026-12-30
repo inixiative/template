@@ -10,6 +10,7 @@ import type {
   EditorKeyOf,
   EditorName,
   EditorPartyOf,
+  EditorRequiresParty,
 } from '@template/ui/store/editors/registry';
 
 export type {
@@ -28,12 +29,13 @@ export type {
 } from '@template/ui/store/editors/registry';
 export type { EditorKey, EditorKeyOf, EditorName };
 
-export type EditorEntry<T extends object, P extends string = string> = {
-  key: EditorKey<P>;
+export type EditorEntry<T extends object, P extends string = string, R extends boolean = false> = {
+  key: EditorKey<P, R>;
   versions: readonly T[];
   index: number;
   savedIndex: number | null;
   baseline: T;
+  staleBaseline?: T;
   versionStartedAt: number;
   isDirty: boolean;
 };
@@ -53,19 +55,24 @@ export type EditorSliceOptions = {
   secretFields?: readonly string[];
 };
 
-export type EditorNamespace<T extends object, P extends string = string> = {
-  records: Readonly<Record<string, EditorEntry<T, P>>>;
-  update: (key: EditorKey<P>, patch: Partial<T>, options?: EditorUpdateOptions<T>) => void;
-  undo: (key: EditorKey<P>) => void;
-  redo: (key: EditorKey<P>) => void;
-  reset: (key: EditorKey<P>, toIndex?: number) => void;
-  markSaved: (key: EditorKey<P>, saved: T, submitted?: T, now?: number) => void;
-  remove: (key: EditorKey<P>) => void;
+export type EditorNamespace<
+  T extends object,
+  P extends string = string,
+  R extends boolean = false,
+> = {
+  records: Readonly<Record<string, EditorEntry<T, P, R>>>;
+  update: (key: EditorKey<P, R>, patch: Partial<T>, options?: EditorUpdateOptions<T>) => void;
+  undo: (key: EditorKey<P, R>) => void;
+  redo: (key: EditorKey<P, R>) => void;
+  reset: (key: EditorKey<P, R>, toIndex?: number) => void;
+  markSaved: (key: EditorKey<P, R>, saved: T, submitted?: T, now?: number) => void;
+  syncBaseline: (key: EditorKey<P, R>, baseline: T) => void;
+  remove: (key: EditorKey<P, R>) => void;
   clear: () => void;
 };
 
 export type EditorsNamespaces = {
-  [K in EditorName]: EditorNamespace<EditorDraftOf<K>, EditorPartyOf<K>>;
+  [K in EditorName]: EditorNamespace<EditorDraftOf<K>, EditorPartyOf<K>, EditorRequiresParty<K>>;
 };
 
 export type EditorsSlice = {

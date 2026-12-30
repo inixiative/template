@@ -15,6 +15,7 @@ type ResolveVars = {
   inquiry: InquiryMeta;
   status: InquiryResolutionStatus;
   resolution?: Record<string, unknown>;
+  onSuccess?: () => void;
 };
 
 export const useResolveInquiryMutation = () => {
@@ -39,7 +40,8 @@ export const useResolveInquiryMutation = () => {
         },
       })),
     mutationOptions: {
-      onSuccess: async (_data, { inquiry, status }) => {
+      onSuccess: async (_data, { inquiry, status, onSuccess }) => {
+        onSuccess?.();
         await applyResolutionEffects(inquiry, status);
       },
     },

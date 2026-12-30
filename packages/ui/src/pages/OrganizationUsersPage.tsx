@@ -8,6 +8,7 @@
 import { Icon } from '@iconify/react';
 import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
+import { polymorphicAxis, polymorphicPartyKey } from '@template/db/registries/falsePolymorphism';
 import {
   type OrganizationReadManyUsersResponse,
   type OrganizationUserDeleteData,
@@ -35,7 +36,7 @@ import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryRecordForPermissionCheck } from '@template/ui/lib/inquiries/inquiryRecordForPermissionCheck';
-import { useAppStore } from '@template/ui/store';
+import { inviteUserDraftKey, useAppStore } from '@template/ui/store';
 
 type OrganizationUser = OrganizationReadManyUsersResponse['data'][number];
 
@@ -156,6 +157,12 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     },
   ];
 
+  const inviteOwnerKey = polymorphicPartyKey(polymorphicAxis('Inquiry', 'sourceModel'), {
+    sourceModel: 'Organization',
+    sourceOrganizationId: organizationId,
+  });
+  const inviteDraftKey = inviteOwnerKey ? inviteUserDraftKey(inviteOwnerKey) : undefined;
+
   const handleInvite = (email: string, role: string) => {
     inviteMutation.mutate(
       {
@@ -177,8 +184,15 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
             },
           }),
         optimisticItem: { type: 'inviteOrganizationUser', status: 'sent', targetEmail: email },
+        onSuccess: () => {
+          if (inviteDraftKey) useAppStore.getState().editors.inquiry.remove(inviteDraftKey);
+        },
       },
-      { onSuccess: () => setIsInviteModalOpen(false) },
+      {
+        onSuccess: () => {
+          setIsInviteModalOpen(false);
+        },
+      },
     );
   };
 
@@ -219,6 +233,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
 
       {isInviteModalOpen && (
         <InviteUserModal
+          draftKey={inviteDraftKey}
           onClose={() => setIsInviteModalOpen(false)}
           onSubmit={handleInvite}
           isSaving={inviteMutation.isPending}

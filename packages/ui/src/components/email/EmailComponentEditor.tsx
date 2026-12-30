@@ -7,6 +7,7 @@
 import { emailOwnerHasOptionalChildInheritance } from '@template/shared/email';
 import { EmailComponentRefs } from '@template/ui/components/email/EmailComponentRefs';
 import {
+  EMAIL_COMPONENT_FIELDS,
   EmailEditorControls,
   emailEditorMode,
 } from '@template/ui/components/email/EmailEditorControls';
@@ -14,8 +15,8 @@ import { EmailEditorHeader } from '@template/ui/components/email/EmailEditorHead
 import { EMAIL_MJML_TEXTAREA_CLASS } from '@template/ui/components/email/EmailEditorLayout';
 import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
 import { Badge, Checkbox, Input, Label, SlugInput } from '@template/ui/components/primitives';
-import { useEditor } from '@template/ui/hooks/useEditor';
-import { usePermissions } from '@template/ui/hooks/usePermissions';
+import { type UseEditorResult, useEditor } from '@template/ui/hooks/useEditor';
+import { type ModelPermissions, usePermissions } from '@template/ui/hooks/usePermissions';
 import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
 import type { EmailComponentRecord } from '@template/ui/lib/email/emailComponentQueries';
 import { EDITOR_DRAFT, type EditorDraftOf, type EditorKeyOf } from '@template/ui/store';
@@ -23,16 +24,6 @@ import { pick } from 'es-toolkit';
 import { useMemo, useState } from 'react';
 
 type ComponentDraft = EditorDraftOf<'emailComponent'>;
-
-const EMPTY_COMPONENT: ComponentDraft = {
-  slug: '',
-  locale: 'en',
-  mjml: '<mj-section>\n  <mj-column>\n    <mj-text>Reusable section</mj-text>\n  </mj-column>\n</mj-section>',
-  inheritToSpaces: true,
-};
-
-const toDraft = (component?: EmailComponentRecord): ComponentDraft =>
-  component ? pick(component, ['slug', 'locale', 'mjml', 'inheritToSpaces']) : EMPTY_COMPONENT;
 
 export type EmailComponentEditorProps = {
   component?: EmailComponentRecord;
@@ -42,22 +33,21 @@ export type EmailComponentEditorProps = {
   onCancelDraft?: () => void;
 };
 
-export const EmailComponentEditor = ({
+type EmailComponentEditorViewProps = EmailComponentEditorProps & {
+  permissions: ModelPermissions;
+  editor: UseEditorResult<ComponentDraft>;
+};
+
+const EmailComponentEditorView = ({
   component,
   ownerModel,
+  permissions,
+  editor,
   onCreated,
   onDeleted,
   onCancelDraft,
-}: EmailComponentEditorProps) => {
-  const permissions = usePermissions('emailComponent', component, ownerModel);
-  const { owner, ownerKey, isOwned, canCreate } = permissions;
-
-  const key = useMemo<EditorKeyOf<'emailComponent'>>(
-    () => ({ ownerKey, id: component?.id ?? EDITOR_DRAFT }),
-    [ownerKey, component?.id],
-  );
-  const baseline = useMemo(() => toDraft(component), [component]);
-  const editor = useEditor('emailComponent', key, baseline);
+}: EmailComponentEditorViewProps) => {
+  const { owner, isOwned, canCreate } = permissions;
 
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
@@ -161,3 +151,37 @@ export const EmailComponentEditor = ({
     </DetailPanel>
   );
 };
+
+const EmailComponentDraftEditor = (props: Omit<EmailComponentEditorProps, 'component'>) => {
+  const permissions = usePermissions('emailComponent', undefined, props.ownerModel);
+  const editor = useEditor('emailComponent', { ownerKey: permissions.ownerKey, id: EDITOR_DRAFT });
+  return <EmailComponentEditorView {...props} permissions={permissions} editor={editor} />;
+};
+
+const EmailComponentRecordEditor = ({
+  component,
+  ...props
+}: Omit<EmailComponentEditorProps, 'component'> & { component: EmailComponentRecord }) => {
+  const permissions = usePermissions('emailComponent', component, props.ownerModel);
+  const key = useMemo<EditorKeyOf<'emailComponent'>>(
+    () => ({ ownerKey: permissions.ownerKey, id: component.id }),
+    [permissions.ownerKey, component.id],
+  );
+  const baseline = useMemo(() => pick(component, EMAIL_COMPONENT_FIELDS), [component]);
+  const editor = useEditor('emailComponent', key, baseline);
+  return (
+    <EmailComponentEditorView
+      {...props}
+      component={component}
+      permissions={permissions}
+      editor={editor}
+    />
+  );
+};
+
+export const EmailComponentEditor = ({ component, ...props }: EmailComponentEditorProps) =>
+  component ? (
+    <EmailComponentRecordEditor {...props} component={component} />
+  ) : (
+    <EmailComponentDraftEditor {...props} />
+  );

@@ -23,8 +23,13 @@ const clearNamespace = <T extends object, P extends string>(
   isEmptyObject(namespace.records) ? namespace : { ...namespace, records: {} };
 
 export const createEditorsSlice: StateCreator<AppStore, [], [], EditorsSlice> = (set, get) => {
-  const namespaces = mapValues(EDITOR_REGISTRY, (_definition, name) =>
-    makeEditorSlice(name as EditorName, set, get),
+  const namespaces = mapValues(EDITOR_REGISTRY, (definition, name) =>
+    makeEditorSlice(
+      name as EditorName,
+      definition as (typeof EDITOR_REGISTRY)[EditorName],
+      set,
+      get,
+    ),
   ) as unknown as EditorsNamespaces;
 
   return {

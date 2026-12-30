@@ -6,32 +6,45 @@
  */
 import { sdk } from '@template/sdk';
 import {
-  Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  EditorControls,
+  Input,
+  Label,
   Page,
   Skeleton,
 } from '@template/ui/components';
 import { InquirySourceControls, InquiryStatusBadge } from '@template/ui/components/inquiries';
-import { useCanActOnInquiry, useCreateInquiryMutation } from '@template/ui/hooks';
+import { useCanActOnInquiry, useCreateInquiryMutation, useEditor } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { sentInquiryContextQueries } from '@template/ui/lib/inquiries/contextQueries';
 import {
   inquiryFiltersToSearchFields,
   isInquiryClosedOrExpired,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { useAppStore } from '@template/ui/store';
+import { tenantContextToKey } from '@template/ui/lib/tenantContext';
+import { EDITOR_DRAFT, editorEmptyDraft, useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useState } from 'react';
+import { useMemo } from 'react';
 
 export const SpaceTransferInquiryPage = () => {
+  const auth = useAppStore((state) => state.auth);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
-  const spaceId = context.space!.id;
+  const spaceId = context.space?.id ?? '';
   const organizationId = context.organization?.id ?? '';
 
-  const [targetOrgSlug, setTargetOrgSlug] = useState('');
+  const ownerKey = tenantContextToKey(context, auth.user?.id ?? null);
+  const key = {
+    ownerKey,
+    id: EDITOR_DRAFT,
+    party: 'source',
+    discriminator: { type: 'transferSpace' },
+  } as const;
+  const baseline = useMemo(() => editorEmptyDraft('inquiry', 'transferSpace'), []);
+  const editor = useEditor('inquiry', key, baseline);
+  const targetOrganizationSlug = editor.value.targetOrganizationSlug ?? '';
 
   const sentQuery = sentInquiryContextQueries(context, {
     query: { searchFields: inquiryFiltersToSearchFields({ types: ['transferSpace'] }) },
@@ -45,37 +58,31 @@ export const SpaceTransferInquiryPage = () => {
   );
 
   const handleSubmit = () => {
-    createMutation.mutate(
-      {
-        inquiry: {
-          type: 'transferSpace',
-          sourceOrganizationId: organizationId,
-          sourceSpaceId: spaceId,
-          targetOrganizationId: '',
-        },
-        call: () =>
-          apiMutation(sdk.space.inquiry.create)({
-            path: { id: spaceId },
-            body: {
-              type: 'transferSpace',
-              status: 'sent',
-              content: {},
-              targetModel: 'Organization',
-              targetOrganizationSlug: targetOrgSlug.trim(),
-            },
-          }),
-        optimisticItem: {
-          type: 'transferSpace',
-          status: 'sent',
-          targetOrganization: null,
-        },
+    createMutation.mutate({
+      inquiry: {
+        type: 'transferSpace',
+        sourceOrganizationId: organizationId,
+        sourceSpaceId: spaceId,
+        targetOrganizationId: '',
       },
-      {
-        onSuccess: () => {
-          setTargetOrgSlug('');
-        },
+      call: () =>
+        apiMutation(sdk.space.inquiry.create)({
+          path: { id: spaceId },
+          body: {
+            type: 'transferSpace',
+            status: 'sent',
+            content: {},
+            targetModel: 'Organization',
+            targetOrganizationSlug,
+          },
+        }),
+      optimisticItem: {
+        type: 'transferSpace',
+        status: 'sent',
+        targetOrganization: null,
       },
-    );
+      onSuccess: () => useAppStore.getState().editors.inquiry.remove(key),
+    });
   };
 
   return (
@@ -114,25 +121,25 @@ export const SpaceTransferInquiryPage = () => {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium" htmlFor="target-org-slug">
-                    Target organization slug
-                  </label>
-                  <input
+                  <Label htmlFor="target-org-slug">Target organization slug</Label>
+                  <Input
                     id="target-org-slug"
                     type="text"
-                    value={targetOrgSlug}
-                    onChange={(e) => setTargetOrgSlug(e.target.value)}
                     placeholder="organization-slug"
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    {...editor.textField('targetOrganizationSlug')}
                   />
                 </div>
-                <Button
-                  show={canRequestTransfer}
-                  onClick={handleSubmit}
-                  disabled={createMutation.isPending || !targetOrgSlug.trim()}
-                >
-                  Request transfer
-                </Button>
+                {canRequestTransfer ? (
+                  <EditorControls
+                    editor={editor}
+                    showReset={false}
+                    submitLabel="Request transfer"
+                    submittingLabel="Requesting…"
+                    isPending={createMutation.isPending}
+                    canSave={Boolean(targetOrganizationSlug.trim())}
+                    onSubmit={handleSubmit}
+                  />
+                ) : null}
               </CardContent>
             </Card>
           );
