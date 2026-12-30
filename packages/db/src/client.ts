@@ -36,10 +36,8 @@ import { Prisma, PrismaClient } from '@template/db/generated/client/client';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { auditActorContext } from '@template/db/lib/auditActorContext';
 import { acquireFindForUpdateLock } from '@template/db/lock/acquireFindForUpdateLock';
-import { lockKeyOf } from '@template/db/lock/lockKeyOf';
-import { makeLock } from '@template/db/lock/makeLock';
 import type { AcquireOptions, LockOptions, LockTarget } from '@template/db/lock/types';
-import { withLockUntilSettled } from '@template/db/lock/withLockUntilSettled';
+import { withLock } from '@template/db/lock/withLock';
 import { cacheAccessor } from '@template/db/redis/cache/telemetry/cacheAccessor';
 import {
   type CacheOverlay,
@@ -387,32 +385,11 @@ const dbMethods = {
     return locked.filter((row) => (row as Record<string, unknown>)[deletedAtColumn] == null);
   },
 
-  withLock: async <T>(
+  withLock: <T>(
     options: LockOptions & LockTarget,
     fn: () => Promise<T>,
     acquireOptions?: AcquireOptions,
-  ): Promise<T> => {
-    const openTransaction = store.getStore()?.openTransaction;
-    if (openTransaction) return withLockUntilSettled(openTransaction, options, fn, acquireOptions);
-    const lock = makeLock(options);
-    try {
-      if (!(await lock.acquire(acquireOptions)))
-        throw new Error(`lock ${lockKeyOf(options)} is held by another holder`);
-      return await fn();
-    } finally {
-      await lock.release();
-    }
-  },
-
-  withLockUntilSettled: async <T>(
-    options: LockOptions & LockTarget,
-    fn: () => Promise<T>,
-    acquireOptions?: AcquireOptions,
-  ): Promise<T> => {
-    const openTransaction = store.getStore()?.openTransaction;
-    if (!openTransaction) throw new Error('db.withLockUntilSettled() requires db.txn()');
-    return withLockUntilSettled(openTransaction, options, fn, acquireOptions);
-  },
+  ): Promise<T> => withLock(store.getStore()?.openTransaction, options, fn, acquireOptions),
 };
 
 // Re-enters the caller's scope first, so the ambient db proxy resolves to the executing transaction

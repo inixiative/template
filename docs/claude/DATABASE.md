@@ -560,7 +560,6 @@ db.onCommitCollect(key, item, flush) // Gather items under a key; flush(items) r
 db.onFinally(fns)       // Queue callbacks for when the txn ends, commit or rollback
 db.findForUpdate(model, where, opts?) // SELECT ... ORDER BY "id" ASC FOR NO KEY UPDATE; { upserting: true } fences a missing row
 db.withLock(lockOptions, fn, acquireOptions?) // Redis lock: held until txn settles inside db.txn(), else released when fn returns
-db.withLockUntilSettled(lockOptions, fn, acquireOptions?) // Redis lock held until the txn ends (requires db.txn())
 db.cacheOverlay()       // The open transaction's cache overlay, or null outside one
 db.currentScopeId()         // Get current scope ID
 db.isInTxn()            // Check if in transaction
@@ -634,14 +633,16 @@ throws outside `db.txn()`, and a nested `db.txn()` registers on the outermost tr
 
 A lock taken inside a transaction must outlive the code that took it: the writes made under it are
 invisible to everyone else until the commit, so releasing when `fn` returns lets the next holder read
-the state before them. `db.withLockUntilSettled(lockOptions, fn, acquireOptions?)` takes a `makeLock`
-lock (same options; `acquireOptions` is `{ waitMs, pollMs, onTimeout }`), runs `fn`, and releases the
-lock on the transaction's finally queue (the one `db.onFinally` feeds) once the transaction settles,
-commit or rollback. The release is queued before the wait starts, so an acquisition that finishes
-after the transaction ended is still released, and that late holder throws instead of running `fn`
-outside the transaction. A transaction counts as settled from the moment `db.txn`'s callback returns
-or throws (`isTransactionOpen`), so a take that starts after that throws at once. It throws outside
-`db.txn()`.
+the state before them. `db.withLock(lockOptions, fn, acquireOptions?)` takes a `makeLock` lock (same
+options; `acquireOptions` is `{ waitMs, pollMs, onTimeout }`) and adapts to the current context:
+outside `db.txn()` it acquires the lock, runs `fn`, and releases in `finally` (throwing if `acquire`
+returns `false` when `onTimeout` is omitted); inside `db.txn()` it holds the lock via
+`holdLockUntilSettled` and releases on the transaction's finally queue (the one `db.onFinally`
+feeds) once the transaction settles, commit or rollback. Inside a transaction, the release is queued before the wait starts, so
+an acquisition that finishes after the transaction ended is still released, and that late holder
+throws instead of running `fn` outside the transaction. A transaction counts as settled from the
+moment `db.txn`'s callback returns or throws (`isTransactionOpen`), so a take that starts after that
+throws at once.
 
 - **One acquisition per transaction.** A second take of a key the transaction holds, or is still
   waiting for, joins it instead of waiting on itself: a nested `db.txn()`, later rounds of a
@@ -657,13 +658,11 @@ or throws (`isTransactionOpen`), so a take that starts after that throws at once
   another holder`) and the transaction rolls back. Keep `waitMs` under the transaction's own timeout. The lease is
   heartbeat-renewed, so a long transaction keeps it.
 
-Callers that may run inside or outside a transaction use `db.withLock(lockOptions, fn, acquireOptions?)`,
-which delegates to `withLockUntilSettled` inside `db.txn()` and otherwise acquires/releases a plain
-`makeLock` around `fn` (`withOwnerLock` and `confirmFileVersion` both use it). Upserting
-`findForUpdate` holds its keys the same way, through `holdLockSetUntilSettled`: one lock set over
-the keys the transaction does not hold yet, every key registered against that one acquisition and
-released once when the transaction settles. The keys are the ones `withLockUntilSettled` computes,
-so either one joins a key the other already holds in the same transaction.
+`withOwnerLock` and `confirmFileVersion` both call `db.withLock`. Upserting
+`findForUpdate` holds its keys the same way inside `db.txn()`, through `holdLockSetUntilSettled`:
+one lock set over the keys the transaction does not hold yet, every key registered against that one
+acquisition and released once when the transaction settles. The keys are the ones `db.withLock`
+computes, so either one joins a key the other already holds in the same transaction.
 
 A lock set is `makeLock({ service, identifiers: [...] })`: one token, one heartbeat and one release
 over `lock:<service>:<identifier>` per identifier, deduplicated and sorted, so a set and a
@@ -694,7 +693,7 @@ On soft-delete models, `findForUpdate` locks matching rows before filtering them
 
 `upserting: true` takes a Redis lock (`makeLock`, service `find-for-update`, keyed on the model
 plus the where entries sorted by key, hashed) **before** the `SELECT`, and holds it until the
-transaction ends, the same way `db.withLockUntilSettled` does. The where must be scalar
+transaction ends, the same way `db.withLock` does inside `db.txn()`. The where must be scalar
 equalities (no arrays, operator objects, `null` or `undefined`), except that one field may list
 values as `{ in: [...] }`, fencing each value under the key a single-row fence on it takes. The
 whole call is one lock set and one wait over the keys the transaction does not hold yet; an empty

@@ -74,11 +74,6 @@ export type DbMethods = {
     fn: () => Promise<T>,
     acquireOptions?: AcquireOptions,
   ) => Promise<T>;
-  withLockUntilSettled: <T>(
-    options: LockOptions & LockTarget,
-    fn: () => Promise<T>,
-    acquireOptions?: AcquireOptions,
-  ) => Promise<T>;
 };
 
 export type Db = PrismaClient & DbMethods;

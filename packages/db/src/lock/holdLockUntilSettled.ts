@@ -49,7 +49,7 @@ const acquire = async (
 
 // One lock over `keys`: every key is registered against the same acquisition and the lock is
 // released once, when the transaction settles. Each key keeps its own holder queue, so
-// withLockUntilSettled on one key of a set never waits on a holder of another.
+// db.withLock on one key of a set never waits on a holder of another.
 const holdOnce = (
   openTransaction: OpenTransaction,
   keys: readonly string[],
@@ -103,7 +103,7 @@ export const holdLockUntilSettled = async (
 };
 
 // One lock set over the identifiers this transaction does not hold yet, joining the ones it already
-// holds: by an earlier call, by a parallel call still acquiring, or by withLockUntilSettled on the
+// holds: by an earlier call, by a parallel call still acquiring, or by db.withLock on the
 // same key. The pending set is one token, one heartbeat and one release.
 export const holdLockSetUntilSettled = async (
   openTransaction: OpenTransaction,
