@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { inquirySend } from '@template/sdk';
+import { sdk } from '@template/sdk';
 import { useOptimisticMutation } from '@template/ui/hooks/useOptimisticMutation';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import type { InquiryMeta } from '@template/ui/lib/inquiries/queryKeys';
@@ -13,7 +13,7 @@ import { queryKeysToInvalidateWhenSourceMutates } from '@template/ui/lib/inquiri
 export const useSendInquiryMutation = () => {
   return useOptimisticMutation<unknown, Error, InquiryMeta>({
     mutationFn: (inquiry: InquiryMeta) =>
-      apiMutation(inquirySend<true>)({
+      apiMutation(sdk.inquiry.send)({
         path: { id: inquiry.id },
         body: { expectedUpdatedAt: inquiry.updatedAt },
       }),

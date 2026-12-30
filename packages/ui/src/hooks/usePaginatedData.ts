@@ -12,13 +12,13 @@ import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useListSearchFilterAndOrderState } from '@template/ui/hooks/useListSearchFilterAndOrderState';
 import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { useScrollState } from '@template/ui/hooks/useScrollState';
+import type { QuerySlot } from '@template/ui/lib/apiQueryOptions';
 import {
   initialListPageState,
   writeToHistoryState,
   writeToHistoryStateAndUrl,
 } from '@template/ui/lib/dataStatePersistence';
 import { type ListRequest, listHashOf } from '@template/ui/lib/listHashOf';
-import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { useEffect, useMemo, useRef, useState } from 'react';
 

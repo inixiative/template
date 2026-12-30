@@ -276,7 +276,7 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - External or illustrative names: `scripts/ci/doc-freshness/allow.txt` (`<doc>\t<value>` scopes one to a doc). References that were stale before the rule: `scripts/ci/doc-freshness/baseline.txt`, reported but not failed; an entry that stops occurring fails until its line is deleted
 - Warns, never fails, when the branch changes code whose `@atlas` `@partOf` concept lists docs in `.atlas/concepts.ts` and touches none of them
 
-**Fence rules** (`uuidv7-ids`, `one-middleware-chain`, `no-raw-locks`, `no-db-params`, `bearer-only-auth`, `entitlement-writer-only`, `no-object-from-entries`, `no-logic-in-barrels`, `no-manual-deleted-at-null`) scan the whole tree through `scripts/ci/rules/lib/ciRuleRunner.ts`. Each keeps its data in `scripts/ci/<rule>/`:
+**Fence rules** (`uuidv7-ids`, `one-middleware-chain`, `no-raw-locks`, `no-db-params`, `bearer-only-auth`, `entitlement-writer-only`, `no-object-from-entries`, `no-logic-in-barrels`, `no-manual-deleted-at-null`, `no-api-query-or-mutation-lambdas`) scan the whole tree through `scripts/ci/rules/lib/ciRuleRunner.ts`. Each keeps its data in `scripts/ci/<rule>/`:
 - `exempt.txt`: `<key>\t<reason>`, a named, deliberate exception. The reason is required, and an entry that no longer matches fails.
 - `baseline.txt`: the violations that predate the rule, written by `bun scripts/ci/rules/lib/<detector>.ts --write-baseline`. Listed violations are reported, not failed, so the rule fences new code at once while the old is burned down. Keys name a violation by content (model, mount path, function and parameter, SQL text), not by line, so a new violation in a listed file fails; an identical repeat is `<key>#2`. An entry that stops occurring fails until its line is deleted, and in a git checkout a line the merge base's baseline lacks fails, so the baseline only shrinks. A rule that takes no exemptions fails on an `exempt.txt`. Template has no baselines; downstream repos start with one.
 
@@ -332,6 +332,10 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 **pages-read-through-skeleton.sh:**
 - Fails when a page or component (`packages/ui/src/{pages,components}`, `apps/*/app`) uses a React Query reading hook (`useQuery`, `useQueries`, `useInfiniteQuery`, or a suspense version); wrap the data in `Skeleton` instead ([COMPONENTS.md § Loading states](./FRONTEND/COMPONENTS.md#loading-states))
 - Hooks in `packages/ui/src/hooks` and `packages/ui/src/lib` are not scanned, and tests are never flagged; `Skeleton.tsx` is the one component that reads
+
+**no-api-query-or-mutation-lambdas.sh:**
+- Fails when a hand-built `{ fn: ... }` object-literal wrapper (inline or hoisted to a local variable) or raw function expression is passed to `apiQuery`, `apiMutation`, `apiQueryOptions`, or `apiBatchQuery` in non-test files under `packages/ui/src` and `apps/`
+- Pass the generated `sdk` leaf directly (`apiQuery`, `apiQueryOptions`, `apiBatchQuery`, or `apiMutation` with optional `boundOptions`) and dispatch multi-owner operations through `sdk[module]` + `ownerOperationTarget`
 
 **ui-tests-serialize-factory-records.sh:**
 - For UI tests importing `@template/db/test`, requires `__serialize()` usage

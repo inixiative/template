@@ -9,6 +9,7 @@ export * from './batch';
 export * from './generated';
 export * from './generated/@tanstack/react-query.gen';
 export { client } from './generated/client.gen';
+export { sdk } from './generated/sdkTree.gen';
 
 // Hand-written, endpoint-derived filter lenses (committed).
 export * from './lenses';

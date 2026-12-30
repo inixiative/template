@@ -7,8 +7,10 @@
 import { db } from '@template/db';
 import { createPermissions } from '@template/permissions';
 import { withLogContext, withLogScope } from '@template/shared/logger';
+import { API_VERSION_HEADER } from '@template/shared/utils/apiVersionHeader';
 import type { Context, Next } from 'hono';
 import { installPermissionsFromRequestContext } from '#/lib/context/installPermissionsFromRequestContext';
+import { apiVersion } from '#/lib/utils/apiVersion';
 import { batchContextById } from '#/modules/batch/services/batchRegistry';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -64,6 +66,7 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
   c.set('filterLens', null);
 
   c.header('request-id', requestId);
+  c.header(API_VERSION_HEADER, apiVersion());
 
   if (batchContext) {
     await next();

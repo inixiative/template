@@ -6,17 +6,12 @@
  */
 
 import { Icon } from '@iconify/react';
-import { queryOptions } from '@tanstack/react-query';
 import {
   type AuthProviderDeleteData,
   type AuthProviderUpdateData,
-  authProviderDelete,
-  authProviderUpdate,
   type OrganizationCreateAuthProviderData,
   type OrganizationReadAuthProviderResponses,
-  organizationCreateAuthProvider,
-  organizationReadAuthProvider,
-  organizationReadAuthProviderQueryKey,
+  sdk,
 } from '@template/sdk';
 import {
   ActionButtonsSkeleton,
@@ -31,7 +26,7 @@ import {
 import { AuthProviderModal } from '@template/ui/components/settings/AuthProviderModal';
 import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
@@ -44,17 +39,12 @@ export const OrganizationAuthProvidersPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const organizationId = context.organization!.id;
 
-  const authProvidersQuery = queryOptions({
-    queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId } }),
-    queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadAuthProvider>[0]) =>
-      organizationReadAuthProvider({ ...requestOptions, path: { id: organizationId } }),
-    ),
+  const authProvidersQuery = apiQueryOptions(sdk.organization.authProvider.read, {
+    path: { id: organizationId },
   });
 
   const deleteMutation = useOptimisticMutation({
-    mutationFn: apiMutation((requestOptions: Parameters<typeof authProviderDelete>[0]) =>
-      authProviderDelete(requestOptions),
-    ),
+    mutationFn: apiMutation(sdk.authProvider.delete),
     targets: [
       createOptimisticListTarget<AuthProvider, Omit<AuthProviderDeleteData, 'url'>>({
         queryKey: authProvidersQuery.queryKey,
@@ -65,10 +55,7 @@ export const OrganizationAuthProvidersPage = () => {
   });
 
   const createMutation = useOptimisticMutation({
-    mutationFn: apiMutation(
-      (requestOptions: Parameters<typeof organizationCreateAuthProvider>[0]) =>
-        organizationCreateAuthProvider(requestOptions),
-    ),
+    mutationFn: apiMutation(sdk.organization.authProvider.create),
     targets: [
       createOptimisticListTarget<AuthProvider, Omit<OrganizationCreateAuthProviderData, 'url'>>({
         queryKey: authProvidersQuery.queryKey,
@@ -79,9 +66,7 @@ export const OrganizationAuthProvidersPage = () => {
   });
 
   const updateMutation = useOptimisticMutation({
-    mutationFn: apiMutation((requestOptions: Parameters<typeof authProviderUpdate>[0]) =>
-      authProviderUpdate(requestOptions),
-    ),
+    mutationFn: apiMutation(sdk.authProvider.update),
     targets: [
       createOptimisticListTarget<AuthProvider, Omit<AuthProviderUpdateData, 'url'>>({
         queryKey: authProvidersQuery.queryKey,

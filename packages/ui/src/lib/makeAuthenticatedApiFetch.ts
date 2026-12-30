@@ -7,27 +7,28 @@
 import type { QueryFunctionContext } from '@tanstack/react-query';
 import { type Client, createClient } from '@template/sdk/generated/client';
 import { bracketQueryString } from '@template/shared/bracketQuery';
+import { API_VERSION_HEADER } from '@template/shared/utils/apiVersionHeader';
 import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
+import { observeApiVersion } from '@template/ui/lib/apiVersionTracker';
 import { fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import { telemetryFetch } from '@template/ui/lib/browserTelemetry';
 import { toRoutePattern } from '@template/ui/lib/toRoutePattern';
 
-export type ExtractSuccess<T> = T extends { data: infer _D; error?: never }
+export type ExtractSuccess<T> = [Extract<T, { error?: undefined }>] extends [never]
   ? T
-  : T extends { data: unknown } | { error: unknown }
-    ? Extract<T, { data: unknown }>
-    : T;
+  : Extract<T, { error?: undefined }>;
 
-type UnwrapResponse<T> =
-  ExtractSuccess<T> extends { data: infer DataObj }
-    ? DataObj extends { data: infer InnerData }
-      ? Omit<ExtractSuccess<T>, 'data'> & { data: InnerData } & (DataObj extends {
-            pagination: infer P;
-          }
-            ? { pagination: P }
-            : unknown)
-      : ExtractSuccess<T>
-    : ExtractSuccess<T>;
+type UnwrapSuccess<S> = S extends { data: infer DataObj }
+  ? DataObj extends { data: infer InnerData }
+    ? Omit<S, 'data'> & { data: InnerData } & (DataObj extends {
+          pagination: infer P;
+        }
+          ? { pagination: P }
+          : unknown)
+    : S
+  : S;
+
+type UnwrapResponse<T> = UnwrapSuccess<ExtractSuccess<T>>;
 
 interface ApiFetchFunction<T, TVariables> {
   // For React Query queries
@@ -77,11 +78,14 @@ export const makeAuthenticatedApiFetch = <
       headers,
       throwOnError,
       querySerializer: bracketQueryString,
-      fetch: ((request: RequestInfo | URL, init?: RequestInit) =>
-        telemetryFetch(
+      fetch: (async (request: RequestInfo | URL, init?: RequestInit) => {
+        const response = await telemetryFetch(
           request instanceof Request && !init ? request : new Request(request, init),
           routeTemplate,
-        )) as typeof fetch,
+        );
+        observeApiVersion(response.headers.get(API_VERSION_HEADER));
+        return response;
+      }) as typeof fetch,
     });
 
     scopedClient.interceptors.request.use((request, opts) => {
@@ -117,6 +121,11 @@ export const makeAuthenticatedApiFetch = <
     } as unknown as RequestOptionsFor<TVariables>;
 
     const result = await fn(mergedOptions);
+
+    if (result && typeof result === 'object' && 'response' in result) {
+      const response = (result as { response?: Response }).response;
+      observeApiVersion(response?.headers?.get(API_VERSION_HEADER));
+    }
 
     // Runtime check: ensure we have a success response (no error field)
     // With throwOnError: true, this should never happen, but we check to help TypeScript

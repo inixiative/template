@@ -24,6 +24,9 @@ const stripPathParams = (action: string) =>
     .filter((segment) => segment && !/^\{[^}]+\}$/.test(segment))
     .join('/');
 
+export const normalizeRouteOperation = (action: string): string =>
+  camelCase(stripPathParams(action));
+
 export const buildOperationId = ({
   action,
   model,
@@ -46,8 +49,8 @@ export const buildOperationId = ({
   }
 
   // Add action (PascalCase), excluding path parameter segments
-  const actionPart = stripPathParams(action);
-  if (actionPart) parts.push(pascalCase(actionPart));
+  const actionPart = normalizeRouteOperation(action);
+  if (actionPart) parts.push(upperFirst(actionPart));
 
   // Add Many if applicable
   if (many) parts.push('Many');

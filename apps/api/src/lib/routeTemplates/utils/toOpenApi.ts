@@ -7,6 +7,7 @@
 import type { RouteConfig } from '@hono/zod-openapi';
 import { omit } from 'es-toolkit';
 import type { ResolvedRouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
+import { normalizeRouteOperation } from '#/lib/routeTemplates/utils/buildOperationId';
 import {
   AUTHORIZATION_KEYS,
   AUTHORIZATION_OPENAPI_EXTENSIONS,
@@ -44,6 +45,7 @@ const BUILDER_ONLY_MAP = {
   paginate: true,
   admin: true,
   internal: true,
+  version: true,
   filterLens: true,
   includeDeleted: true,
   forbid: true,
@@ -53,6 +55,7 @@ const BUILDER_ONLY_MAP = {
   submodelPermission: true,
   authenticated: true,
   public: true,
+  static: true,
   selfAuthorized: true,
   operation: true,
   hasId: true,
@@ -62,11 +65,36 @@ const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyK
 
 export const toOpenApi = <
   T extends RouteConfig &
-    Pick<ResolvedRouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey>,
+    Pick<ResolvedRouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey> &
+    Partial<
+      Pick<
+        ResolvedRouteArgs,
+        | 'model'
+        | 'submodel'
+        | 'action'
+        | 'operation'
+        | 'many'
+        | 'admin'
+        | 'internal'
+        | 'version'
+        | 'static'
+      >
+    >,
 >(
   route: T,
 ): Omit<T, BuilderOnlyKey> => {
   const extensions: Record<string, unknown> = {};
+  if (route.model) extensions['x-module'] = route.model;
+  const rawOperation = route.action || route.operation;
+  if (rawOperation) extensions['x-operation'] = normalizeRouteOperation(rawOperation);
+  if (route.submodel) extensions['x-submodel'] = route.submodel;
+  if (route.many === true) extensions['x-many'] = true;
+  if (route.admin === true) extensions['x-admin'] = true;
+  if (route.internal === true) extensions['x-internal'] = true;
+  if (route.static === true) extensions['x-static'] = true;
+  if (route.model && route.admin !== true && route.internal !== true) {
+    extensions['x-version'] = route.version ?? 'v1';
+  }
   for (const key of FORBID_KEYS) {
     if (route.forbid?.[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
   }

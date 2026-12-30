@@ -12,6 +12,7 @@ export const inquiryInfoRoute = readRoute({
   model: Modules.inquiry,
   action: 'info',
   public: true,
+  static: true,
   skipId: true,
   responseSchema: inquiryInfoResponseSchema,
   description:

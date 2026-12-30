@@ -6,6 +6,7 @@
  * @uses none
  */
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { bindApiVersionQueryClient } from '@template/ui/lib/apiVersionTracker';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
 import {
   doesQueryMetaSkipErrorToast,
@@ -45,6 +46,7 @@ export const createAppQueryClient = (): QueryClient => {
       },
     },
   });
+  bindApiVersionQueryClient(queryClient);
   useAppStore.getState().connectQueryClientToWebsocket(queryClient);
   return queryClient;
 };

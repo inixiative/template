@@ -1,5 +1,7 @@
 export * from './apiBaseUrl';
+export * from './apiMutation';
 export * from './apiQuery';
+export * from './apiQueryOptions';
 export * from './auth';
 export * from './authenticatedContextToOwner';
 export * from './batch';
@@ -12,8 +14,8 @@ export * from './findFirstTenantContextThatCanOpenPath';
 export * from './findRoute';
 export * from './hydrateRecordForPermissions';
 export * from './inquiries';
-export * from './makeContextQueries';
 export * from './masterData';
+export * from './ownerOperationTarget';
 export * from './ownsContextOrganization';
 export * from './projectContextQueries';
 export * from './queryCapabilitiesFromOpenApi';

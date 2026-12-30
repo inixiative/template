@@ -4,11 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { queryOptions } from '@tanstack/react-query';
-import { meTwoFactor, meTwoFactorQueryKey } from '@template/sdk';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { sdk } from '@template/sdk';
+import { apiQueryOptions } from '@template/ui/lib/apiQueryOptions';
 
-export const twoFactorQueryOptions = queryOptions({
-  queryKey: meTwoFactorQueryKey(),
-  queryFn: apiQuery((opts: Parameters<typeof meTwoFactor>[0]) => meTwoFactor(opts)),
-});
+export const twoFactorQueryOptions = apiQueryOptions(sdk.me.twoFactor);

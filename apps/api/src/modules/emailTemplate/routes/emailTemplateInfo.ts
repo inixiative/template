@@ -12,6 +12,7 @@ export const emailTemplateInfoRoute = readRoute({
   model: Modules.emailTemplate,
   action: 'info',
   public: true,
+  static: true,
   skipId: true,
   responseSchema: emailTemplateInfoResponseSchema,
   description:
