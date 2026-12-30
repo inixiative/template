@@ -23,10 +23,13 @@ export type ValueSourceProps = {
 
 export const ValueSource = ({ node }: ValueSourceProps) => {
   const invalid = node.issues.length > 0 || node.accepted === false;
-  const modeOptions = node.mode.options.map((option) => {
+  const labeled = node.mode.options.map((option) => {
     const value = option.value as 'path' | 'bind';
-    return { value, label: SOURCE_MODE_LABELS[value] ?? option.label };
+    return { value, label: SOURCE_MODE_LABELS[value] };
   });
+  const modeOptions = labeled.some((option) => option.value === node.mode.value)
+    ? labeled
+    : [...labeled, { value: node.mode.value, label: SOURCE_MODE_LABELS[node.mode.value] }];
 
   return (
     <div

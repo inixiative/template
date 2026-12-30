@@ -13,14 +13,12 @@ export type ValueIssuesProps = {
 export const ValueIssues = ({ issues }: ValueIssuesProps) => {
   if (issues.length === 0) return null;
   return (
-    <ul
-      data-slot="value-issues"
-      role="alert"
-      className="flex flex-col gap-1 text-xs text-destructive"
-    >
-      {issues.map((issue) => (
-        <li key={`${issue.path}:${issue.code}:${issue.message}`}>{issue.message}</li>
-      ))}
-    </ul>
+    <div data-slot="value-issues" role="alert">
+      <ul className="flex flex-col gap-1 text-xs text-destructive">
+        {issues.map((issue) => (
+          <li key={`${issue.path}:${issue.code}:${issue.message}`}>{issue.message}</li>
+        ))}
+      </ul>
+    </div>
   );
 };

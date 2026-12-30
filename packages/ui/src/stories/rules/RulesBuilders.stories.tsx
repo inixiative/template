@@ -54,7 +54,7 @@ const accountSource: RuleBuilderSource = {
   },
 };
 
-export const ConditionBuilder = () => {
+export const RuleBuilderStory = () => {
   const [rule, setRule] = useState<Condition>({
     all: [
       { field: 'active', operator: 'equals', value: true },

@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { IfNode } from '@inixiative/rules-builder';
-import { Button } from '@template/ui/components/primitives/Button';
+import { RuleElseBranch } from '@template/ui/components/rules/RuleElseBranch';
 import { RuleNode } from '@template/ui/components/rules/RuleNode';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
 
@@ -26,27 +26,8 @@ export const RuleIf = ({ node }: RuleIfProps) => (
     <RuleNode node={node.if} />
     <span className="text-sm font-medium">then</span>
     <RuleNode node={node.then} />
-    {node.else ? (
-      <>
-        <span className="text-sm font-medium">otherwise</span>
-        <RuleNode node={node.else} />
-      </>
-    ) : null}
-    {node.addElse ? (
-      <Button type="button" variant="ghost" size="sm" className="self-start" onClick={node.addElse}>
-        + Otherwise
-      </Button>
-    ) : null}
-    {node.removeElse ? (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        onClick={node.removeElse}
-      >
-        Remove otherwise
-      </Button>
-    ) : null}
+    <RuleElseBranch addElse={node.addElse} removeElse={node.removeElse}>
+      {node.else ? <RuleNode node={node.else} /> : null}
+    </RuleElseBranch>
   </div>
 );

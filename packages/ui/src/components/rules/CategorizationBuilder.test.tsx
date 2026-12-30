@@ -153,5 +153,6 @@ describe('CategorizationBuilder', () => {
     const { container } = render(<CategorizationBuilder source={source} disabled />);
     const root = container.querySelector('[data-slot="categorization-builder"]');
     expect(root?.getAttribute('aria-disabled')).toBe('true');
+    expect(root?.hasAttribute('inert')).toBe(true);
   });
 });

@@ -14,6 +14,8 @@ import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
 import { ValueShapeSelect } from '@template/ui/components/rules/ValueShapeSelect';
 import { cn } from '@template/ui/lib/utils';
 
+const MODE_LABELS: Partial<Record<ValueAggregateMode, string>> = AGGREGATE_MODE_LABELS;
+
 export type ValueAggregateProps = {
   node: AggregateValueNode;
 };
@@ -22,10 +24,7 @@ export const ValueAggregate = ({ node }: ValueAggregateProps) => {
   const invalid = node.issues.length > 0 || node.accepted === false;
   const modeOptions = node.mode.options.map((option) => {
     const value = option.value as ValueAggregateMode;
-    return {
-      value,
-      label: AGGREGATE_MODE_LABELS[value as keyof typeof AGGREGATE_MODE_LABELS] ?? option.label,
-    };
+    return { value, label: MODE_LABELS[value] ?? option.label };
   });
 
   return (

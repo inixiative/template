@@ -94,21 +94,53 @@ describe('ValueExpressionBuilder', () => {
     expect(input).toHaveProperty('value', '10');
   });
 
-  test('stamps expectedKind on coerced date and numeric literals', () => {
+  test('stamps expectedKind on coerced date and numeric literals and preserves loaded values', () => {
     const onDateChange = mock((_value: ValueExpression) => {});
     render(
       <ValueExpressionBuilder
         source={source}
         expectedKind="DateTime"
-        defaultValue=""
+        defaultValue={{ value: '2027-01-15T10:30:00.000Z', coerceType: 'DateTime' }}
         onChange={onDateChange}
       />,
     );
 
     const dateInput = screen.getByLabelText('Literal value');
     expect(dateInput.getAttribute('type')).toBe('date');
-    fireEvent.change(dateInput, { target: { value: '2027-01-15' } });
-    expect(lastValue(onDateChange)).toEqual({ value: '2027-01-15', coerceType: 'DateTime' });
+    expect(dateInput).toHaveProperty('value', '2027-01-15');
+    fireEvent.change(dateInput, { target: { value: '2027-02-20' } });
+    expect(lastValue(onDateChange)).toEqual({ value: '2027-02-20', coerceType: 'DateTime' });
+
+    cleanup();
+    const onDateObjectChange = mock((_value: ValueExpression) => {});
+    render(
+      <ValueExpressionBuilder
+        source={source}
+        expectedKind="DateTime"
+        defaultValue={new Date('2027-03-10T00:00:00.000Z')}
+        onChange={onDateObjectChange}
+      />,
+    );
+    expect(screen.getByLabelText('Literal value')).toHaveProperty('value', '2027-03-10');
+
+    cleanup();
+    render(<ValueExpressionBuilder source={source} expectedKind="DateTime" defaultValue={true} />);
+    expect(screen.getByText('true')).toBeTruthy();
+
+    cleanup();
+    const onIntChange = mock((_value: ValueExpression) => {});
+    render(
+      <ValueExpressionBuilder
+        source={source}
+        expectedKind="Int"
+        defaultValue=""
+        onChange={onIntChange}
+      />,
+    );
+    const numInput = screen.getByLabelText('Literal value');
+    expect(numInput.getAttribute('type')).toBe('number');
+    fireEvent.change(numInput, { target: { value: '25' } });
+    expect(lastValue(onIntChange)).toEqual({ value: '25', coerceType: 'Int' });
   });
 
   test('renders loaded DateExpr and JSON object literals read-only without rewriting them', () => {
@@ -147,6 +179,21 @@ describe('ValueExpressionBuilder', () => {
       <ValueExpressionBuilder source={source} bindings={false} defaultValue={{ path: 'seats' }} />,
     );
     expect(screen.queryByLabelText('Source mode')).toBeNull();
+
+    cleanup();
+    const onSwitch = mock((_value: ValueExpression) => {});
+    render(
+      <ValueExpressionBuilder
+        source={source}
+        bindings={false}
+        defaultValue={{ bind: 'actor' }}
+        onChange={onSwitch}
+      />,
+    );
+    const modeSelect = screen.getByLabelText('Source mode');
+    expect(modeSelect).toHaveProperty('value', 'bind');
+    fireEvent.change(modeSelect, { target: { value: 'path' } });
+    expect(lastValue(onSwitch)).toEqual({ path: '' });
   });
 
   test('edits an aggregate expression mode, column, element condition, and window', () => {
@@ -259,5 +306,6 @@ describe('ValueExpressionBuilder', () => {
     const { container } = render(<ValueExpressionBuilder source={source} disabled />);
     const root = container.querySelector('[data-slot="value-expression-builder"]');
     expect(root?.getAttribute('aria-disabled')).toBe('true');
+    expect(root?.hasAttribute('inert')).toBe(true);
   });
 });

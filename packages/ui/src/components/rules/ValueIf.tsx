@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { IfValueNode } from '@inixiative/rules-builder';
-import { Button } from '@template/ui/components/primitives/Button';
+import { RuleElseBranch } from '@template/ui/components/rules/RuleElseBranch';
 import { RuleNode } from '@template/ui/components/rules/RuleNode';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
 import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
@@ -33,34 +33,9 @@ export const ValueIf = ({ node }: ValueIfProps) => {
       <RuleNode node={node.if} />
       <span className="text-sm font-medium">then</span>
       <ValueNode node={node.then} />
-      {node.else ? (
-        <>
-          <span className="text-sm font-medium">otherwise</span>
-          <ValueNode node={node.else} />
-        </>
-      ) : null}
-      {node.addElse ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={node.addElse}
-        >
-          + Otherwise
-        </Button>
-      ) : null}
-      {node.removeElse ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={node.removeElse}
-        >
-          Remove otherwise
-        </Button>
-      ) : null}
+      <RuleElseBranch addElse={node.addElse} removeElse={node.removeElse}>
+        {node.else ? <ValueNode node={node.else} /> : null}
+      </RuleElseBranch>
       <ValueIssues issues={node.issues} />
     </div>
   );

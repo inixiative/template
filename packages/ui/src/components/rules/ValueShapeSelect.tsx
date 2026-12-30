@@ -24,11 +24,11 @@ export type ValueShapeSelectProps = {
 export const ValueShapeSelect = ({ shape }: ValueShapeSelectProps) => {
   const labeled = shape.options.map((option) => {
     const value = option.value as ValueExpressionShape;
-    return { value, label: VALUE_SHAPE_LABELS[value] ?? option.label };
+    return { value, label: VALUE_SHAPE_LABELS[value] };
   });
   const options = labeled.some((option) => option.value === shape.value)
     ? labeled
-    : [...labeled, { value: shape.value, label: VALUE_SHAPE_LABELS[shape.value] ?? shape.value }];
+    : [...labeled, { value: shape.value, label: VALUE_SHAPE_LABELS[shape.value] }];
 
   return (
     <Select
