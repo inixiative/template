@@ -1820,4 +1820,47 @@ describe('artifact routes', () => {
     expect(mePlacementsResp.status).toBe(200);
     expect((await parseSuccessBody<ArtifactPlacement[]>(mePlacementsResp)).data).toEqual([]);
   });
+
+  it('accepts ISO timestamps, { relativeMs }, null, and omitted expiresAt on ArtifactPermission create and update', async () => {
+    const sharedFolder = await createFolder(
+      adminFetch,
+      `/api/v1/organization/${organization.id}/artifacts`,
+      { name: 'expiring-share-folder', readAccess: 'private', operateAccess: 'private' },
+    );
+
+    const day = 86_400_000;
+    const before = Date.now();
+    const created = await parseSuccessBody<{ id: string; expiresAt: string | null }>(
+      await adminFetch(
+        post(`/api/v1/artifact/${sharedFolder.id}/artifactPermissions`, {
+          granteeModel: 'User',
+          granteeUserId: outsider.id,
+          role: 'viewer',
+          expiresAt: { relativeMs: day },
+        }),
+      ),
+    );
+    const createdTs = Date.parse(created.data.expiresAt ?? '');
+    expect(createdTs).toBeGreaterThanOrEqual(before + day);
+    expect(createdTs).toBeLessThanOrEqual(Date.now() + day);
+
+    const pastIso = '2020-01-01T00:00:00.000Z';
+    const withPast = await parseSuccessBody<{ expiresAt: string | null }>(
+      await adminFetch(
+        patch(`/api/v1/artifactPermission/${created.data.id}`, { expiresAt: pastIso }),
+      ),
+    );
+    expect(withPast.data.expiresAt).toBe(pastIso);
+
+    const unchanged = await parseSuccessBody<{ role: string; expiresAt: string | null }>(
+      await adminFetch(patch(`/api/v1/artifactPermission/${created.data.id}`, { role: 'member' })),
+    );
+    expect(unchanged.data.role).toBe('member');
+    expect(unchanged.data.expiresAt).toBe(pastIso);
+
+    const cleared = await parseSuccessBody<{ expiresAt: string | null }>(
+      await adminFetch(patch(`/api/v1/artifactPermission/${created.data.id}`, { expiresAt: null })),
+    );
+    expect(cleared.data.expiresAt).toBeNull();
+  });
 });

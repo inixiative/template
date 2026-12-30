@@ -12,19 +12,25 @@ import {
   ArtifactScalarSchema,
 } from '@template/db';
 import { lensFor } from '@template/db/lens';
+import { expiryInputSchema } from '#/lib/routeTemplates';
 
 const fromVersionField = z.number().int().min(1).max(2_147_483_647).optional();
 
 export const artifactPermissionCreateBodySchema = ArtifactPermissionScalarInputSchema.omit({
   artifactId: true,
-}).extend({ fromVersion: fromVersionField });
+}).extend({
+  expiresAt: expiryInputSchema.optional(),
+  fromVersion: fromVersionField,
+});
 
 export const artifactPermissionUpdateBodySchema = ArtifactPermissionScalarInputSchema.pick({
   role: true,
-  expiresAt: true,
 })
   .partial()
-  .extend({ fromVersion: fromVersionField });
+  .extend({
+    expiresAt: expiryInputSchema.optional(),
+    fromVersion: fromVersionField,
+  });
 
 export const artifactPermissionReadResponseSchema = ArtifactPermissionScalarSchema;
 

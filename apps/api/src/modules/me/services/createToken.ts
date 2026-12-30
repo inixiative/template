@@ -33,7 +33,7 @@ type CreateTokenParams = DelegatePermissions & {
   organizationId?: string;
   spaceId?: string;
   integrationId?: string;
-  expiresAt?: Date;
+  expiresAt?: Date | null;
 };
 
 export const createToken = async (c: Context<AppEnv>, params: CreateTokenParams) => {
