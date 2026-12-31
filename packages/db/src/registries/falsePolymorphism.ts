@@ -240,6 +240,7 @@ export const PolymorphismRegistry = {
           Setting: ['targetSettingId'],
           ProjectIntegration: ['targetProjectIntegrationId'],
           IntegrationFamily: ['targetIntegrationFamilyId'],
+          Credential: ['targetCredentialId'],
           EmailTemplate: ['targetEmailTemplateId'],
           EmailComponent: ['targetEmailComponentId'],
         },
@@ -275,6 +276,7 @@ export const PolymorphismRegistry = {
           Setting: ['sourceSettingId'],
           ProjectIntegration: ['sourceProjectIntegrationId'],
           IntegrationFamily: ['sourceIntegrationFamilyId'],
+          Credential: ['sourceCredentialId'],
         },
       },
       {

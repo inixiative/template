@@ -59,6 +59,7 @@ model RuleReference {
   targetSettingId             String?                  @db.VarChar(36)
   targetProjectIntegrationId  String?                  @db.VarChar(36)
   targetIntegrationFamilyId   String?                  @db.VarChar(36)
+  targetCredentialId          String?                  @db.VarChar(36)
   targetEmailTemplateId       String?                  @db.VarChar(36)
   targetEmailComponentId      String?                  @db.VarChar(36)
 
@@ -94,6 +95,7 @@ model RuleReference {
   targetSetting             Setting?             @relation("RuleReferenceTarget", fields: [targetSettingId], references: [id])
   targetProjectIntegration  ProjectIntegration?  @relation("RuleReferenceTarget", fields: [targetProjectIntegrationId], references: [id])
   targetIntegrationFamily   IntegrationFamily?   @relation("RuleReferenceTarget", fields: [targetIntegrationFamilyId], references: [id])
+  targetCredential          Credential?          @relation("RuleReferenceTarget", fields: [targetCredentialId], references: [id])
   targetEmailTemplate       EmailTemplate?       @relation("RuleReferenceTarget", fields: [targetEmailTemplateId], references: [id])
   targetEmailComponent      EmailComponent?      @relation("RuleReferenceTarget", fields: [targetEmailComponentId], references: [id])
 
@@ -126,6 +128,7 @@ model RuleReference {
   @@index([targetSettingId])
   @@index([targetProjectIntegrationId])
   @@index([targetIntegrationFamilyId])
+  @@index([targetCredentialId])
   @@index([targetEmailTemplateId])
   @@index([targetEmailComponentId])
 }
@@ -163,6 +166,7 @@ enum RuleReferenceTargetModel {
   Setting
   ProjectIntegration
   IntegrationFamily
+  Credential
   EmailTemplate
   EmailComponent
 
