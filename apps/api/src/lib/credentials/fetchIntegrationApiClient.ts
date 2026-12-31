@@ -44,8 +44,18 @@ export const fetchIntegrationApiClient = async (
     isRenewableMethod(credential.method) &&
     expiresAt &&
     expiresAt.getTime() < Date.now() + RENEW_BEFORE_EXPIRY_MS
-  )
-    credential = await renewCredential(credential, send);
+  ) {
+    try {
+      credential = await renewCredential(credential, send);
+    } catch (error) {
+      const stillValid = expiresAt.getTime() > Date.now();
+      const rejected = error instanceof ApiError && error.code === 'renewal_rejected';
+      if (!stillValid || rejected) throw error;
+    }
+  }
+
+  if (credential.expiresAt && credential.expiresAt.getTime() <= Date.now())
+    throw new ApiError('authentication_required', 409);
 
   const { token } = await decryptCredential(credential);
   return {

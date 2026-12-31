@@ -44,6 +44,7 @@ export const renewCredential = (
         name,
         method,
         secret,
+        authenticationStatus: 'connected',
         expiresAt: expiresIn === null ? null : new Date(Date.now() + expiresIn * 1000),
       });
     },

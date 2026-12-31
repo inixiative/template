@@ -12,5 +12,5 @@ export const credentialRevokeRoute = actionRoute({
   action: 'revoke',
   permission: 'manage',
   responseSchema: credentialResponseSchema,
-  description: 'Soft-deletes (revokes) a credential and drops its refresh-token claims.',
+  description: 'Soft-deletes (revokes) a credential.',
 });

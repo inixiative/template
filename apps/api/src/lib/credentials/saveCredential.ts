@@ -6,7 +6,10 @@
  */
 import type { CredentialSecret } from '@inixiative/integrations/contracts';
 import { db } from '@template/db';
-import type { CredentialResourceModel } from '@template/db/generated/client/enums';
+import type {
+  CredentialAuthenticationStatus,
+  CredentialResourceModel,
+} from '@template/db/generated/client/enums';
 import { encryptField } from '@template/db/lib/encryption/fieldEncryption';
 import { requiredPolymorphicFkColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 
@@ -19,6 +22,7 @@ export type SaveCredentialInput = {
   secret: CredentialSecret;
   grantedScopes?: string[];
   expiresAt?: string | Date | null;
+  authenticationStatus?: CredentialAuthenticationStatus;
 };
 
 export const saveCredential = async ({
@@ -27,6 +31,7 @@ export const saveCredential = async ({
   resourceId,
   secret,
   expiresAt,
+  authenticationStatus = 'unverified',
   ...data
 }: SaveCredentialInput) => {
   const id = replaces?.id ?? Bun.randomUUIDv7();
@@ -34,7 +39,7 @@ export const saveCredential = async ({
     ...data,
     ...(await encryptField('credential', 'secrets', { id, resourceId, secrets: secret })),
     expiresAt: expiresAt ? new Date(expiresAt) : null,
-    authenticationStatus: 'unverified' as const,
+    authenticationStatus,
   };
   if (replaces)
     return db.credential.update({

@@ -57,7 +57,9 @@ describe('Credential renewal', () => {
     await fetchIntegrationApiClient(integrationId, { send });
 
     expect(calls).toBe(1);
-    const { token, oauth } = await decryptCredential(await fetchCredential(credentialId));
+    const updated = await fetchCredential(credentialId);
+    expect(updated.authenticationStatus).toBe('connected');
+    const { token, oauth } = await decryptCredential(updated);
     expect([token, oauth?.refreshToken]).toEqual(['access-2', 'refresh-2']);
   });
 
@@ -110,5 +112,52 @@ describe('Credential renewal', () => {
       'renewal_rejected',
     );
     expect((await fetchCredential(credentialId)).authenticationStatus).toBe('needsAuthentication');
+  });
+
+  it('refuses an expired non-renewable credential', async () => {
+    const { entity: user } = await createUser();
+    const { entity: integration } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+      provider: 'linear',
+      name: 'Linear',
+    });
+    await saveCredential({
+      resourceModel: 'Integration',
+      resourceId: integration.id,
+      name: 'Expired bearer',
+      method: 'bearer',
+      secret: { token: 'old-token' },
+      expiresAt: new Date(Date.now() - 1_000),
+    });
+
+    await expect(fetchIntegrationApiClient(integration.id)).rejects.toThrow(
+      'authentication_required',
+    );
+  });
+
+  it('keeps using a still-valid login when pre-expiry renewal fails transiently', async () => {
+    const { entity: user } = await createUser();
+    const { entity: integration } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+      provider: 'linear',
+      name: 'Linear',
+    });
+    await saveCredential({
+      resourceModel: 'Integration',
+      resourceId: integration.id,
+      name: 'Linear',
+      method: 'oauth2',
+      secret: {
+        token: 'still-valid-token',
+        oauth: { refreshToken: 'refresh-1', clientId: 'lin-id', clientSecret: 'lin-secret' },
+      },
+      expiresAt: new Date(Date.now() + 2 * 60_000),
+    });
+
+    const down = async () => new Response('unavailable', { status: 503 });
+    const client = await fetchIntegrationApiClient(integration.id, { send: down });
+    expect(client.baseUrl).toBeTruthy();
   });
 });

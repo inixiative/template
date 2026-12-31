@@ -63,11 +63,16 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
     );
   }
 
-  if (err instanceof ApiError)
-    return respondAppError(
-      c,
-      makeError({ status: err.status as HttpErrorCode, message: err.code }),
-    );
+  if (err instanceof ApiError) {
+    // why: an upstream 401 is a provider rejection, never an expired app session
+    const status = (err.status === 401 ? 502 : err.status) as HttpErrorCode;
+    if (status >= 500) {
+      errorReporter.captureException(err, {
+        extra: { statusCode: status, path: c.req.path, method: c.req.method },
+      });
+    }
+    return respondAppError(c, makeError({ status, message: err.code }));
+  }
 
   if (isWriteConflictError(err))
     return respondAppError(c, makeError({ status: 409, message: 'Write conflict' }));
