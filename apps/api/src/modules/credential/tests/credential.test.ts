@@ -18,8 +18,8 @@ import {
 } from '@template/db/test';
 import { app } from '#/app';
 import { decryptCredential } from '#/modules/credential/services/decryptCredential';
-import { fetchIntegrationApiClient } from '#/modules/credential/services/fetchIntegrationApiClient';
 import { saveCredential } from '#/modules/credential/services/saveCredential';
+import { createIntegrationApiClient } from '#/modules/integration/services/createIntegrationApiClient';
 import { createUserJwt } from '#tests/utils/createUserJwt';
 import { del, get, parseSuccessBody, post } from '#tests/utils/request';
 
@@ -149,12 +149,53 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       ).status,
     ).toBe(403);
 
+    const familyCreated = await app.fetch(
+      post(
+        `/api/v1/integrationFamily/${family.id}/credentials`,
+        {
+          name: 'Google OAuth',
+          method: 'oauth2',
+          secret: {
+            token: 'goog-access-2',
+            oauth: { refreshToken: 'goog-refresh-2', clientId: 'g-id', clientSecret: 'g-secret' },
+          },
+        },
+        ownerHeaders,
+      ),
+    );
+    expect(familyCreated.status).toBe(201);
+
+    const familyBadMethod = await app.fetch(
+      post(
+        `/api/v1/integrationFamily/${family.id}/credentials`,
+        { name: 'Unsupported key', method: 'apiKey', secret: { token: 'nope' } },
+        ownerHeaders,
+      ),
+    );
+    expect(familyBadMethod.status).toBe(400);
+
+    const familyMemberCreate = await app.fetch(
+      post(
+        `/api/v1/integrationFamily/${family.id}/credentials`,
+        {
+          name: 'Nope',
+          method: 'oauth2',
+          secret: {
+            token: 'goog-nope',
+            oauth: { refreshToken: 'r', clientId: 'g-id', clientSecret: 'g-secret' },
+          },
+        },
+        memberHeaders,
+      ),
+    );
+    expect(familyMemberCreate.status).toBe(403);
+
     const familyList = await app.fetch(
       get(`/api/v1/integrationFamily/${family.id}/credentials`, ownerHeaders),
     );
     expect(familyList.status).toBe(200);
     const familyBody = await parseSuccessBody<Array<Record<string, unknown>>>(familyList);
-    expect(familyBody.data).toHaveLength(1);
+    expect(familyBody.data).toHaveLength(2);
     expect(familyBody.data[0]?.encryptedSecrets).toBeUndefined();
 
     const createdSpaceCred = await app.fetch(
@@ -249,7 +290,7 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       secret: { token: 'goog-token', oauth: { refreshToken: 'goog-refresh' } },
     });
 
-    const client = await fetchIntegrationApiClient(drive.id);
+    const client = await createIntegrationApiClient(drive.id);
     expect(client.baseUrl).toStartWith('https://www.googleapis.com');
   });
 });

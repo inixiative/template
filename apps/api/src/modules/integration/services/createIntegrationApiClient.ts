@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind service
- * @partOf feature:credentials
+ * @partOf feature:integrations, feature:credentials
  * @uses infrastructure:prisma
  */
 import { type ApiClient, ApiError, type ApiSend } from '@inixiative/api-client';
@@ -15,7 +15,7 @@ import { renewCredential } from '#/modules/credential/services/renewCredential';
 
 const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
 
-export const fetchIntegrationApiClient = async (
+export const createIntegrationApiClient = async (
   integrationId: string,
   { send }: { send?: ApiSend } = {},
 ): Promise<ApiClient> => {

@@ -9,6 +9,7 @@ import { omit } from 'es-toolkit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
 import { makeController } from '#/lib/utils/makeController';
+import { credentialSecretFields } from '#/modules/credential/schemas/credentialSchemas';
 import { saveCredential } from '#/modules/credential/services/saveCredential';
 import { integrationCreateCredentialRoute } from '#/modules/integration/routes/integrationCreateCredential';
 
@@ -21,8 +22,6 @@ export const integrationCreateCredentialController = makeController(
       throw makeError({ status: 400, message: 'Unsupported credential method' });
     validateCredentialSecret(body.method, body.secret, provider ?? '');
     const created = await saveCredential({ resourceModel: 'Integration', resourceId, ...body });
-    return respond.created(
-      omit(created, ['encryptedSecrets', 'encryptedSecretsMetadata', 'encryptedSecretsKeyVersion']),
-    );
+    return respond.created(omit(created, credentialSecretFields));
   },
 );

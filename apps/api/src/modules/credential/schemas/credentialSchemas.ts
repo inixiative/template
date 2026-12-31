@@ -8,6 +8,12 @@ import { credentialSecretSchema } from '@inixiative/integrations/contracts';
 import { CredentialScalarInputSchema, CredentialScalarSchema } from '@template/db';
 import { expiryInputSchema } from '#/lib/routeTemplates';
 
+export const credentialSecretFields = [
+  'encryptedSecrets',
+  'encryptedSecretsMetadata',
+  'encryptedSecretsKeyVersion',
+] as const;
+
 export const credentialSecretOmit = {
   encryptedSecrets: true,
   encryptedSecretsMetadata: true,

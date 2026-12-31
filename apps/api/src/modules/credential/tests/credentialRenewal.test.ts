@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createIntegration, createUser } from '@template/db/test';
 import { decryptCredential } from '#/modules/credential/services/decryptCredential';
-import { fetchIntegrationApiClient } from '#/modules/credential/services/fetchIntegrationApiClient';
 import { saveCredential } from '#/modules/credential/services/saveCredential';
+import { createIntegrationApiClient } from '#/modules/integration/services/createIntegrationApiClient';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -53,8 +53,8 @@ describe('Credential renewal', () => {
       });
     };
 
-    await fetchIntegrationApiClient(integrationId, { send });
-    await fetchIntegrationApiClient(integrationId, { send });
+    await createIntegrationApiClient(integrationId, { send });
+    await createIntegrationApiClient(integrationId, { send });
 
     expect(calls).toBe(1);
     const updated = await fetchCredential(credentialId);
@@ -78,19 +78,19 @@ describe('Credential renewal', () => {
     };
 
     const attempts = await Promise.allSettled(
-      Array.from({ length: 5 }, () => fetchIntegrationApiClient(integrationId, { send })),
+      Array.from({ length: 5 }, () => createIntegrationApiClient(integrationId, { send })),
     );
 
     expect(calls).toBe(1);
     expect(attempts.filter(({ status }) => status === 'fulfilled').length).toBeGreaterThan(0);
-    await fetchIntegrationApiClient(integrationId, { send });
+    await createIntegrationApiClient(integrationId, { send });
     expect(calls).toBe(1);
   });
 
   it('keeps the login when the provider is down, so the retry succeeds', async () => {
     const { integrationId, credentialId } = await createExpiredLogin();
     const down = async () => new Response('unavailable', { status: 503 });
-    await expect(fetchIntegrationApiClient(integrationId, { send: down })).rejects.toThrow();
+    await expect(createIntegrationApiClient(integrationId, { send: down })).rejects.toThrow();
     expect((await fetchCredential(credentialId)).status).toBe('active');
 
     const up = async () =>
@@ -100,7 +100,7 @@ describe('Credential renewal', () => {
         expires_in: 3600,
         token_type: 'Bearer',
       });
-    await fetchIntegrationApiClient(integrationId, { send: up });
+    await createIntegrationApiClient(integrationId, { send: up });
     expect((await decryptCredential(await fetchCredential(credentialId))).token).toBe('access-2');
   });
 
@@ -108,7 +108,7 @@ describe('Credential renewal', () => {
     const { integrationId, credentialId } = await createExpiredLogin();
     const send = async () => Response.json({ error: 'invalid_grant' }, { status: 400 });
 
-    await expect(fetchIntegrationApiClient(integrationId, { send })).rejects.toThrow(
+    await expect(createIntegrationApiClient(integrationId, { send })).rejects.toThrow(
       'renewal_rejected',
     );
     expect((await fetchCredential(credentialId)).status).toBe('rejected');
@@ -131,7 +131,7 @@ describe('Credential renewal', () => {
       expiresAt: new Date(Date.now() - 1_000),
     });
 
-    await expect(fetchIntegrationApiClient(integration.id)).rejects.toThrow(
+    await expect(createIntegrationApiClient(integration.id)).rejects.toThrow(
       'authentication_required',
     );
   });
@@ -157,7 +157,7 @@ describe('Credential renewal', () => {
     });
 
     const down = async () => new Response('unavailable', { status: 503 });
-    const client = await fetchIntegrationApiClient(integration.id, { send: down });
+    const client = await createIntegrationApiClient(integration.id, { send: down });
     expect(client.baseUrl).toBeTruthy();
   });
 });
