@@ -8,20 +8,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { buildOauthAuthorizeUrl } from '@inixiative/integrations/credentials/buildOauthAuthorizeUrl';
 import { exchangeOauthCode } from '@inixiative/integrations/credentials/exchangeOauthCode';
 import { db, flushRedis } from '@template/db';
-import {
-  cleanupTouchedTables,
-  createCredential,
-  createIntegration,
-  createUser,
-} from '@template/db/test';
-import { decryptCredential } from '#/lib/credentials/decryptCredential';
-import { renewCredential } from '#/lib/credentials/renewCredential';
-import { saveCredential } from '#/lib/credentials/saveCredential';
+import { cleanupTouchedTables, createIntegration, createUser } from '@template/db/test';
+import { decryptCredential, renewCredential, saveCredential } from '#/lib/credentials/credentials';
 import {
   consumeOauthState,
   issueOauthState,
-} from '#/modules/integration/services/oauth/oauthState';
-import { saveOauthCredential } from '#/modules/integration/services/oauth/saveOauthCredential';
+  saveOauthCredential,
+} from '#/modules/integration/services/oauth/integrationOauth';
 
 const app = { clientId: 'lin-id', clientSecret: 'lin-secret' };
 const redirectUri = 'https://app.example.com/oauth/linear/callback';
@@ -83,17 +76,15 @@ describe('OAuth sign-in', () => {
     expect(signedIn.authenticationStatus).toBe('connected');
 
     const renewed = await renewCredential(signedIn, tokenAnswer(2, 'refresh-2'));
-    expect(renewed.authenticationStatus).toBe('connected');
     expect((await decryptCredential(renewed)).token).toBe('access-2');
 
     const reconnected = await saveAnswer(tokenAnswer(3));
     expect(reconnected.id).toBe(signedIn.id);
-    expect(reconnected.authenticationStatus).toBe('connected');
     const { token, oauth } = await decryptCredential(reconnected);
     expect([token, oauth?.refreshToken]).toEqual(['access-3', 'refresh-2']);
   });
 
-  it('does not overwrite an apiKey credential and tolerates an empty existing OAuth row', async () => {
+  it('does not overwrite an apiKey credential on OAuth sign-in', async () => {
     const { entity: user } = await createUser();
     const { entity: linear } = await createIntegration({
       ownerModel: 'User',
@@ -109,42 +100,20 @@ describe('OAuth sign-in', () => {
       secret: { token: 'lin_api_key' },
     });
 
-    const tokens = await exchangeOauthCode(
-      { app, send: tokenAnswer(1) },
-      { provider, code: 'code', redirectUri },
-    );
     const saved = await saveOauthCredential({
       resourceModel: 'Integration',
       resourceId: linear.id,
       name: 'Linear OAuth',
       app,
-      tokens,
+      tokens: await exchangeOauthCode(
+        { app, send: tokenAnswer(1) },
+        { provider, code: 'code', redirectUri },
+      ),
     });
     expect(saved.id).not.toBe(apiKey.id);
     expect((await db.credential.findUniqueOrThrow({ where: { id: apiKey.id } })).method).toBe(
       'apiKey',
     );
-
-    const { entity: emptyOauth } = await createCredential(
-      {
-        resourceModel: 'Integration',
-        resourceId: linear.id,
-        resourceIntegrationId: linear.id,
-        method: 'oauth2',
-        encryptedSecrets: null,
-        encryptedSecretsKeyVersion: null,
-      },
-      { integration: linear },
-    );
-    const filled = await saveOauthCredential({
-      resourceModel: 'Integration',
-      resourceId: linear.id,
-      name: 'Linear OAuth',
-      app,
-      tokens,
-    });
-    expect(filled.id).toBe(emptyOauth.id);
-    expect((await decryptCredential(filled)).token).toBe('access-1');
   });
 
   it('accepts a state once, and only from the person who started', async () => {

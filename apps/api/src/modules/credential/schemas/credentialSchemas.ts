@@ -15,30 +15,6 @@ export const credentialCreateBodySchema = z.strictObject({
   expiresAt: z.iso.datetime().nullable().optional(),
 });
 
-export const credentialUpdateBodySchema = z.strictObject({
-  name: z.string().trim().min(1).max(120).optional(),
-  secret: credentialSecretSchema.optional(),
-  grantedScopes: z.array(z.string().min(1).max(200)).max(100).optional(),
-  expiresAt: z.iso.datetime().nullable().optional(),
-});
-
-export const credentialUpdateBodyRefinement = (body: unknown, context: z.RefinementCtx) => {
-  const { name, secret, grantedScopes, expiresAt } = body as z.infer<
-    typeof credentialUpdateBodySchema
-  >;
-  if (
-    name === undefined &&
-    secret === undefined &&
-    grantedScopes === undefined &&
-    expiresAt === undefined
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Send a new name, secret, scopes, or expiry to update',
-    });
-  }
-};
-
 export const credentialResponseSchema = CredentialScalarSchema.omit({
   encryptedSecrets: true,
   encryptedSecretsMetadata: true,

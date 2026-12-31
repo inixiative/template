@@ -10,8 +10,7 @@ import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integ
 import { credentialMethodSchema, isRenewableMethod } from '@inixiative/integrations/contracts';
 import { credentialAuth } from '@inixiative/integrations/credentials/credentialAuth';
 import { db } from '@template/db';
-import { decryptCredential } from '#/lib/credentials/decryptCredential';
-import { renewCredential } from '#/lib/credentials/renewCredential';
+import { decryptCredential, renewCredential } from '#/lib/credentials/credentials';
 
 const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
 

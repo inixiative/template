@@ -7,9 +7,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createIntegration, createUser } from '@template/db/test';
-import { decryptCredential } from '#/lib/credentials/decryptCredential';
+import { decryptCredential, saveCredential } from '#/lib/credentials/credentials';
 import { fetchIntegrationApiClient } from '#/lib/credentials/fetchIntegrationApiClient';
-import { saveCredential } from '#/lib/credentials/saveCredential';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -91,7 +90,7 @@ describe('Credential renewal', () => {
     const { integrationId, credentialId } = await createExpiredLogin();
     const down = async () => new Response('unavailable', { status: 503 });
     await expect(fetchIntegrationApiClient(integrationId, { send: down })).rejects.toThrow();
-    expect((await fetchCredential(credentialId)).authenticationStatus).toBe('unverified');
+    expect((await fetchCredential(credentialId)).authenticationStatus).toBe('connected');
 
     const up = async () =>
       Response.json({

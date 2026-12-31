@@ -17,11 +17,10 @@ import {
   createUser,
 } from '@template/db/test';
 import { app } from '#/app';
-import { decryptCredential } from '#/lib/credentials/decryptCredential';
+import { decryptCredential, saveCredential } from '#/lib/credentials/credentials';
 import { fetchIntegrationApiClient } from '#/lib/credentials/fetchIntegrationApiClient';
-import { saveCredential } from '#/lib/credentials/saveCredential';
 import { createUserJwt } from '#tests/utils/createUserJwt';
-import { get, parseSuccessBody, patch, post } from '#tests/utils/request';
+import { del, get, parseSuccessBody, post } from '#tests/utils/request';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -35,7 +34,7 @@ const authHeaders = async (userId: string) => {
 };
 
 describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
-  it('encrypts secrets at rest, redacts them in every response, and rotates version on update', async () => {
+  it('encrypts secrets at rest and redacts them in every response', async () => {
     const { entity: user } = await createUser();
     const { entity: integration } = await createIntegration({
       ownerModel: 'User',
@@ -64,7 +63,7 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
     expect(createdBody.data.encryptedSecrets).toBeUndefined();
     expect(createdBody.data.encryptedSecretsMetadata).toBeUndefined();
     expect(createdBody.data.encryptedSecretsKeyVersion).toBeUndefined();
-    expect(createdBody.data.secretVersion).toBe(1);
+    expect(createdBody.data.authenticationStatus).toBe('connected');
 
     const stored = await db.credential.findUniqueOrThrow({ where: { id: credentialId } });
     expect(stored.encryptedSecrets).not.toContain('lin_api_top_secret_1');
@@ -78,22 +77,6 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
     const listedBody = await parseSuccessBody<Array<Record<string, unknown>>>(listedRes);
     expect(listedBody.data).toHaveLength(1);
     expect(listedBody.data[0]?.encryptedSecrets).toBeUndefined();
-
-    const updatedRes = await app.fetch(
-      patch(
-        `/api/v1/credential/${credentialId}`,
-        { name: 'Rotated key', secret: { token: 'lin_api_top_secret_2' } },
-        headers,
-      ),
-    );
-    expect(updatedRes.status).toBe(200);
-    const updatedBody = await parseSuccessBody<Record<string, unknown>>(updatedRes);
-    expect(updatedBody.data.name).toBe('Rotated key');
-    expect(updatedBody.data.secretVersion).toBe(2);
-    expect(updatedBody.data.encryptedSecrets).toBeUndefined();
-
-    const updatedStored = await db.credential.findUniqueOrThrow({ where: { id: credentialId } });
-    expect((await decryptCredential(updatedStored)).token).toBe('lin_api_top_secret_2');
   });
 
   it('enforces ReBAC manage permission across owners and IntegrationFamily credentials', async () => {
@@ -140,7 +123,6 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
     const ownerHeaders = await authHeaders(owner.id);
     const memberHeaders = await authHeaders(member.id);
 
-    // Non-managing member is denied on org integration, space integration, and org family credentials.
     expect(
       (
         await app.fetch(
@@ -168,7 +150,6 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       ).status,
     ).toBe(403);
 
-    // Org owner can list family credentials and create/revoke space & org credentials.
     const familyList = await app.fetch(
       get(`/api/v1/integrationFamily/${family.id}/credentials`, ownerHeaders),
     );
@@ -187,7 +168,7 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
     expect(createdSpaceCred.status).toBe(201);
   });
 
-  it('revokes a credential, removes it with its integration, and never revives it', async () => {
+  it('deletes a credential, cascades with its integration, and never revives it', async () => {
     const { entity: user } = await createUser();
     const { entity: linear } = await createIntegration({
       ownerModel: 'User',
@@ -205,10 +186,10 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
         secret: { token: 'lin_api_1' },
       });
 
-    const revoked = await save();
-    const res = await app.fetch(post(`/api/v1/credential/${revoked.id}/revoke`, {}, headers));
-    expect(res.status).toBe(200);
-    expect(await db.credential.findUnique({ where: { id: revoked.id } })).toBeNull();
+    const deleted = await save();
+    const res = await app.fetch(del(`/api/v1/credential/${deleted.id}`, headers));
+    expect(res.status).toBe(204);
+    expect(await db.credential.findUnique({ where: { id: deleted.id } })).toBeNull();
 
     const removed = await save();
     await db.integration.update({ where: { id: linear.id }, data: { deletedAt: new Date() } });
@@ -244,16 +225,6 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       ),
     );
     expect(okCreate.status).toBe(201);
-    const credId = String((await parseSuccessBody<Record<string, unknown>>(okCreate)).data.id);
-
-    const badUpdate = await app.fetch(
-      patch(
-        `/api/v1/credential/${credId}`,
-        { secret: { token: 't', oauth: { refreshToken: 'dangling-oauth-on-bearer' } } },
-        headers,
-      ),
-    );
-    expect(badUpdate.status).toBe(400);
   });
 
   it('falls back from an integration to its IntegrationFamily credential when the provider uses family auth', async () => {
@@ -276,7 +247,7 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       resourceId: family.id,
       name: 'Google OAuth',
       method: 'oauth2',
-      secret: { token: 'fam-token', oauth: { refreshToken: 'fam-refresh' } },
+      secret: { token: 'goog-token', oauth: { refreshToken: 'goog-refresh' } },
     });
 
     const client = await fetchIntegrationApiClient(drive.id);
