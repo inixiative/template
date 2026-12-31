@@ -23,7 +23,6 @@ import {
   chainedStandardActions,
   integrationAccess,
   integrationAdministering,
-  kindRules,
   memberOwnedActions,
   memberOwnedRead,
   memberRowActions,
@@ -66,16 +65,6 @@ const communicationLogRead: ActionRule = {
     actorMayPerformActionOnOwner('operate', '', notIntegration),
     actorMayPerformActionOnOwner('own', '', members),
   ],
-};
-
-const throughCredentialResource = (action: string): ActionRule =>
-  kindRules.ruleActionThroughEachKind('db:Credential', 'resourceModel', action);
-
-const throughCredentialResourceActions = {
-  manage: throughCredentialResource('manage'),
-  operate: { any: ['manage', throughCredentialResource('operate')] },
-  read: { any: ['operate', throughCredentialResource('read')] },
-  create: 'manage',
 };
 
 const actorsIntegrationOnSharedProject: ActionRule = {
@@ -183,7 +172,12 @@ export const schemaMap: SchemaMap = {
     'db:IntegrationFamily': {
       actions: { ...omit(integrationAdministering, ['delegateFull']), ...integrationAccess },
     },
-    'db:Credential': { actions: throughCredentialResourceActions },
+    'db:Credential': {
+      actions: {
+        ...partyActions('db:Credential', ['resourceModel'], { omit: ['own'] }),
+        create: 'manage',
+      },
+    },
     'db:IntegrationResource': {
       actions: {
         manage: { rel: 'integration', action: 'manage' },
