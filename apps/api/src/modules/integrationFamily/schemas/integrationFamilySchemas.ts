@@ -18,6 +18,7 @@ export const integrationFamilyCreateBodySchema = IntegrationFamilyScalarInputSch
   userId: true,
   organizationId: true,
   spaceId: true,
+  externalAccountId: true,
 });
 
 export const integrationFamilyUpdateBodySchema = IntegrationFamilyScalarInputSchema.pick({

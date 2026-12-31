@@ -23,6 +23,7 @@ import {
   chainedStandardActions,
   integrationAccess,
   integrationAdministering,
+  kindRules,
   memberOwnedActions,
   memberOwnedRead,
   memberRowActions,
@@ -67,6 +68,16 @@ const communicationLogRead: ActionRule = {
   ],
 };
 
+const throughCredentialResource = (action: string): ActionRule =>
+  kindRules.ruleActionThroughEachKind('db:Credential', 'resourceModel', action);
+
+const throughCredentialResourceActions = {
+  manage: throughCredentialResource('manage'),
+  operate: { any: ['manage', throughCredentialResource('operate')] },
+  read: { any: ['operate', throughCredentialResource('read')] },
+  create: 'manage',
+};
+
 const actorsIntegrationOnSharedProject: ActionRule = {
   all: [
     ownerModelIsOneOf(['Organization', 'Space'], 'project.'),
@@ -97,6 +108,7 @@ export const schemaMap: SchemaMap = {
         'user.changePassword': { all: [actorIsUser, 'operate'] },
         'user.manageTwoFactor': { all: [actorIsUser, 'own'] },
         'user.redact': { all: [actorIsUser, 'own'] },
+        consentOAuth: { all: [actorIsUser, 'operate'] },
       },
     },
 
@@ -108,6 +120,7 @@ export const schemaMap: SchemaMap = {
         read: 'operate',
         create: actorIsUserOrDelegateOfUser,
         delete: { all: [actorIsUser, 'own'] },
+        consentOAuth: { all: [actorIsUser, 'manage'] },
       },
     },
 
@@ -117,6 +130,7 @@ export const schemaMap: SchemaMap = {
         manage: 'own',
         operate: 'manage',
         read: 'operate',
+        consentOAuth: { all: [actorIsUser, 'manage'] },
       },
     },
 
@@ -172,6 +186,7 @@ export const schemaMap: SchemaMap = {
     'db:IntegrationFamily': {
       actions: { ...omit(integrationAdministering, ['delegateFull']), ...integrationAccess },
     },
+    'db:Credential': { actions: throughCredentialResourceActions },
     'db:IntegrationResource': {
       actions: {
         manage: { rel: 'integration', action: 'manage' },

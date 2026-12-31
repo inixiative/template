@@ -20,7 +20,10 @@ model Integration {
   integrationFamilyId String?            @db.VarChar(36)
   integrationFamily   IntegrationFamily? @relation(fields: [integrationFamilyId], references: [id], onDelete: Restrict)
 
-  configuration Json?
+  externalAccountId String?
+  configuration     Json?
+  enabled           Boolean @default(true)
+  autoRenew         Boolean @default(false)
 
   // A delegate: its permissions, capped live by its direct owner
   role Role?
@@ -39,6 +42,7 @@ model Integration {
   spaceUser        SpaceUser?        @relation(fields: [organizationId, spaceId, userId], references: [organizationId, spaceId, userId], onDelete: Cascade)
 
   // Attribution — rows that originated from or reference this integration
+  credentials          Credential[]
   tokens               Token[]
   webhookSubscriptions WebhookSubscription[]
   appEvents            AppEvent[]

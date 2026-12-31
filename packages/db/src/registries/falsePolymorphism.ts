@@ -423,6 +423,19 @@ export const PolymorphismRegistry = {
     ],
   },
 
+  Credential: {
+    axes: [
+      {
+        field: 'resourceModel',
+        dualPolymorphismId: 'resourceId',
+        fkMap: {
+          Integration: ['resourceIntegrationId'],
+          IntegrationFamily: ['resourceIntegrationFamilyId'],
+        },
+      },
+    ],
+  },
+
   Segment: {
     axes: [
       {
