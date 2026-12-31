@@ -5,12 +5,13 @@
  * @uses none
  */
 import { faker } from '@faker-js/faker';
+import { CredentialMethod } from '@template/db/generated/client/enums';
 import { registerFactory } from '@template/db/test/factory';
 
 const credentialFactory = registerFactory('Credential', {
   defaults: () => ({
     name: faker.company.name(),
-    method: 'bearer',
+    method: CredentialMethod.bearer,
     encryptedSecrets: 'test-encrypted-secrets',
     encryptedSecretsMetadata: { iv: 'test-iv', authTag: 'test-auth-tag' },
     encryptedSecretsKeyVersion: 1,

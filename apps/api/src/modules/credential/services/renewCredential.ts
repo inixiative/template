@@ -5,72 +5,12 @@
  * @uses infrastructure:prisma, mutex
  */
 import { ApiError, type ApiSend } from '@inixiative/api-client';
-import { type CredentialSecret, credentialSecretSchema } from '@inixiative/integrations/contracts';
 import { refreshProviderCredential } from '@inixiative/integrations/credentials/refreshProviderCredential';
 import type { RenewalOwner } from '@inixiative/integrations/credentials/renewalOwner';
 import { db } from '@template/db';
 import type { Credential } from '@template/db/generated/client/client';
-import type {
-  CredentialAuthenticationStatus,
-  CredentialResourceModel,
-} from '@template/db/generated/client/enums';
-import { decryptField, encryptField } from '@template/db/lib/encryption/fieldEncryption';
-import { requiredPolymorphicFkColumn } from '@template/db/registries/polymorphicAxisPointsAt';
-import { z } from 'zod';
-
-const encryptedMetadataSchema = z.object({ iv: z.string(), authTag: z.string() });
-
-export type SaveCredentialInput = {
-  replaces?: { id: string; secretVersion: number };
-  resourceModel: CredentialResourceModel;
-  resourceId: string;
-  name: string;
-  method: string;
-  secret: CredentialSecret;
-  grantedScopes?: string[];
-  expiresAt?: string | Date | null;
-  authenticationStatus?: CredentialAuthenticationStatus;
-};
-
-export const saveCredential = async ({
-  replaces,
-  resourceModel,
-  resourceId,
-  secret,
-  expiresAt,
-  authenticationStatus = 'connected',
-  ...data
-}: SaveCredentialInput) => {
-  const id = replaces?.id ?? Bun.randomUUIDv7();
-  const values = {
-    ...data,
-    ...(await encryptField('credential', 'secrets', { id, resourceId, secrets: secret })),
-    expiresAt: expiresAt ? new Date(expiresAt) : null,
-    authenticationStatus,
-  };
-  if (replaces)
-    return db.credential.update({
-      where: replaces,
-      data: { ...values, secretVersion: { increment: 1 } },
-    });
-  return db.credential.create({
-    data: {
-      ...values,
-      id,
-      resourceModel,
-      resourceId,
-      [requiredPolymorphicFkColumn('Credential', 'resourceModel', resourceModel)]: resourceId,
-    },
-  });
-};
-
-export const decryptCredential = async (credential: Credential) =>
-  credentialSecretSchema.parse(
-    await decryptField('credential', 'secrets', {
-      ...credential,
-      encryptedSecretsMetadata: encryptedMetadataSchema.parse(credential.encryptedSecretsMetadata),
-    }),
-  );
+import { decryptCredential } from '#/modules/credential/services/decryptCredential';
+import { saveCredential } from '#/modules/credential/services/saveCredential';
 
 const fetchRenewalOwner = async ({
   resourceModel,
@@ -104,7 +44,7 @@ export const renewCredential = (
         if (error instanceof ApiError && error.code === 'renewal_rejected')
           await db.credential.update({
             where: { id },
-            data: { authenticationStatus: 'needsAuthentication' },
+            data: { status: 'rejected' },
           });
         throw error;
       });

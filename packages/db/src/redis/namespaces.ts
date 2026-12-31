@@ -13,7 +13,7 @@ export const redisNamespace = {
   job: 'job',
   ws: 'ws',
   otp: 'otp',
-  oauthState: 'oauth-state',
+  oAuthState: 'oauthstate',
   session: 'session',
   limit: 'limit',
   lock: 'lock',

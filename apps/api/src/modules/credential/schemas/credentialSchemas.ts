@@ -2,21 +2,25 @@
  * @atlas
  * @kind schema
  * @partOf feature:credentials
+ * @uses primitive:routeTemplates
  */
-import { z } from '@hono/zod-openapi';
-import { credentialMethodSchema, credentialSecretSchema } from '@inixiative/integrations/contracts';
-import { CredentialScalarSchema } from '@template/db';
+import { credentialSecretSchema } from '@inixiative/integrations/contracts';
+import { CredentialScalarInputSchema, CredentialScalarSchema } from '@template/db';
+import { expiryInputSchema } from '#/lib/routeTemplates';
 
-export const credentialCreateBodySchema = z.strictObject({
-  name: z.string().trim().min(1).max(120),
-  method: credentialMethodSchema,
-  secret: credentialSecretSchema,
-  grantedScopes: z.array(z.string().min(1).max(200)).max(100).optional(),
-  expiresAt: z.iso.datetime().nullable().optional(),
-});
-
-export const credentialResponseSchema = CredentialScalarSchema.omit({
+export const credentialSecretOmit = {
   encryptedSecrets: true,
   encryptedSecretsMetadata: true,
   encryptedSecretsKeyVersion: true,
-}).strip();
+} as const;
+
+export const credentialCreateBodySchema = CredentialScalarInputSchema.pick({
+  name: true,
+  method: true,
+  grantedScopes: true,
+}).extend({
+  secret: credentialSecretSchema,
+  expiresAt: expiryInputSchema.optional(),
+});
+
+export const credentialResponseSchema = CredentialScalarSchema.omit(credentialSecretOmit);

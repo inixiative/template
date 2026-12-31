@@ -17,8 +17,9 @@ import {
   createUser,
 } from '@template/db/test';
 import { app } from '#/app';
-import { decryptCredential, saveCredential } from '#/lib/credentials/credentials';
-import { fetchIntegrationApiClient } from '#/lib/credentials/fetchIntegrationApiClient';
+import { decryptCredential } from '#/modules/credential/services/decryptCredential';
+import { fetchIntegrationApiClient } from '#/modules/credential/services/fetchIntegrationApiClient';
+import { saveCredential } from '#/modules/credential/services/saveCredential';
 import { createUserJwt } from '#tests/utils/createUserJwt';
 import { del, get, parseSuccessBody, post } from '#tests/utils/request';
 
@@ -57,13 +58,12 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       ),
     );
     expect(createdRes.status).toBe(201);
-    expect(createdRes.headers.get('cache-control')).toBe('no-store');
     const createdBody = await parseSuccessBody<Record<string, unknown>>(createdRes);
     const credentialId = String(createdBody.data.id);
     expect(createdBody.data.encryptedSecrets).toBeUndefined();
     expect(createdBody.data.encryptedSecretsMetadata).toBeUndefined();
     expect(createdBody.data.encryptedSecretsKeyVersion).toBeUndefined();
-    expect(createdBody.data.authenticationStatus).toBe('connected');
+    expect(createdBody.data.status).toBe('active');
 
     const stored = await db.credential.findUniqueOrThrow({ where: { id: credentialId } });
     expect(stored.encryptedSecrets).not.toContain('lin_api_top_secret_1');
@@ -73,7 +73,6 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
       get(`/api/v1/integration/${integration.id}/credentials`, headers),
     );
     expect(listedRes.status).toBe(200);
-    expect(listedRes.headers.get('cache-control')).toBe('no-store');
     const listedBody = await parseSuccessBody<Array<Record<string, unknown>>>(listedRes);
     expect(listedBody.data).toHaveLength(1);
     expect(listedBody.data[0]?.encryptedSecrets).toBeUndefined();

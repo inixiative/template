@@ -7,10 +7,11 @@
 import { type ApiClient, ApiError, type ApiSend } from '@inixiative/api-client';
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
-import { credentialMethodSchema, isRenewableMethod } from '@inixiative/integrations/contracts';
+import { isRenewableMethod } from '@inixiative/integrations/contracts';
 import { credentialAuth } from '@inixiative/integrations/credentials/credentialAuth';
 import { db } from '@template/db';
-import { decryptCredential, renewCredential } from '#/lib/credentials/credentials';
+import { decryptCredential } from '#/modules/credential/services/decryptCredential';
+import { renewCredential } from '#/modules/credential/services/renewCredential';
 
 const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
 
@@ -35,7 +36,7 @@ export const fetchIntegrationApiClient = async (
     },
     orderBy: [{ resourceModel: 'asc' }, { id: 'desc' }],
   });
-  if (!credential || credential.authenticationStatus === 'needsAuthentication')
+  if (!credential || credential.status !== 'active')
     throw new ApiError('authentication_required', 409);
 
   const { expiresAt } = credential;
@@ -61,7 +62,7 @@ export const fetchIntegrationApiClient = async (
     baseUrl: definition.apiBaseUrl,
     auth: credentialAuth({
       provider: definition.key,
-      method: credentialMethodSchema.parse(credential.method),
+      method: credential.method,
       token: async () => token,
     }),
     ...(send ? { send } : {}),

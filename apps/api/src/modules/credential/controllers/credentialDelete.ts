@@ -12,7 +12,10 @@ export const credentialDeleteController = makeController(
   credentialDeleteRoute,
   async (c, respond) => {
     const { id } = contextResource<'credential'>(c);
-    await db.credential.update({ where: { id }, data: { deletedAt: new Date() } });
+    await db.credential.update({
+      where: { id },
+      data: { deletedAt: new Date(), status: 'revoked' },
+    });
     return respond.noContent();
   },
 );

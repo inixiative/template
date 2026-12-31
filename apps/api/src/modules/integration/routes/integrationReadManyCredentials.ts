@@ -14,13 +14,7 @@ export const integrationReadManyCredentialsRoute = readRoute({
   submodel: Modules.credential,
   many: true,
   paginate: true,
-  filterLens: {
-    parent: lensFor('Credential'),
-    root: {
-      picks: ['id', 'createdAt', 'name', 'method', 'authenticationStatus', 'expiresAt'],
-    },
-  },
+  filterLens: { parent: lensFor('Credential') },
   responseSchema: credentialResponseSchema,
   submodelPermission: 'manage',
-  description: "Lists an integration's credentials: method, status, and expiry, never a secret.",
 });

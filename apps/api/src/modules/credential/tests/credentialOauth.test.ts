@@ -9,12 +9,11 @@ import { buildOauthAuthorizeUrl } from '@inixiative/integrations/credentials/bui
 import { exchangeOauthCode } from '@inixiative/integrations/credentials/exchangeOauthCode';
 import { db, flushRedis } from '@template/db';
 import { cleanupTouchedTables, createIntegration, createUser } from '@template/db/test';
-import { decryptCredential, renewCredential, saveCredential } from '#/lib/credentials/credentials';
-import {
-  consumeOauthState,
-  issueOauthState,
-  saveOauthCredential,
-} from '#/modules/integration/services/oauth/integrationOauth';
+import { consumeOauthState, issueOauthState } from '#/lib/oauth/oauthState';
+import { decryptCredential } from '#/modules/credential/services/decryptCredential';
+import { renewCredential } from '#/modules/credential/services/renewCredential';
+import { saveCredential } from '#/modules/credential/services/saveCredential';
+import { saveOauthCredential } from '#/modules/credential/services/saveOauthCredential';
 
 const app = { clientId: 'lin-id', clientSecret: 'lin-secret' };
 const redirectUri = 'https://app.example.com/oauth/linear/callback';
@@ -73,7 +72,7 @@ describe('OAuth sign-in', () => {
     const consent = await consumeOauthState<{ integrationId: string }>(user.id, state);
     expect(consent.integrationId).toBe(linear.id);
     const signedIn = await saveAnswer(tokenAnswer(1, 'refresh-1'), consent.codeVerifier);
-    expect(signedIn.authenticationStatus).toBe('connected');
+    expect(signedIn.status).toBe('active');
 
     const renewed = await renewCredential(signedIn, tokenAnswer(2, 'refresh-2'));
     expect((await decryptCredential(renewed)).token).toBe('access-2');

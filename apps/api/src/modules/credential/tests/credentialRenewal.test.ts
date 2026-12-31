@@ -7,8 +7,9 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createIntegration, createUser } from '@template/db/test';
-import { decryptCredential, saveCredential } from '#/lib/credentials/credentials';
-import { fetchIntegrationApiClient } from '#/lib/credentials/fetchIntegrationApiClient';
+import { decryptCredential } from '#/modules/credential/services/decryptCredential';
+import { fetchIntegrationApiClient } from '#/modules/credential/services/fetchIntegrationApiClient';
+import { saveCredential } from '#/modules/credential/services/saveCredential';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -57,7 +58,7 @@ describe('Credential renewal', () => {
 
     expect(calls).toBe(1);
     const updated = await fetchCredential(credentialId);
-    expect(updated.authenticationStatus).toBe('connected');
+    expect(updated.status).toBe('active');
     const { token, oauth } = await decryptCredential(updated);
     expect([token, oauth?.refreshToken]).toEqual(['access-2', 'refresh-2']);
   });
@@ -90,7 +91,7 @@ describe('Credential renewal', () => {
     const { integrationId, credentialId } = await createExpiredLogin();
     const down = async () => new Response('unavailable', { status: 503 });
     await expect(fetchIntegrationApiClient(integrationId, { send: down })).rejects.toThrow();
-    expect((await fetchCredential(credentialId)).authenticationStatus).toBe('connected');
+    expect((await fetchCredential(credentialId)).status).toBe('active');
 
     const up = async () =>
       Response.json({
@@ -110,7 +111,7 @@ describe('Credential renewal', () => {
     await expect(fetchIntegrationApiClient(integrationId, { send })).rejects.toThrow(
       'renewal_rejected',
     );
-    expect((await fetchCredential(credentialId)).authenticationStatus).toBe('needsAuthentication');
+    expect((await fetchCredential(credentialId)).status).toBe('rejected');
   });
 
   it('refuses an expired non-renewable credential', async () => {
