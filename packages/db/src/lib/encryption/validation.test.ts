@@ -17,6 +17,9 @@ describe('validateEncryptionVersions', () => {
     setEnvOverride('TWO_FACTOR_SECRET_ENCRYPTION_VERSION', '1');
     setEnvOverride('TWO_FACTOR_SECRET_ENCRYPTION_KEY_CURRENT', testKey1Base64);
     setEnvOverride('TWO_FACTOR_SECRET_ENCRYPTION_KEY_PREVIOUS', undefined);
+    setEnvOverride('INTEGRATION_SECRETS_ENCRYPTION_VERSION', '1');
+    setEnvOverride('INTEGRATION_SECRETS_ENCRYPTION_KEY_CURRENT', testKey1Base64);
+    setEnvOverride('INTEGRATION_SECRETS_ENCRYPTION_KEY_PREVIOUS', undefined);
   });
 
   afterEach(async () => {
