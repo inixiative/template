@@ -40,7 +40,6 @@ export const integrationCreateBodySchema = IntegrationScalarInputSchema.omit({
   userId: true,
   organizationId: true,
   spaceId: true,
-  externalAccountId: true,
 }).extend({
   role: z.nativeEnum(Role).nullable().default(null),
   full: z.boolean().default(false),

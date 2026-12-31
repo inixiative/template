@@ -11,7 +11,6 @@ export * from './communicationComponentVersionFactory';
 export * from './communicationLogFactory';
 export * from './contactFactory';
 export * from './credentialFactory';
-export * from './credentialRefreshTokenFactory';
 export * from './cronJobFactory';
 export * from './customerRelationshipFactory';
 export * from './emailComponentFactory';

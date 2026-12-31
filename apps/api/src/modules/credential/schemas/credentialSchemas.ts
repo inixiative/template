@@ -43,4 +43,4 @@ export const credentialResponseSchema = CredentialScalarSchema.omit({
   encryptedSecrets: true,
   encryptedSecretsMetadata: true,
   encryptedSecretsKeyVersion: true,
-});
+}).strip();

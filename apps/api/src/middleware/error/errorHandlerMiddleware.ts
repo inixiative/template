@@ -4,6 +4,7 @@
  * @partOf primitive:errors
  * @uses infrastructure:prisma, primitive:shared, infrastructure:observability, primitive:routeTemplates
  */
+import { ApiError } from '@inixiative/api-client';
 import {
   FindForUpdateLockTimeoutError,
   isUniqueConstraintError,
@@ -16,6 +17,7 @@ import {
 import { isEmailContentError } from '@template/email/errors/isEmailContentError';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import { AttributeValidationError } from '@template/shared/attributes';
+import type { HttpErrorCode } from '@template/shared/errors';
 import { log } from '@template/shared/logger';
 import { isTest } from '@template/shared/utils';
 import { lowerCase } from 'es-toolkit';
@@ -60,6 +62,12 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
       makeError({ status: 409, message: `A matching ${model} already exists` }),
     );
   }
+
+  if (err instanceof ApiError)
+    return respondAppError(
+      c,
+      makeError({ status: err.status as HttpErrorCode, message: err.code }),
+    );
 
   if (isWriteConflictError(err))
     return respondAppError(c, makeError({ status: 409, message: 'Write conflict' }));

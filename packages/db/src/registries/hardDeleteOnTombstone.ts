@@ -17,7 +17,6 @@ export const HARD_DELETE_ON_TOMBSTONE = [
   'ArtifactPlacement',
   'ArtifactAncestor',
   'ArtifactEffectivePermission',
-  'CredentialRefreshToken',
 ] as const;
 
 export type HardDeletedOnTombstone = (typeof HARD_DELETE_ON_TOMBSTONE)[number];

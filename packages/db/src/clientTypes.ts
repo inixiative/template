@@ -74,7 +74,6 @@ export type DbMethods = {
     fn: () => Promise<T>,
     acquireOptions?: AcquireOptions,
   ) => Promise<T>;
-  now: () => Promise<Date>;
 };
 
 export type Db = PrismaClient & DbMethods;

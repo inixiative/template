@@ -23,7 +23,7 @@ type EncryptedFieldPayload<K extends string> = {
   [P in `encrypted${Capitalize<K>}KeyVersion`]: number;
 };
 
-export const encryptionKeyringFromEnvironment = (envPrefix: string): EncryptionKeyring => {
+const encryptionKeyringFromEnvironment = (envPrefix: string): EncryptionKeyring => {
   const currentVersion = parseInt(process.env[`${envPrefix}_ENCRYPTION_VERSION`]!, 10);
   if (Number.isNaN(currentVersion)) {
     throw new Error(`Invalid ${envPrefix}_ENCRYPTION_VERSION: must be a valid integer`);

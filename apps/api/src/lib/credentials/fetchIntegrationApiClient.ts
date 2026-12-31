@@ -4,68 +4,57 @@
  * @partOf feature:credentials
  * @uses infrastructure:prisma
  */
-import { type ApiClient, ApiError } from '@inixiative/api-client';
+import { type ApiClient, ApiError, type ApiSend } from '@inixiative/api-client';
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
-import { credentialMethodSchema } from '@inixiative/integrations/contracts';
+import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
+import { credentialMethodSchema, isRenewableMethod } from '@inixiative/integrations/contracts';
 import { credentialAuth } from '@inixiative/integrations/credentials/credentialAuth';
 import { db } from '@template/db';
-import {
-  credentialWantsRenewal,
-  isUsableCredential,
-  refuseUnusableCredential,
-} from '#/lib/credentials/credentialUsability';
 import { decryptCredential } from '#/lib/credentials/decryptCredential';
-import { fetchIntegrationCredential } from '#/lib/credentials/fetchIntegrationCredential';
-import { type RenewCredentialOptions, renewCredential } from '#/lib/credentials/renewCredential';
+import { renewCredential } from '#/lib/credentials/renewCredential';
 
-const nonBlockingRenewalErrors = new Set([
-  'renewal_in_progress',
-  'renewal_backoff',
-  'renewal_temporarily_unavailable',
-]);
+const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
 
 export const fetchIntegrationApiClient = async (
   integrationId: string,
-  options: Pick<RenewCredentialOptions, 'resolveApp' | 'send'> = {},
+  { send }: { send?: ApiSend } = {},
 ): Promise<ApiClient> => {
-  const integration = await db.integration.findUniqueOrThrow({ where: { id: integrationId } });
-  if (!integration.enabled) throw new ApiError('credential_unavailable', 409);
-  const definition = findProvider(integration.provider);
-  if (!definition?.apiBaseUrl) throw new ApiError('unsupported_operation', 400);
-  const credential = await fetchIntegrationCredential(integrationId);
-  if (!credential) throw new ApiError('credential_unavailable', 409);
+  const { enabled, provider, integrationFamilyId } = await db.integration.findUniqueOrThrow({
+    where: { id: integrationId },
+  });
+  const definition = findProvider(provider);
+  if (!enabled || !definition?.apiBaseUrl) throw new ApiError('integration_unavailable', 409);
 
-  const now = await db.now();
-  let active = credential;
-  if (credentialWantsRenewal(active, integration.autoRenew, now)) {
-    try {
-      active = await renewCredential(active.id, {
-        expectedVersion: active.secretVersion,
-        resolveApp: options.resolveApp,
-        send: options.send,
-      });
-    } catch (error) {
-      // why: per R-2026-12-25-19, callers keep using a still-usable credential while another renewal runs or backs off.
-      if (
-        !(
-          error instanceof ApiError &&
-          nonBlockingRenewalErrors.has(error.code) &&
-          isUsableCredential(active, now)
-        )
-      ) {
-        throw error;
-      }
-    }
-  }
-  refuseUnusableCredential(active, integration, now);
-  const { token } = await decryptCredential(active);
+  const familySignsIn =
+    integrationFamilyId && providerAuthenticatesThroughIntegrationFamily(provider);
+  let credential = await db.credential.findFirst({
+    where: {
+      OR: [
+        { resourceIntegrationId: integrationId },
+        ...(familySignsIn ? [{ resourceIntegrationFamilyId: integrationFamilyId }] : []),
+      ],
+    },
+    orderBy: [{ resourceModel: 'asc' }, { id: 'desc' }],
+  });
+  if (!credential || credential.authenticationStatus === 'needsAuthentication')
+    throw new ApiError('authentication_required', 409);
+
+  const { expiresAt } = credential;
+  if (
+    isRenewableMethod(credential.method) &&
+    expiresAt &&
+    expiresAt.getTime() < Date.now() + RENEW_BEFORE_EXPIRY_MS
+  )
+    credential = await renewCredential(credential, send);
+
+  const { token } = await decryptCredential(credential);
   return {
     baseUrl: definition.apiBaseUrl,
     auth: credentialAuth({
       provider: definition.key,
-      method: credentialMethodSchema.parse(active.method),
+      method: credentialMethodSchema.parse(credential.method),
       token: async () => token,
     }),
-    ...(options.send ? { send: options.send } : {}),
+    ...(send ? { send } : {}),
   };
 };
