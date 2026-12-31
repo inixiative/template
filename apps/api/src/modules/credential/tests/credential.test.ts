@@ -272,11 +272,51 @@ describe('Credential CRUD, ReBAC, redaction, and lifecycle', () => {
     expect(afterRevoke.status).toBe(201);
     const secondId = String((await parseSuccessBody<Record<string, unknown>>(afterRevoke)).data.id);
 
-    // Deleting the parent integration tombstones its credential; reviving restores it.
+    // Deleting the parent integration tombstones its credential and drops refresh claims; reviving never revives the credential (SKIP_REVIVE).
     await db.integration.update({ where: { id: linearB.id }, data: { deletedAt: new Date() } });
     expect(await db.credential.findUnique({ where: { id: secondId } })).toBeNull();
+    expect(await db.credentialRefreshToken.count({ where: { credentialId: secondId } })).toBe(0);
     await revive(db.integration, { id: linearB.id });
-    expect(await db.credential.findUnique({ where: { id: secondId } })).not.toBeNull();
+    expect(await db.credential.findUnique({ where: { id: secondId } })).toBeNull();
+  });
+
+  it('validates secret shape even for custom integrations without a catalog provider', async () => {
+    const { entity: user } = await createUser();
+    const { entity: custom } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+      provider: null,
+      name: 'Custom Webhook App',
+    });
+    const headers = await authHeaders(user.id);
+
+    const badCreate = await app.fetch(
+      post(
+        `/api/v1/integration/${custom.id}/credentials`,
+        { name: 'Bad OAuth', method: 'oauth2', secret: { token: 'missing-oauth-bundle' } },
+        headers,
+      ),
+    );
+    expect(badCreate.status).toBe(400);
+
+    const okCreate = await app.fetch(
+      post(
+        `/api/v1/integration/${custom.id}/credentials`,
+        { name: 'Valid Bearer', method: 'bearer', secret: { token: 'custom-token-1' } },
+        headers,
+      ),
+    );
+    expect(okCreate.status).toBe(201);
+    const credId = String((await parseSuccessBody<Record<string, unknown>>(okCreate)).data.id);
+
+    const badUpdate = await app.fetch(
+      patch(
+        `/api/v1/credential/${credId}`,
+        { secret: { token: 't', oauth: { refreshToken: 'dangling-oauth-on-bearer' } } },
+        headers,
+      ),
+    );
+    expect(badUpdate.status).toBe(400);
   });
 
   it('falls back from an integration to its IntegrationFamily credential when the provider uses family auth', async () => {

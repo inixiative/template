@@ -3,17 +3,17 @@
  * @kind controller
  * @partOf feature:integrations, feature:credentials
  */
-import { ApiError } from '@inixiative/api-client';
-import { acceptedCredentialMethods } from '@inixiative/integrations/catalog/acceptedCredentialMethods';
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
-import { validateCredentialSecret } from '@inixiative/integrations/credentials/validateCredentialSecret';
 import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { redactCredential } from '#/lib/credentials/redactCredential';
 import { makeError } from '#/lib/errors';
 import { makeController } from '#/lib/utils/makeController';
-import { claimRefreshToken } from '#/modules/credential/services/claimRefreshToken';
 import { createCredential } from '#/modules/credential/services/createCredential';
+import {
+  claimSubmittedRefreshToken,
+  validateSubmittedCredentialSecret,
+} from '#/modules/credential/services/validateCredentialSubmission';
 import { integrationCreateCredentialRoute } from '#/modules/integration/routes/integrationCreateCredential';
 
 export const integrationCreateCredentialController = makeController(
@@ -26,38 +26,19 @@ export const integrationCreateCredentialController = makeController(
       throw makeError({ status: 400, message: 'Credential already expired' });
     }
     const definition = integration.provider ? findProvider(integration.provider) : undefined;
-    if (definition) {
-      if (!acceptedCredentialMethods(definition.key).includes(body.method)) {
-        throw makeError({ status: 400, message: 'Unsupported credential method' });
-      }
-      try {
-        validateCredentialSecret(body.method, secret, definition.key);
-      } catch (error) {
-        if (error instanceof ApiError) throw makeError({ status: 400, message: error.message });
-        throw error;
-      }
-    }
+    const owner = definition ? ({ provider: definition.key } as const) : null;
+    validateSubmittedCredentialSecret(owner, body.method, secret);
 
     const credential = await db.txn(async () => {
-      await db.findForUpdate('Integration', { id: integration.id });
+      const [parent] = await db.findForUpdate('Integration', { id: integration.id });
+      if (!parent) throw makeError({ status: 404, message: 'Integration not found' });
       const created = await createCredential({
         ...body,
         resource: { resourceModel: 'Integration', resourceId: integration.id },
         secret,
         expiresAt,
       });
-      if (secret.oauth && definition) {
-        try {
-          await claimRefreshToken(
-            created.id,
-            { provider: definition.key },
-            secret.oauth.refreshToken,
-          );
-        } catch (error) {
-          if (error instanceof ApiError) throw makeError({ status: 409, message: error.code });
-          throw error;
-        }
-      }
+      await claimSubmittedRefreshToken(created.id, owner, secret);
       return created;
     });
     return respond.created(redactCredential(credential));

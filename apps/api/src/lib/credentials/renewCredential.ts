@@ -30,7 +30,6 @@ import {
   type LoadedCredentialResource,
 } from '#/lib/credentials/fetchCredentialResource';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
-import { databaseNow } from '#/lib/prisma/databaseNow';
 import { ownerIsActive } from '#/lib/prisma/ownerIsActive';
 import { claimRefreshToken } from '#/modules/credential/services/claimRefreshToken';
 
@@ -39,7 +38,6 @@ export type RenewCredentialOptions = {
   force?: boolean;
   expectedVersion?: number;
   permix?: Permix;
-  renewWithinMs?: number;
   resolveApp?: (
     resource: LoadedCredentialResource,
   ) => Promise<OAuthClient | SigningClient | undefined>;
@@ -57,13 +55,14 @@ export const renewCredential = async (
 
   const lease = await db.txn(async () => {
     await lock();
-    const credential = await db.credential.findUniqueOrThrow({ where: { id: credentialId } });
+    const credential = await db.credential.findUnique({ where: { id: credentialId } });
+    if (!credential) throw new ApiError('credential_unavailable', 409);
     if (options.manual) {
       if (!options.permix) throw new ApiError('manager_session_required', 403);
       await validateRecordPermission(options.permix, 'credential', credential, 'manage');
     }
     const resource = await fetchCredentialResource(credential);
-    const now = await databaseNow();
+    const now = await db.now();
     if (!(await ownerIsActive(resource.model, resource.row)))
       throw new ApiError('integration_owner_unavailable', 403);
     if (!resource.enabled) throw new ApiError('credential_unavailable', 409);
@@ -98,9 +97,9 @@ export const renewCredential = async (
       throw new ApiError('renewal_backoff', 503);
     if (
       !options.force &&
+      !isRetryableAuthenticationError(credential.authenticationError) &&
       (!credential.expiresAt ||
-        credential.expiresAt.getTime() >
-          now.getTime() + (options.renewWithinMs ?? CREDENTIAL_RENEWAL_FLOOR_MS))
+        credential.expiresAt.getTime() > now.getTime() + CREDENTIAL_RENEWAL_FLOOR_MS)
     )
       return { credential };
     const secret = await decryptCredential(credential);
@@ -179,7 +178,7 @@ export const renewCredential = async (
     const known = retriesUnknown ? new ApiError('renewal_temporarily_unavailable', 503) : failure;
     await db.txn(async () => {
       await lock();
-      const now = await databaseNow();
+      const now = await db.now();
       await db.credential.updateManyAndReturn({
         where: {
           id: credentialId,

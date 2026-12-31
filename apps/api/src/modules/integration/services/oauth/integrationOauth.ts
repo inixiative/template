@@ -18,8 +18,8 @@ import {
   type CredentialResource,
   credentialResourceColumns,
 } from '#/lib/credentials/credentialResourceColumns';
+import { decryptCredential } from '#/lib/credentials/decryptCredential';
 import { makeError } from '#/lib/errors';
-import { databaseNow } from '#/lib/prisma/databaseNow';
 import { claimRefreshToken } from '#/modules/credential/services/claimRefreshToken';
 import { createCredential } from '#/modules/credential/services/createCredential';
 import { replaceCredentialSecret } from '#/modules/credential/services/replaceCredentialSecret';
@@ -54,6 +54,12 @@ const tokenResponseSchema = z.object({
   scope: z.string().default(''),
   id_token: z.string().min(1).optional(),
 });
+
+const normalizeExchangeError = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code === 'provider_unreachable' || error.code === 'provider_timeout')
+    ? new ApiError(error.code, 502)
+    : new ApiError('code_exchange_failed', 502);
 
 const resolveAuthorizeEndpoint = (target: OAuthTarget, oauth?: OAuthEndpointOverride) => {
   if (oauth) return oauth;
@@ -93,6 +99,10 @@ export const startIntegrationOauth = async (input: {
   const scopes = [...new Set(input.scopes ?? defaultScopes)].filter(Boolean);
 
   const url = new URL(endpoint.authorizeUrl);
+  // Apply extraParams before core OAuth/PKCE parameters so caller extras cannot overwrite state or challenge.
+  for (const [key, value] of Object.entries(input.extraParams ?? {})) {
+    if (value !== undefined) url.searchParams.set(key, value);
+  }
   url.searchParams.set('client_id', input.app.clientId);
   url.searchParams.set('redirect_uri', input.redirectUri);
   url.searchParams.set('response_type', 'code');
@@ -103,9 +113,6 @@ export const startIntegrationOauth = async (input: {
   url.searchParams.set('state', state);
   url.searchParams.set('code_challenge', codeChallenge);
   url.searchParams.set('code_challenge_method', 'S256');
-  for (const [key, value] of Object.entries(input.extraParams ?? {})) {
-    if (value !== undefined) url.searchParams.set(key, value);
-  }
   return { authorizationUrl: url.toString(), state };
 };
 
@@ -144,7 +151,9 @@ const exchangeTargetCode = async (input: {
       },
     },
     { timeoutMs: providerExchangeTimeoutMs },
-  );
+  ).catch((error: unknown) => {
+    throw normalizeExchangeError(error);
+  });
   if ('provider' in input.target && input.target.provider === 'slack' && answer.ok !== true) {
     throw new ApiError('code_exchange_failed', 502);
   }
@@ -190,23 +199,33 @@ export const saveOauthCredential = async (input: {
   tokens: ExchangedOauthTokens;
 }) =>
   await db.txn(async () => {
-    await db.findForUpdate(input.resource.resourceModel, { id: input.resource.resourceId });
+    const [parent] = await db.findForUpdate(input.resource.resourceModel, {
+      id: input.resource.resourceId,
+    });
+    if (!parent) {
+      throw makeError({ status: 404, message: `${input.resource.resourceModel} not found` });
+    }
     const existing = await db.credential.findFirst({
       where: credentialResourceColumns(input.resource),
       orderBy: { id: 'desc' },
     });
-    const now = await databaseNow();
+    const now = await db.now();
     const expiresAt =
       input.tokens.expiresIn === null
         ? null
         : new Date(now.getTime() + input.tokens.expiresIn * 1000);
-    const method = input.tokens.refreshToken ? 'oauth2' : 'bearer';
+    const preservedRefreshToken =
+      input.tokens.refreshToken ??
+      (existing && existing.authenticationStatus !== 'needsAuthentication'
+        ? ((await decryptCredential(existing)).oauth?.refreshToken ?? null)
+        : null);
+    const method = preservedRefreshToken ? 'oauth2' : 'bearer';
     const secret: CredentialSecret = {
       token: input.tokens.accessToken,
-      ...(input.tokens.refreshToken
+      ...(preservedRefreshToken
         ? {
             oauth: {
-              refreshToken: input.tokens.refreshToken,
+              refreshToken: preservedRefreshToken,
               ...(input.tokens.idToken ? { idToken: input.tokens.idToken } : {}),
             },
           }
@@ -225,8 +244,8 @@ export const saveOauthCredential = async (input: {
           secret,
           expiresAt,
         });
-    if (input.tokens.refreshToken) {
-      await claimRefreshToken(credential.id, input.renewalOwner, input.tokens.refreshToken);
+    if (preservedRefreshToken) {
+      await claimRefreshToken(credential.id, input.renewalOwner, preservedRefreshToken);
     }
     return credential;
   });

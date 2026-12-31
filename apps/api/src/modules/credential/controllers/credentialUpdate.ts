@@ -3,11 +3,6 @@
  * @kind controller
  * @partOf feature:credentials
  */
-import { ApiError } from '@inixiative/api-client';
-import { acceptedCredentialMethods } from '@inixiative/integrations/catalog/acceptedCredentialMethods';
-import { integrationFamilyDefinition } from '@inixiative/integrations/catalog/integrationFamilyDefinition';
-import type { RenewalOwner } from '@inixiative/integrations/credentials/renewalOwner';
-import { validateCredentialSecret } from '@inixiative/integrations/credentials/validateCredentialSecret';
 import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { fetchCredentialResource } from '#/lib/credentials/fetchCredentialResource';
@@ -15,14 +10,11 @@ import { redactCredential } from '#/lib/credentials/redactCredential';
 import { makeError } from '#/lib/errors';
 import { makeController } from '#/lib/utils/makeController';
 import { credentialUpdateRoute } from '#/modules/credential/routes/credentialUpdate';
-import { claimRefreshToken } from '#/modules/credential/services/claimRefreshToken';
 import { replaceCredentialSecret } from '#/modules/credential/services/replaceCredentialSecret';
-
-const acceptedMethodsForOwner = (owner: RenewalOwner | null): string[] => {
-  if (!owner) return [];
-  if ('provider' in owner) return acceptedCredentialMethods(owner.provider);
-  return integrationFamilyDefinition(owner.integrationFamily)?.authMethods ?? [];
-};
+import {
+  claimSubmittedRefreshToken,
+  validateSubmittedCredentialSecret,
+} from '#/modules/credential/services/validateCredentialSubmission';
 
 export const credentialUpdateController = makeController(
   credentialUpdateRoute,
@@ -34,7 +26,13 @@ export const credentialUpdateController = makeController(
       throw makeError({ status: 400, message: 'Credential already expired' });
     }
     const credential = await db.txn(async () => {
-      await db.findForUpdate(record.resourceModel, { id: record.resourceId });
+      const [parent] = await db.findForUpdate(record.resourceModel, { id: record.resourceId });
+      if (!parent) {
+        throw makeError({
+          status: 409,
+          message: 'Revoked credentials cannot be reconnected; add a new credential',
+        });
+      }
       const current = await db.credential.findUnique({ where: { id: record.id } });
       if (!current) {
         throw makeError({
@@ -42,31 +40,10 @@ export const credentialUpdateController = makeController(
           message: 'Revoked credentials cannot be reconnected; add a new credential',
         });
       }
-      const resource = await fetchCredentialResource(current);
       if (secret) {
-        const owner = resource.renewalOwner;
-        if (owner) {
-          const accepted = acceptedMethodsForOwner(owner);
-          if (!accepted.includes(current.method)) {
-            throw makeError({ status: 400, message: 'Unsupported credential method' });
-          }
-          try {
-            validateCredentialSecret(
-              current.method,
-              secret,
-              'provider' in owner ? owner.provider : owner.integrationFamily,
-            );
-          } catch (error) {
-            if (error instanceof ApiError) throw makeError({ status: 400, message: error.message });
-            throw error;
-          }
-          try {
-            if (secret.oauth) await claimRefreshToken(current.id, owner, secret.oauth.refreshToken);
-          } catch (error) {
-            if (error instanceof ApiError) throw makeError({ status: 409, message: error.code });
-            throw error;
-          }
-        }
+        const resource = await fetchCredentialResource(current);
+        validateSubmittedCredentialSecret(resource.renewalOwner, current.method, secret);
+        await claimSubmittedRefreshToken(current.id, resource.renewalOwner, secret);
         return await replaceCredentialSecret(
           current,
           secret,

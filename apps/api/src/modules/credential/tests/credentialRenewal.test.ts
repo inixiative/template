@@ -60,7 +60,7 @@ describe('renewCredential & fetchIntegrationApiClient', () => {
     expect(renewed.secretVersion).toBe(2);
     expect(renewed.renewalId).toBeNull();
     expect(renewed.authenticationError).toBeNull();
-    expect(renewed.expiresAt && renewed.expiresAt.getTime()).toBeGreaterThan(Date.now() + 3000_000);
+    expect(renewed.expiresAt?.getTime()).toBeGreaterThan(Date.now() + 3000_000);
     const decrypted = await decryptCredential(renewed);
     expect(decrypted.token).toBe('new-access');
     expect(decrypted.oauth?.refreshToken).toBe('new-refresh');
@@ -142,5 +142,80 @@ describe('renewCredential & fetchIntegrationApiClient', () => {
     expect(signed?.headers?.Authorization ?? signed?.headers?.authorization).toBe(
       'Bearer fresh-token',
     );
+  });
+
+  it('keeps serving a still-usable credential during an in-flight renewal, refuses disabled integrations before refreshing, and retries retryable auth errors outside the expiry window', async () => {
+    const { entity: user } = await createUser();
+    const { entity: activeLinear } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+      provider: 'linear',
+      name: 'Active Linear',
+      autoRenew: true,
+    });
+    const activeCred = await createCredential({
+      resource: { resourceModel: 'Integration', resourceId: activeLinear.id },
+      name: 'In-flight OAuth',
+      method: 'oauth2',
+      expiresAt: new Date(Date.now() + 4 * 60_000),
+      secret: {
+        token: 'still-valid-token',
+        oauth: { refreshToken: 'r-inflight', clientId: 'id', clientSecret: 'sec' },
+      },
+    });
+    await db.credential.update({
+      where: { id: activeCred.id },
+      data: {
+        renewalId: Bun.randomUUIDv7(),
+        renewalLeaseExpiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+
+    // Concurrent caller keeps using the still-usable token (R-2026-12-25-19) instead of 409 renewal_in_progress.
+    let providerCalls = 0;
+    const client = await fetchIntegrationApiClient(activeLinear.id, {
+      send: async () => {
+        providerCalls += 1;
+        return Response.json({});
+      },
+    });
+    expect(providerCalls).toBe(0);
+    const signed = await client.auth?.({ method: 'POST', path: '/graphql', headers: {} });
+    expect(signed?.headers?.Authorization ?? signed?.headers?.authorization).toBe(
+      'Bearer still-valid-token',
+    );
+
+    // Retryable authentication error with expiresAt far in the future still triggers refresh.
+    await db.credential.update({
+      where: { id: activeCred.id },
+      data: {
+        renewalId: null,
+        renewalLeaseExpiresAt: null,
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+        authenticationStatus: 'needsAuthentication',
+        authenticationError: 'provider_authentication_expired',
+      },
+    });
+    const recovered = await renewCredential(activeCred.id, {
+      send: async () =>
+        Response.json({
+          access_token: 'recovered-token',
+          refresh_token: 'r-recovered',
+          expires_in: 3600,
+        }),
+    });
+    expect((await decryptCredential(recovered)).token).toBe('recovered-token');
+
+    // Disabled integration fails immediately with credential_unavailable without calling provider refresh.
+    await db.integration.update({ where: { id: activeLinear.id }, data: { enabled: false } });
+    await expect(
+      fetchIntegrationApiClient(activeLinear.id, {
+        send: async () => {
+          providerCalls += 1;
+          return Response.json({});
+        },
+      }),
+    ).rejects.toThrow('credential_unavailable');
+    expect(providerCalls).toBe(0);
   });
 });

@@ -390,6 +390,13 @@ const dbMethods = {
     fn: () => Promise<T>,
     acquireOptions?: AcquireOptions,
   ): Promise<T> => withLock(store.getStore()?.openTransaction, options, fn, acquireOptions),
+
+  now: async (): Promise<Date> => {
+    const [{ now }] = await db.$queryRaw<
+      { now: Date }[]
+    >`SELECT clock_timestamp() AT TIME ZONE 'UTC' AS now`;
+    return now;
+  },
 };
 
 // Re-enters the caller's scope first, so the ambient db proxy resolves to the executing transaction

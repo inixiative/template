@@ -53,7 +53,7 @@ describe('Generic integration OAuth helper', () => {
       integrationFamilyId: family.id,
       app,
       redirectUri,
-      extraParams: { access_type: 'offline', prompt: 'consent' },
+      extraParams: { access_type: 'offline', prompt: 'consent', state: 'spoofed-state' },
     });
 
     const authorizeUrl = new URL(started.authorizationUrl);
@@ -64,6 +64,7 @@ describe('Generic integration OAuth helper', () => {
     expect(challenge).toBeTruthy();
     expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256');
     expect(authorizeUrl.searchParams.get('state')).toBe(started.state);
+    expect(authorizeUrl.searchParams.get('state')).not.toBe('spoofed-state');
 
     // Another user cannot consume actor's state (and does not destroy it!).
     await expect(
@@ -116,6 +117,25 @@ describe('Generic integration OAuth helper', () => {
     const decrypted = await decryptCredential(saved);
     expect(decrypted.token).toBe('goog-access-1');
     expect(decrypted.oauth?.refreshToken).toBe('goog-refresh-1');
+
+    // Reconnecting without a new refresh_token preserves the existing oauth2 refresh token.
+    const preserved = await saveOauthCredential({
+      resource: { resourceModel: 'IntegrationFamily', resourceId: family.id },
+      renewalOwner: { integrationFamily: 'google' },
+      name: 'Google grant',
+      tokens: {
+        accessToken: 'goog-access-2',
+        refreshToken: null,
+        expiresIn: 3600,
+        scopes: ['openid', 'email'],
+        idToken: null,
+      },
+    });
+    expect(preserved.id).toBe(saved.id);
+    expect(preserved.method).toBe('oauth2');
+    const preservedDecrypted = await decryptCredential(preserved);
+    expect(preservedDecrypted.token).toBe('goog-access-2');
+    expect(preservedDecrypted.oauth?.refreshToken).toBe('goog-refresh-1');
 
     // Replaying the same state is rejected (single-use).
     await expect(

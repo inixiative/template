@@ -24,19 +24,17 @@ export const credentialRenewController = makeController(
       });
     }
     try {
-      await renewCredential(credential.id, {
+      const renewed = await renewCredential(credential.id, {
         manual: true,
         force: true,
         permix: c.get('permix'),
       });
+      return respond.ok(redactCredential(renewed));
     } catch (error) {
       if (error instanceof ApiError) {
         throw makeError({ status: error.status as 400 | 403 | 409 | 503, message: error.code });
       }
       throw error;
     }
-    return respond.ok(
-      redactCredential(await db.credential.findUniqueOrThrow({ where: { id: credential.id } })),
-    );
   },
 );
