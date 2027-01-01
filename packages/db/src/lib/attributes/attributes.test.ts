@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
 import { db, Prisma } from '@template/db';
 import {
+  type AttributeJsonComparison,
   attributeOrderBy,
   attributeWhereEquals,
   attributeWhereIn,
+  attributeWhereJsonContains,
+  attributeWhereJsonPath,
   attributeWhereListContains,
   attributeWhereListContainsAll,
   attributeWhereListContainsAny,
@@ -462,6 +465,94 @@ describe('Attribute model capability (6-column codec, operators, Postgres GIN in
         where: attributeWhereEquals('setting', seats.key, [2, 10], { definition: seats }),
       });
       expect(equalSet.map((row) => row.valueJsonArray)).toEqual([[2, 10]]);
+    });
+
+    describe('inside a json value', () => {
+      const jsonOptions = { definition: syntheticJsonDef };
+      const storeEach = async (values: Record<string, unknown>) => {
+        const { entity: org } = await createOrganization();
+        const nameByUserId = new Map<string | null, string>();
+        for (const [name, value] of Object.entries(values)) {
+          const { context } = await createOrganizationUser({}, { organization: org });
+          nameByUserId.set(context.user.id, name);
+          await createSetting({
+            resourceModel: 'User',
+            resourceUserId: context.user.id,
+            key: syntheticJsonDef.key,
+            ...encodeAttributeColumns('setting', syntheticJsonDef.key, value, jsonOptions),
+          });
+        }
+        return async (where: Record<string, unknown>) => {
+          const rows = await db.setting.findMany({ where });
+          return rows.map((row) => nameByUserId.get(row.resourceUserId)).sort();
+        };
+      };
+      const hours = {
+        early: { startHour: 7, zone: { name: 'Europe/Paris' }, days: ['mon', 'tue'] },
+        late: { startHour: 22, zone: { name: 'America/Lima' }, days: ['tue'] },
+        text: { startHour: '22' },
+        list: [{ startHour: 22 }, 'tue'],
+      };
+
+      it('finds an object or a list by a part of it', async () => {
+        const find = await storeEach(hours);
+        const contains = (part: Prisma.InputJsonValue) =>
+          find(attributeWhereJsonContains('setting', syntheticJsonDef.key, part, jsonOptions));
+        expect(await contains({ startHour: 22 })).toEqual(['late']);
+        expect(await contains({ zone: { name: 'Europe/Paris' } })).toEqual(['early']);
+        expect(await contains({ days: ['tue'] })).toEqual(['early', 'late']);
+        expect(await contains({ startHour: 7, days: ['tue', 'mon'] })).toEqual(['early']);
+        expect(await contains([{ startHour: 22 }])).toEqual(['list']);
+        expect(await contains({ startHour: 9 })).toEqual([]);
+        expect(await contains({ note: `it's "quoted" $1` })).toEqual([]);
+      });
+
+      it('compares the value at a path, and never one of another type', async () => {
+        const find = await storeEach(hours);
+        const at = (path: [string, ...string[]], comparison: AttributeJsonComparison) =>
+          find(
+            attributeWhereJsonPath('setting', syntheticJsonDef.key, path, comparison, jsonOptions),
+          );
+        expect(await at(['startHour'], { equals: 22 })).toEqual(['late']);
+        expect(await at(['startHour'], { not: 22 })).toEqual(['early', 'text']);
+        expect(await at(['startHour'], { gte: 7, lt: 22 })).toEqual(['early']);
+        expect(await at(['startHour'], { gt: 1 })).toEqual(['early', 'late']);
+        expect(
+          await at(['zone', 'name'], { string_contains: 'europe', mode: 'insensitive' }),
+        ).toEqual(['early']);
+        expect(await at(['days'], { array_contains: ['mon'] })).toEqual(['early']);
+      });
+
+      it('keeps to its own key, and adds to other conditions', async () => {
+        const find = await storeEach({ late: hours.late });
+        const contains = attributeWhereJsonContains(
+          'setting',
+          syntheticJsonDef.key,
+          { startHour: 22 },
+          jsonOptions,
+        );
+        expect(await find({ AND: [contains, { disabled: false }] })).toEqual(['late']);
+        expect(await find({ NOT: contains })).toEqual([]);
+        expect(await find({ ...contains, key: 'test.other' })).toEqual([]);
+      });
+
+      it('refuses an attribute that holds no json, and a path with nothing to compare', () => {
+        const topics = { definition: syntheticTopicsDef };
+        expect(() =>
+          attributeWhereJsonContains('setting', syntheticTopicsDef.key, {}, topics),
+        ).toThrow("requires valueType 'json', got 'text[]'");
+        expect(() =>
+          attributeWhereJsonPath('setting', syntheticJsonDef.key, ['startHour'], {}, jsonOptions),
+        ).toThrow('requires a comparison');
+      });
+
+      it('has an index for a search by a part', async () => {
+        const plan = await db.txn(async () => {
+          await db.$executeRaw`SET LOCAL enable_seqscan = off`;
+          return db.$queryRaw`EXPLAIN SELECT "id" FROM "Setting" WHERE "valueJson" @> ${'{"startHour":22}'}::jsonb`;
+        });
+        expect(JSON.stringify(plan)).toContain('Setting_valueJson_idx');
+      });
     });
   });
 

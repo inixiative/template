@@ -179,8 +179,7 @@ model Enrichment {          // one contribution per (tenant, entity, map)
   valueNumber Decimal? @db.Decimal(38, 10)
   valueDate DateTime? @db.DateTime(3)
   valueJson Json?
-  valueMeta Json?             // what goes with the value, such as the text of each write-in by option; never the value
-  sourceUpdatedAt?, ingestedAt?
+  valueMeta Json?, sourceUpdatedAt?, ingestedAt?
   identityValue String? @db.VarChar(255), identityScopeUuid String? @db.VarChar(36)
   <model>Uuid String? … one nullable FK per bridged model (exclusive arc)
   @@unique([tenantUuid, <model>Uuid, integrationMapUuid]) per arc
