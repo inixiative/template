@@ -8,7 +8,7 @@
 
 ## Problem
 
-`FEAT-026` (`inixiative/template#320`) shipped direct Prisma `where` / `orderBy` builders in `packages/db/src/lib/attributes/operators/` (`attributeWhereEquals`, `attributeWhereIn`, `attributeWhereRange`, `attributeWhereListContains*`, `attributeOrderBy`).
+`FEAT-026` (`inixiative/template#320`) shipped direct Prisma `where` / `orderBy` builders for Attribute columns. Nothing called them, and json-rules already found the same rows, so they were removed on 2026-12-31. What is left is the bridge: a rule still has to know which typed column holds a setting.
 
 Most real filtering over `ATTRIBUTE_MODELS` tables (`Setting`, and future custom-field / enrichment value tables under `FEAT-020`) will happen inside **paginated list endpoints** (`readRoute({ many: true, paginate, filterLens })` -> `paginate` / `cursorPaginate`), **Segments**, **Entitlement `where` rules**, and **Admin filter UIs** (`rules-builder`). All of those run through **`@inixiative/json-rules` + `filterLens`**, not direct Prisma calls.
 
@@ -28,7 +28,6 @@ Paginated routes and segments can expose a value table directly through `filterL
 
 2. **No `json-rules` / Lens bridge for `ATTRIBUTE_MODELS`:**
    - Callers writing rules over an Attribute table (e.g. "find all `Project`s where `settings` has `key = 'chorus.mode'` and `valueText = 'strict'`", or "find all `User`s where `topics` contains `'billing'`") currently have to manually know which of the 6 columns (`valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`) holds a given locator key.
-   - `packages/db/src/lib/attributes/operators/` translates straight to Prisma `where` / `orderBy`, so backend direct queries and `json-rules` / paginated lens queries would diverge into two separate operator systems unless unified.
 
 ---
 
@@ -44,7 +43,7 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
    - Keep `json-rules` agnostic of `ATTRIBUTE_MODELS` / `Setting` (pure JSONB array semantics that benefit every Postgres `Json` array column across apps).
 
 2. **In `template` (`packages/db/src/lib/attributes/` helper util vs. dual compilation):**
-   - **Option A (recommended: single `json-rules` condition helper + thin Prisma wrappers):**
+   - **Option A (recommended: one `json-rules` condition helper):**
      - Add `attributeCondition(model, locator, operator, value, options?)` returning a standard `json-rules` `Condition`:
        ```ts
        // Compiles locator -> typed column via resolveAttributeTarget()
@@ -56,7 +55,6 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
        }
        ```
      - Add `attributeRelationCondition(relation, model, locator, operator, value, options?)` wrapping it in `{ relation, operator: 'some', rule: ... }` for parent-model filtering (e.g., filtering `Project`s, `Organization`s, or `User`s by their `settings` in paginated endpoints and Segments).
-     - Re-express `packages/db/src/lib/attributes/operators/*` (`attributeWhereEquals`, `attributeWhereIn`, `attributeWhereRange`, `attributeWhereListContains*`) as thin wrappers over `toPrisma(attributeCondition(...))` so direct Prisma callers AND `json-rules` / paginated lens / `check()` callers share one single implementation (dual support with zero duplicated operator logic).
    - **Option B (engine-level attribute metadata plugin/setting):**
      - Register an `attributeModels` adapter/config on the `json-rules` engine or `field-map` so rules can reference virtual attribute paths directly (e.g. `settings['general.defaultTimezone']`) and the compiler desugars them into relation + locator + typed column automatically. Higher leverage for `rules-builder` and AI rule generation, but larger surface area in `json-rules` and `field-map`.
 
@@ -71,6 +69,6 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
 
 1. `@inixiative/json-rules` compiles `contains` on a column tagged as a list to pure Prisma `array_contains` (no `string_contains` `OR` branch) verified against Postgres `GIN` index (`EXPLAIN` / real DB test), with matching in-memory `check()` and `toSql()` behavior.
 2. `packages/db/src/lib/attributes/` supports building `json-rules` `Condition`s (both row-level and relation-level) for any registered `ATTRIBUTE_MODELS` entry across every `AttributeValueType`.
-3. Direct Prisma helpers (`attributeWhere*`) and `json-rules` compilation share one code path (no parallel operator divergence).
+3. json-rules is the only way to search an Attribute table (no operators of our own).
 4. A reusable `filterLens` narrowing helper exposes `Setting` (and any `ATTRIBUTE_MODELS` relation) cleanly to paginated `readRoute({ many: true, paginate, filterLens })` endpoints without leaking restricted `readPermission` keys.
 5. `packages/db` and `apps/api` integration tests verify paginated filtering over `Project` / `Organization` / `Admin Setting` using bracket queries + `json-rules` across scalar, range, and `GIN` list settings.

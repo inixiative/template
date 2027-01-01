@@ -31,7 +31,7 @@ export type ResolvedAttributeTarget = {
 };
 
 /**
- * Single shared resolver for attribute writing and query operators.
+ * The shared resolver for reading and writing attributes.
  * Looks up `ATTRIBUTE_MODELS` config, resolves the definition (code registry or caller-supplied
  * Layer 2 definition), and returns `{ config, definition,
  * locatorFilter, valueType, column }`.
