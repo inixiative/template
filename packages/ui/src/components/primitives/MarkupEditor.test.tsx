@@ -10,22 +10,15 @@ import {
   type MarkupEditorHandle,
   MarkupFormat,
   type MarkupSelection,
-  type MarkupShortcut,
 } from '@template/ui/components/primitives/MarkupEditor';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useState } from 'react';
-
-const TEST_SHORTCUTS: readonly MarkupShortcut[] = [
-  { key: 'b', before: '<strong>', after: '</strong>' },
-  { key: 'i', before: '<em>', after: '</em>' },
-];
 
 afterEach(cleanup);
 
 const renderHarness = (options?: {
   initial?: string;
   format?: MarkupFormat;
-  shortcuts?: readonly MarkupShortcut[];
   multiline?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
@@ -41,8 +34,7 @@ const renderHarness = (options?: {
         <MarkupEditor
           ref={ref}
           aria-label="Editor"
-          format={options?.format ?? 'mjml'}
-          shortcuts={options?.shortcuts}
+          format={options?.format ?? MarkupFormat.mjml}
           multiline={options?.multiline ?? true}
           disabled={options?.disabled}
           readOnly={options?.readOnly}
@@ -114,30 +106,63 @@ describe('MarkupEditor', () => {
     expect(commits).toEqual([undefined, true]);
   });
 
-  it('wraps selection on configured shortcuts and chains inner selection', () => {
-    const { element, ref } = renderHarness({
+  it('applies format shortcuts from markupPaletteAt across mjml, html, and markdown', () => {
+    const mjmlText = renderHarness({
       initial: '<mj-text>Hello world</mj-text>',
-      format: 'mjml',
-      shortcuts: TEST_SHORTCUTS,
+      format: MarkupFormat.mjml,
     });
-    fireEvent.focus(element);
-    element.setSelectionRange(15, 20);
-    fireEvent.select(element);
-
-    fireEvent.keyDown(element, { key: 'b', metaKey: true });
-    expect(element.value).toBe('<mj-text>Hello <strong>world</strong></mj-text>');
-    expect(ref.current?.currentSelection()).toEqual({
+    fireEvent.focus(mjmlText.element);
+    mjmlText.element.setSelectionRange(15, 20);
+    fireEvent.select(mjmlText.element);
+    fireEvent.keyDown(mjmlText.element, { key: 'b', metaKey: true });
+    expect(mjmlText.element.value).toBe('<mj-text>Hello <strong>world</strong></mj-text>');
+    expect(mjmlText.ref.current?.currentSelection()).toEqual({
       from: 23,
       to: 28,
       value: '<mj-text>Hello <strong>world</strong></mj-text>',
     });
+    mjmlText.element.setSelectionRange(23, 28);
+    fireEvent.keyDown(mjmlText.element, { key: 'i', ctrlKey: true });
+    expect(mjmlText.element.value).toBe('<mj-text>Hello <strong><em>world</em></strong></mj-text>');
+    cleanup();
 
-    element.setSelectionRange(23, 28);
-    fireEvent.keyDown(element, { key: 'i', ctrlKey: true });
-    expect(element.value).toBe('<mj-text>Hello <strong><em>world</em></strong></mj-text>');
+    const mjmlSection = renderHarness({
+      initial: '<mj-section>world</mj-section>',
+      format: MarkupFormat.mjml,
+    });
+    fireEvent.focus(mjmlSection.element);
+    mjmlSection.element.setSelectionRange(12, 17);
+    fireEvent.select(mjmlSection.element);
+    fireEvent.keyDown(mjmlSection.element, { key: 'b', metaKey: true });
+    expect(mjmlSection.element.value).toBe('<mj-section>world</mj-section>');
+    cleanup();
+
+    const htmlHarness = renderHarness({
+      initial: '<p>Hello world</p>',
+      format: MarkupFormat.html,
+    });
+    fireEvent.focus(htmlHarness.element);
+    htmlHarness.element.setSelectionRange(9, 14);
+    fireEvent.select(htmlHarness.element);
+    fireEvent.keyDown(htmlHarness.element, { key: 'b', metaKey: true });
+    expect(htmlHarness.element.value).toBe('<p>Hello <strong>world</strong></p>');
+    cleanup();
+
+    const markdownHarness = renderHarness({
+      initial: 'Hello world',
+      format: MarkupFormat.markdown,
+    });
+    fireEvent.focus(markdownHarness.element);
+    markdownHarness.element.setSelectionRange(6, 11);
+    fireEvent.select(markdownHarness.element);
+    fireEvent.keyDown(markdownHarness.element, { key: 'b', metaKey: true });
+    expect(markdownHarness.element.value).toBe('Hello **world**');
+    markdownHarness.element.setSelectionRange(8, 13);
+    fireEvent.keyDown(markdownHarness.element, { key: 'i', ctrlKey: true });
+    expect(markdownHarness.element.value).toBe('Hello ***world***');
   });
 
-  it('ignores shortcuts when none are configured or when disabled/readOnly', () => {
+  it('ignores shortcuts in plainText format or when disabled/readOnly', () => {
     const onChange = mock(() => {});
     const ref = createRef<MarkupEditorHandle>();
 
@@ -160,8 +185,7 @@ describe('MarkupEditor', () => {
       <MarkupEditor
         ref={ref}
         aria-label="Plain"
-        format="mjml"
-        shortcuts={TEST_SHORTCUTS}
+        format={MarkupFormat.html}
         value="hello"
         disabled
         onChange={onChange}

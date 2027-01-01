@@ -1,2 +1,4 @@
+export * from './htmlPalette';
+export * from './markdownPalette';
 export * from './markupFormat';
-export * from './markupPaletteItems';
+export * from './markupPalette';

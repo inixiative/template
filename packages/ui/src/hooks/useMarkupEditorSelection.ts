@@ -114,17 +114,21 @@ export const useMarkupEditorSelection = ({
     [emitSelection],
   );
 
-  const scheduleSelectionRestore = useCallback(
-    (from: number, to: number, unchanged: boolean) => {
+  const commitChange = useCallback(
+    (next: string, from: number, to: number) => {
+      const unchanged = next === valueRef.current;
+      valueRef.current = next;
       selectionRef.current = { from, to };
       if (unchanged) {
         pendingSelectionRef.current = null;
         focusAndSetSelection(from, to);
-        return;
+      } else {
+        pendingSelectionRef.current = { from, to };
       }
-      pendingSelectionRef.current = { from, to };
+      onChange(next, { commit: true });
+      emitSelection({ from, to, value: next });
     },
-    [focusAndSetSelection],
+    [emitSelection, focusAndSetSelection, onChange],
   );
 
   const replaceRange = useCallback(
@@ -135,12 +139,9 @@ export const useMarkupEditorSelection = ({
       const end = clamp(Math.max(start, to), 0, current.length);
       const next = `${current.slice(0, start)}${text}${current.slice(end)}`;
       const caret = start + clamp(caretOffset ?? text.length, 0, text.length);
-      valueRef.current = next;
-      scheduleSelectionRestore(caret, caret, next === current);
-      onChange(next, { commit: true });
-      emitSelection({ from: caret, to: caret, value: next });
+      commitChange(next, caret, caret);
     },
-    [disabled, emitSelection, onChange, readOnly, scheduleSelectionRestore],
+    [commitChange, disabled, readOnly],
   );
 
   const insertAtSelection = useCallback(
@@ -159,13 +160,9 @@ export const useMarkupEditorSelection = ({
       const inner = selected.length > 0 ? selected : (emptyPlaceholder ?? '');
       const next = `${current.slice(0, from)}${before}${inner}${after}${current.slice(to)}`;
       const nextFrom = from + before.length;
-      const nextTo = nextFrom + inner.length;
-      valueRef.current = next;
-      scheduleSelectionRestore(nextFrom, nextTo, next === current);
-      onChange(next, { commit: true });
-      emitSelection({ from: nextFrom, to: nextTo, value: next });
+      commitChange(next, nextFrom, nextFrom + inner.length);
     },
-    [currentSelection, disabled, emitSelection, onChange, readOnly, scheduleSelectionRestore],
+    [commitChange, currentSelection, disabled, readOnly],
   );
 
   const focus = useCallback(() => {
@@ -198,5 +195,11 @@ export const useMarkupEditorSelection = ({
     controlRef.current = control;
   };
 
-  return { assignControlRef, handleChange, syncSelectionFromEvent, wrapSelection };
+  return {
+    assignControlRef,
+    currentSelection,
+    handleChange,
+    syncSelectionFromEvent,
+    wrapSelection,
+  };
 };

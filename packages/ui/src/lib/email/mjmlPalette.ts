@@ -2,20 +2,13 @@
  * @atlas
  * @kind utils
  * @partOf feature:email
- * @uses feature:email
+ * @uses primitive:ui
  */
-import { canNestMjml, MJML_INLINE_TEXT_PARENTS } from '@template/email/render/authoring';
-import type { EditorPaletteGroup } from '@template/ui/components/primitives/EditorPalette';
-import type { MarkupEditorHandle } from '@template/ui/hooks/useMarkupEditorSelection';
-import {
-  type MarkupBlockElement,
-  MarkupFormat,
-  type MarkupInlineMark,
-  type MarkupShortcut,
-  shortcutsFromInlineMarks,
-} from '@template/ui/lib/markup/markupFormat';
-import { blockElementItems, inlineMarkItems } from '@template/ui/lib/markup/markupPaletteItems';
-import type { RefObject } from 'react';
+import { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
+import { canNestMjml, MJML_INLINE_TEXT_PARENTS } from '@template/email/render/mjmlNesting';
+import type { MarkupSelection } from '@template/ui/hooks/useMarkupEditorSelection';
+import { HTML_INLINE_MARKS } from '@template/ui/lib/markup/htmlPalette';
+import type { MarkupBlockElement, MarkupPalette } from '@template/ui/lib/markup/markupFormat';
 
 const COLUMN = `<mj-column>
   <mj-text>Text</mj-text>
@@ -67,46 +60,11 @@ export const MJML_BLOCK_ELEMENTS: readonly MarkupBlockElement[] = [
   },
 ];
 
-const MJML_INLINE_MARKS: readonly MarkupInlineMark[] = [
-  {
-    id: 'mjml-bold',
-    label: 'Bold',
-    glyph: 'B',
-    shortcutKey: 'b',
-    before: '<strong>',
-    after: '</strong>',
-  },
-  {
-    id: 'mjml-italic',
-    label: 'Italic',
-    glyph: 'I',
-    shortcutKey: 'i',
-    before: '<em>',
-    after: '</em>',
-  },
-  { id: 'mjml-link', label: 'Link', glyph: '<a>', before: '<a href="">', after: '</a>' },
-];
-
-export const MJML_SHORTCUTS: readonly MarkupShortcut[] =
-  shortcutsFromInlineMarks(MJML_INLINE_MARKS);
-
-export const mjmlShortcutsFor = (mjmlParent: string | null): readonly MarkupShortcut[] =>
-  mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent) ? MJML_SHORTCUTS : [];
-
-export const mjmlPaletteGroup = (
-  handleRef: RefObject<MarkupEditorHandle | null>,
-  mjmlParent: string | null,
-  options?: { disabled?: boolean },
-): EditorPaletteGroup => {
-  const inlineItems =
-    mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent)
-      ? inlineMarkItems(MJML_INLINE_MARKS, handleRef, options)
-      : [];
-  const elements = MJML_BLOCK_ELEMENTS.filter((element) => canNestMjml(mjmlParent, element.id));
-
+export const mjmlPaletteAt = (selection?: MarkupSelection): MarkupPalette => {
+  const parent = selection ? locateMjmlParentAt(selection.value, selection.from) : null;
   return {
-    id: MarkupFormat.mjml,
     label: 'MJML',
-    items: [...inlineItems, ...blockElementItems(elements, handleRef, options)],
+    inlineMarks: parent !== null && MJML_INLINE_TEXT_PARENTS.has(parent) ? HTML_INLINE_MARKS : [],
+    blockElements: MJML_BLOCK_ELEMENTS.filter((element) => canNestMjml(parent, element.id)),
   };
 };

@@ -11,11 +11,12 @@ import {
   type MarkupTextControl,
   useMarkupEditorSelection,
 } from '@template/ui/hooks/useMarkupEditorSelection';
-import { MarkupFormat, type MarkupShortcut } from '@template/ui/lib/markup/markupFormat';
+import { MarkupFormat } from '@template/ui/lib/markup/markupFormat';
+import { markupPaletteAt } from '@template/ui/lib/markup/markupPalette';
 import { cn } from '@template/ui/lib/utils';
 import type { FocusEvent, KeyboardEvent, MouseEvent, Ref } from 'react';
 
-export type { MarkupEditorHandle, MarkupSelection, MarkupShortcut };
+export type { MarkupEditorHandle, MarkupSelection };
 export { MarkupFormat };
 
 export const MARKUP_TEXTAREA_CLASS =
@@ -23,7 +24,6 @@ export const MARKUP_TEXTAREA_CLASS =
 
 export type MarkupEditorProps = {
   format?: MarkupFormat;
-  shortcuts?: readonly MarkupShortcut[];
   multiline?: boolean;
   value: string;
   onChange: (next: string, options?: { commit?: boolean }) => void;
@@ -45,7 +45,6 @@ export type MarkupEditorProps = {
 
 export const MarkupEditor = ({
   format = MarkupFormat.plainText,
-  shortcuts = [],
   multiline = true,
   value,
   onChange,
@@ -64,23 +63,31 @@ export const MarkupEditor = ({
   onBlur,
   ref,
 }: MarkupEditorProps) => {
-  const { assignControlRef, handleChange, syncSelectionFromEvent, wrapSelection } =
-    useMarkupEditorSelection({
-      value,
-      disabled,
-      readOnly,
-      onChange,
-      onSelectionChange,
-      ref,
-    });
+  const {
+    assignControlRef,
+    currentSelection,
+    handleChange,
+    syncSelectionFromEvent,
+    wrapSelection,
+  } = useMarkupEditorSelection({
+    value,
+    disabled,
+    readOnly,
+    onChange,
+    onSelectionChange,
+    ref,
+  });
 
   const handleKeyDown = (event: KeyboardEvent<MarkupTextControl>) => {
     if (disabled || readOnly) return;
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-    const shortcut = shortcuts.find((entry) => entry.key === event.key.toLowerCase());
-    if (!shortcut) return;
+    const key = event.key.toLowerCase();
+    const mark = markupPaletteAt(format, currentSelection()).inlineMarks.find(
+      (entry) => entry.shortcutKey === key,
+    );
+    if (!mark) return;
     event.preventDefault();
-    wrapSelection(shortcut.before, shortcut.after, shortcut.emptyPlaceholder);
+    wrapSelection(mark.before, mark.after, mark.emptyPlaceholder);
   };
 
   const sharedProps = {
