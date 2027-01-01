@@ -15,6 +15,8 @@ export const EACH = '{{#each ';
 export const END_EACH = '{{/each}}';
 
 export const DATETIME = '{{datetime ';
+export const VALUE = '{{value ';
+export const CATEGORIZE = '{{categorize ';
 
 export const SCOPE_ROOTS = ['sender', 'recipient', 'data', 'system'] as const;
 
@@ -37,6 +39,8 @@ const GRAMMAR_KEYWORDS = [
   'rule',
   'filter',
   'datetime',
+  'value',
+  'categorize',
 ] as const;
 
 export const RESERVED_BINDING_NAMES: ReadonlySet<string> = new Set([

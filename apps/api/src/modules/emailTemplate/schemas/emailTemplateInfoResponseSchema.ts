@@ -68,6 +68,8 @@ export const emailTemplateInfoResponseSchema = infoResponseSchema(
         .object({
           token: z.string().describe('Value interpolation syntax.'),
           datetime: z.string().describe('Formatted date/time token syntax.'),
+          value: z.string().describe('Evaluated json-rules value expression token syntax.'),
+          categorize: z.string().describe('Evaluated json-rules categorization token syntax.'),
           component: z.string().describe('Reusable component reference with optional inline body.'),
           slot: z.string().describe('Named slot override inside a component reference.'),
           slotDefault: z.string().describe('Default fallback content for a named slot.'),

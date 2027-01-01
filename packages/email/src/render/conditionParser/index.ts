@@ -13,8 +13,22 @@ export {
   datetimeTokenPaths,
   datetimeTokenProblems,
 } from './datetimeTokenProblems';
+export {
+  analyzeExpressionToken,
+  type ExpressionTokenAnalysis,
+  expressionTokenConditions,
+  expressionTokenPaths,
+} from './expressionTokenAnalysis';
+export {
+  type CategorizeToken,
+  type ExpressionToken,
+  expressionTokenAt,
+  expressionTokenLabel,
+  type ValueToken,
+} from './expressionTokenAt';
 export { findJsonEnd } from './findJsonEnd';
 export {
+  CATEGORIZE,
   DATETIME,
   EACH,
   ELSE,
@@ -28,7 +42,15 @@ export {
   SCOPE_ROOTS,
   type ScopeRoot,
   TOKEN_PATTERN,
+  VALUE,
 } from './grammar';
+export {
+  type InlineToken,
+  inlineTokenAt,
+  inlineTokenEnd,
+  inlineTokenStart,
+  inlineTokensIn,
+} from './inlineTokenAt';
 export { isStructurallyBalanced } from './isStructurallyBalanced';
 export { isUsableLoopBindingName } from './isUsableLoopBindingName';
 export { nextTemplateBlockAt } from './nextTemplateBlockAt';

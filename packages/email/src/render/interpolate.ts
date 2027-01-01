@@ -66,6 +66,12 @@ const resolveSystemTokens = (template: string, now: Date, options: InterpolateOp
     datetime: (token) => {
       out += token.raw;
     },
+    value: (token) => {
+      out += token.raw;
+    },
+    categorize: (token) => {
+      out += token.raw;
+    },
   });
   return out;
 };
@@ -83,8 +89,10 @@ export const interpolate = (
   const scopedVariables: Variables = lens.system
     ? { ...variables, system: { ...variables.system, ...reservedSystemValues(now) } }
     : variables;
-  const scope = toScope(narrowVariables(lens, scopedVariables));
-  const ruleScope = toScope(narrowVariables(lens, scopedVariables, { keepClampColumns: true }));
+  const scope = toScope(narrowVariables(lens, scopedVariables, { now }));
+  const ruleScope = toScope(
+    narrowVariables(lens, scopedVariables, { keepClampColumns: true, now }),
+  );
   return evaluateTemplateBlocksAndTokens(
     resolveSystemTokens(template, now, options),
     scope,

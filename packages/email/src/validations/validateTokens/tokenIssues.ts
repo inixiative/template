@@ -6,9 +6,12 @@
  */
 import type { TokenIssue } from '@template/email/errors/TokenValidationError';
 import {
+  analyzeExpressionToken,
   datetimeTokenLabel,
   datetimeTokenPaths,
   datetimeTokenProblems,
+  type ExpressionToken,
+  expressionTokenLabel,
   RESERVED_SCOPE_ROOTS,
   TOKEN_PATTERN,
   visitTemplateBlocks,
@@ -16,7 +19,7 @@ import {
 } from '@template/email/render/conditionParser';
 import { presenceRule } from '@template/email/render/presenceRule';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
-import { splitRoot } from '@template/email/rules/emailLens';
+import { emailExpressionSurface, splitRoot } from '@template/email/rules/emailLens';
 import { isRailProvidedSystemField } from '@template/email/rules/railProvidedSystemFields';
 import { replaceLoopBindingsWithAbsolutePaths } from '@template/email/rules/replaceLoopBindingsWithAbsolutePaths';
 import { type BindingChain, resolveBindingPath } from '@template/email/rules/resolveBindingPath';
@@ -25,6 +28,7 @@ import { pathsGuaranteedPresentByRule } from '@template/email/validations/valida
 import { emailTokenPathKind } from '@template/email/validations/validateTokens/tokenPathKind';
 import type { ValidateTokensOptions } from '@template/email/validations/validateTokens/types';
 import { hasUnsafePathSegment } from '@template/shared/utils/hasUnsafePathSegment';
+import { isPlainObject } from 'es-toolkit';
 
 const SYSTEM_TOKEN_NAMES = new Set<string>(SYSTEM_TOKENS.map(({ name }) => name));
 
@@ -103,9 +107,61 @@ const checkPlainTokens = (slice: string, walk: Walk): void => {
   }
 };
 
+const singlePathOf = (token: ExpressionToken): string | undefined => {
+  if (token.kind !== 'value' || !token.hasExpression || !isPlainObject(token.expression))
+    return undefined;
+  const node = token.expression as Record<string, unknown>;
+  return Object.keys(node).length === 1 && typeof node.path === 'string' ? node.path : undefined;
+};
+
+const checkExpressionToken = (token: ExpressionToken, walk: Walk): void => {
+  const label = expressionTokenLabel(token);
+  const surfaceLens = walk.options.lens
+    ? emailExpressionSurface(walk.options.lens, walk.bindings)
+    : undefined;
+  const { problems, description } = analyzeExpressionToken(token, surfaceLens);
+  for (const problem of problems) {
+    walk.issues.push({ path: label, message: `${label} ${problem}` });
+  }
+  if (problems.length > 0 || !description?.type || description.type.isList) return;
+
+  const singlePath = singlePathOf(token);
+  if (singlePath && walk.options.lens) {
+    const resolved = resolveBindingPath(singlePath, walk.bindings);
+    if (resolved) {
+      const root = splitRoot(singlePath).root;
+      const viaEach = walk.bindings.has(root);
+      const kind = emailTokenPathKind(
+        resolved,
+        walk.options.lens,
+        walk.eachRoots.has(root) || viaEach,
+      );
+      if (kind.kind === 'ok' && kind.optionalDepth > 0) {
+        if (!isGuarded(resolved, kind.optionalDepth, walk.guarded)) {
+          walk.issues.push({
+            path: label,
+            message: `${label} "${resolved}" may be empty — guard it with {{#if rule=${JSON.stringify(presenceRule(resolved))}}} … {{else}} … {{/if}} or provide a fallback`,
+          });
+        }
+        return;
+      }
+      if (kind.kind === 'ok') return;
+    }
+  }
+
+  if (!description.type.nullable) return;
+
+  walk.issues.push({
+    path: label,
+    message: `${label} may evaluate to empty — add a default or else fallback (e.g. "")`,
+  });
+};
+
 const checkText = (text: string, walk: Walk): void => {
   visitTextSegments(text, {
     text: (slice) => checkPlainTokens(slice, walk),
+    value: (token) => checkExpressionToken(token, walk),
+    categorize: (token) => checkExpressionToken(token, walk),
     datetime: (token) => {
       const label = datetimeTokenLabel(token);
       for (const problem of datetimeTokenProblems(token)) {

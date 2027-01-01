@@ -11,6 +11,8 @@ export {
 } from '@template/email/render/blockTags';
 export { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd';
 export {
+  CATEGORIZE,
+  DATETIME,
   EACH,
   ELSE,
   ELSE_IF,
@@ -20,6 +22,7 @@ export {
   isValidBindingIdentifier,
   RESERVED_BINDING_NAMES,
   TOKEN_PATTERN,
+  VALUE,
 } from '@template/email/render/conditionParser/grammar';
 export { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
 export type {

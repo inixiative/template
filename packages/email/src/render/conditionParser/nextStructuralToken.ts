@@ -4,15 +4,11 @@
  * @partOf feature:email
  * @uses none
  */
-import { datetimeTokenAt } from '@template/email/render/conditionParser/datetimeTokenAt';
+import { EACH, ELSE_IF, END, END_EACH, IF } from '@template/email/render/conditionParser/grammar';
 import {
-  DATETIME,
-  EACH,
-  ELSE_IF,
-  END,
-  END_EACH,
-  IF,
-} from '@template/email/render/conditionParser/grammar';
+  inlineTokenAt,
+  inlineTokenEnd,
+} from '@template/email/render/conditionParser/inlineTokenAt';
 import { ruleMarkerAt } from '@template/email/render/conditionParser/ruleMarkerAt';
 
 export type StructuralBlockKind = 'if' | 'each';
@@ -22,12 +18,10 @@ export const nextStructuralToken = (
   i: number,
 ): { kind: StructuralBlockKind; isClose: boolean; index: number } | null => {
   for (let j = i; j < content.length; j++) {
-    if (content.startsWith(DATETIME, j)) {
-      const token = datetimeTokenAt(content, j);
-      if (token) {
-        j = token.end - 1;
-        continue;
-      }
+    const inline = inlineTokenAt(content, j);
+    if (inline) {
+      j = inlineTokenEnd(inline) - 1;
+      continue;
     }
     if (content.startsWith(EACH, j)) return { kind: 'each', isClose: false, index: j };
     if (content.startsWith(END_EACH, j)) return { kind: 'each', isClose: true, index: j };

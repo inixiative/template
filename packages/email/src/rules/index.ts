@@ -21,6 +21,7 @@ export {
   type EmailSlotLenses,
   type EmailSurface,
   emailDynamicRuleReferences,
+  emailExpressionSurface,
   emailLens,
   emailRuleReferences,
   emailRuleViolations,

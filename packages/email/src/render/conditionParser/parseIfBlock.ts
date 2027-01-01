@@ -5,8 +5,11 @@
  * @uses none
  */
 import type { Condition } from '@inixiative/json-rules';
-import { datetimeTokenAt } from '@template/email/render/conditionParser/datetimeTokenAt';
-import { DATETIME, ELSE, ELSE_IF, END, IF } from '@template/email/render/conditionParser/grammar';
+import { ELSE, ELSE_IF, END, IF } from '@template/email/render/conditionParser/grammar';
+import {
+  inlineTokenAt,
+  inlineTokenEnd,
+} from '@template/email/render/conditionParser/inlineTokenAt';
 import { ruleMarkerAt } from '@template/email/render/conditionParser/ruleMarkerAt';
 import type {
   Branch,
@@ -50,12 +53,10 @@ export const parseIfBlock = (
   let depth = 1;
   let i = open.next;
   while (i < content.length) {
-    if (content.startsWith(DATETIME, i)) {
-      const token = datetimeTokenAt(content, i);
-      if (token) {
-        i = token.end;
-        continue;
-      }
+    const inline = inlineTokenAt(content, i);
+    if (inline) {
+      i = inlineTokenEnd(inline);
+      continue;
     }
     if (content.startsWith(IF, i)) {
       const nested = ruleMarkerAt(content, i, IF);

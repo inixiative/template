@@ -7,8 +7,11 @@
 import { validateRule } from '@inixiative/json-rules';
 import type { ConditionIssue } from '@template/email/errors/ConditionValidationError';
 import {
+  type ExpressionToken,
+  expressionTokenConditions,
   isUsableLoopBindingName,
   visitTemplateBlocks,
+  visitTextSegments,
 } from '@template/email/render/conditionParser';
 import { EACH_MAX_DEPTH } from '@template/email/render/limits';
 import type { BindingChain } from '@template/email/rules/resolveBindingPath';
@@ -17,6 +20,23 @@ import { collectFieldRootIssues } from '@template/email/validations/validateCond
 import type { ValidateConditionsOptions } from '@template/email/validations/validateConditions/types';
 
 type ConditionScope = { at: string; eachDepth: number };
+
+const checkExpressionConditions = (
+  token: ExpressionToken,
+  at: string,
+  bindings: BindingChain,
+  options: ValidateConditionsOptions,
+  issues: ConditionIssue[],
+): void => {
+  const conditions = expressionTokenConditions(token);
+  conditions.forEach((condition, index) => {
+    const path = `${at}.${token.kind}[${index}]`;
+    const result = validateRule(condition, { target: 'check' });
+    if (result.errors.length === 0) {
+      collectFieldRootIssues(condition, options.lens, bindings, path, issues);
+    }
+  });
+};
 
 export const collectConditionIssuesInTemplateBlocks = (
   content: string,
@@ -29,6 +49,14 @@ export const collectConditionIssuesInTemplateBlocks = (
   visitTemplateBlocks<ConditionScope>(
     content,
     {
+      text: (text, { bindings, state }) => {
+        visitTextSegments(text, {
+          text: () => {},
+          value: (token) => checkExpressionConditions(token, state.at, bindings, options, issues),
+          categorize: (token) =>
+            checkExpressionConditions(token, state.at, bindings, options, issues),
+        });
+      },
       unterminated: (kind, { blockIndex }, { state }) => {
         issues.push({
           path: `${state.at}[${blockIndex}]`,

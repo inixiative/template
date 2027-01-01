@@ -4,8 +4,12 @@
  * @partOf feature:email
  * @uses none
  */
-import { datetimeTokenAt } from '@template/email/render/conditionParser/datetimeTokenAt';
-import { DATETIME, EACH, IF } from '@template/email/render/conditionParser/grammar';
+import { EACH, IF } from '@template/email/render/conditionParser/grammar';
+import {
+  inlineTokenAt,
+  inlineTokenEnd,
+  nextInlineTokenIndex,
+} from '@template/email/render/conditionParser/inlineTokenAt';
 
 export type NextTemplateBlock = { kind: 'if' | 'each'; openIdx: number };
 
@@ -14,14 +18,14 @@ export const nextTemplateBlockAt = (content: string, start: number): NextTemplat
   while (cursor < content.length) {
     const ifIdx = content.indexOf(IF, cursor);
     const eachIdx = content.indexOf(EACH, cursor);
-    const dtIdx = content.indexOf(DATETIME, cursor);
+    const inlineIdx = nextInlineTokenIndex(content, cursor);
     if (ifIdx === -1 && eachIdx === -1) return null;
 
     const blockIdx = eachIdx === -1 || (ifIdx !== -1 && ifIdx < eachIdx) ? ifIdx : eachIdx;
 
-    if (dtIdx !== -1 && dtIdx < blockIdx) {
-      const token = datetimeTokenAt(content, dtIdx);
-      cursor = token ? token.end : dtIdx + DATETIME.length;
+    if (inlineIdx !== -1 && inlineIdx < blockIdx) {
+      const token = inlineTokenAt(content, inlineIdx);
+      cursor = token ? inlineTokenEnd(token) : inlineIdx + 2;
       continue;
     }
 

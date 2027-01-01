@@ -4,7 +4,12 @@
  * @partOf feature:email
  * @uses none
  */
+const CLOSING_DELIMITER: Record<string, string> = { '{': '}', '[': ']' };
+
 export const findJsonEnd = (str: string, start: number): number => {
+  const open = str[start];
+  const close = open ? CLOSING_DELIMITER[open] : undefined;
+  if (!close) return -1;
   let depth = 0;
   let inString = false;
   let inEscape = false;
@@ -23,8 +28,8 @@ export const findJsonEnd = (str: string, start: number): number => {
       continue;
     }
     if (inString) continue;
-    if (ch === '{') depth++;
-    else if (ch === '}') {
+    if (ch === open) depth++;
+    else if (ch === close) {
       depth--;
       if (depth === 0) return i;
     }

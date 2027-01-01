@@ -6,6 +6,7 @@
  */
 import {
   datetimeTokenPaths,
+  expressionTokenPaths,
   RESERVED_SCOPE_ROOTS,
   TOKEN_PATTERN,
   visitTextSegments,
@@ -30,6 +31,14 @@ export const tokenFieldPaths = (text: string, bindings: BindingChain): TokenFiel
     },
     datetime: (token) => {
       for (const path of datetimeTokenPaths(token)) add(path, token.start, token.end - token.start);
+    },
+    value: (token) => {
+      for (const path of expressionTokenPaths(token))
+        add(path, token.start, token.end - token.start);
+    },
+    categorize: (token) => {
+      for (const path of expressionTokenPaths(token))
+        add(path, token.start, token.end - token.start);
     },
   });
   return out;

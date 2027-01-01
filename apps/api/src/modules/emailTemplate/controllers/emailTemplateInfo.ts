@@ -9,6 +9,7 @@ import { PREFLIGHT_CODE_SPECS } from '@template/email/preflight';
 import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
 import { SLUG_PATTERN } from '@template/email/render/blockTags';
 import {
+  CATEGORIZE,
   DATETIME,
   EACH,
   ELSE,
@@ -18,6 +19,7 @@ import {
   IF,
   RESERVED_BINDING_NAMES,
   SCOPE_ROOTS,
+  VALUE,
 } from '@template/email/render/conditionParser';
 import { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from '@template/email/render/limits';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
@@ -50,6 +52,8 @@ const types = {
   markup: {
     token: '{{path}}',
     datetime: `${DATETIME}path format="..." tz=UTC}}`,
+    value: `${VALUE}{...} join=", "}}`,
+    categorize: `${CATEGORIZE}{...} join=", "}}`,
     component: '{{#component:slug}}...{{/component:slug}}',
     slot: '{{#slot:name}}...{{/slot:name}}',
     slotDefault: '{{#slot:name:default}}...{{/slot:name:default}}',
