@@ -73,8 +73,8 @@ export const RuleBuilderStory = () => {
   );
 };
 
-export const ValueExpressionStory = () => {
-  const [expr, setExpr] = useState<ValueExpression>({
+export const ValueExpressionBuilderStory = () => {
+  const [expression, setExpression] = useState<ValueExpression>({
     if: { all: [{ field: 'seats', operator: 'greaterThan', value: 50 }] },
     then: { field: 'deals', aggregate: { mode: 'sum', field: 'amount' } },
     else: 0,
@@ -83,15 +83,19 @@ export const ValueExpressionStory = () => {
   return (
     <section className="mx-auto flex max-w-3xl flex-col gap-4 bg-background p-6 text-foreground">
       <h1 className="text-lg font-semibold">ValueExpressionBuilder</h1>
-      <ValueExpressionBuilder source={accountSource} defaultValue={expr} onChange={setExpr} />
+      <ValueExpressionBuilder
+        source={accountSource}
+        defaultValue={expression}
+        onChange={setExpression}
+      />
       <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">
-        {JSON.stringify(expr, null, 2)}
+        {JSON.stringify(expression, null, 2)}
       </pre>
     </section>
   );
 };
 
-export const CategorizationStory = () => {
+export const CategorizationBuilderStory = () => {
   const [categorization, setCategorization] = useState<Categorization>({
     cases: [
       {

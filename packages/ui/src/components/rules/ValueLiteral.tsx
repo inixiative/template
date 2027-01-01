@@ -8,17 +8,14 @@ import { NUMERIC_KINDS } from '@inixiative/json-rules';
 import { CONTROL_LABELS, type LiteralValueNode } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
-import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
-import { ValueShapeSelect } from '@template/ui/components/rules/ValueShapeSelect';
 import { numberFromInput } from '@template/ui/lib/numberFromInput';
 import { useState } from 'react';
 
-type PrimitiveKind = 'string' | 'number' | 'boolean' | 'null';
+type LiteralType = 'string' | 'number' | 'boolean' | 'null';
 
 const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/;
 
-const PRIMITIVE_OPTIONS: readonly { value: PrimitiveKind; label: string }[] = [
+const LITERAL_TYPE_OPTIONS: readonly { value: LiteralType; label: string }[] = [
   { value: 'string', label: 'Text' },
   { value: 'number', label: 'Number' },
   { value: 'boolean', label: 'Boolean' },
@@ -30,17 +27,17 @@ const BOOLEAN_OPTIONS = [
   { value: 'false', label: CONTROL_LABELS.boolean.false },
 ];
 
-const primitiveKindOf = (value: unknown): PrimitiveKind => {
+const literalTypeOf = (value: unknown): LiteralType => {
   if (typeof value === 'number') return 'number';
   if (typeof value === 'boolean') return 'boolean';
   if (value === null) return 'null';
   return 'string';
 };
 
-const defaultForPrimitive = (kind: PrimitiveKind): unknown => {
-  if (kind === 'number') return 0;
-  if (kind === 'boolean') return true;
-  if (kind === 'null') return null;
+const defaultForLiteralType = (type: LiteralType): unknown => {
+  if (type === 'number') return 0;
+  if (type === 'boolean') return true;
+  if (type === 'null') return null;
   return '';
 };
 
@@ -68,13 +65,15 @@ const PrimitiveLiteralInput = ({
 }) => {
   const [numericDraft, setNumericDraft] = useState<{
     nodeId: string;
-    source: number;
+    committedNumber: number;
     text: string;
   } | null>(null);
 
-  const primitive = primitiveKindOf(value);
+  const literalType = literalTypeOf(value);
   const numberText =
-    typeof value === 'number' && numericDraft?.nodeId === nodeId && numericDraft.source === value
+    typeof value === 'number' &&
+    numericDraft?.nodeId === nodeId &&
+    numericDraft.committedNumber === value
       ? numericDraft.text
       : String(value ?? '');
 
@@ -83,14 +82,14 @@ const PrimitiveLiteralInput = ({
       <Select
         aria-label="Literal type"
         className="w-28"
-        options={PRIMITIVE_OPTIONS}
-        value={primitive}
+        options={LITERAL_TYPE_OPTIONS}
+        value={literalType}
         onChange={(next) => {
           setNumericDraft(null);
-          onChange(defaultForPrimitive(next));
+          onChange(defaultForLiteralType(next));
         }}
       />
-      {primitive === 'boolean' ? (
+      {literalType === 'boolean' ? (
         <Select
           aria-label="Literal value"
           className="w-28"
@@ -99,7 +98,7 @@ const PrimitiveLiteralInput = ({
           onChange={(next) => onChange(next === 'true')}
         />
       ) : null}
-      {primitive === 'number' ? (
+      {literalType === 'number' ? (
         <Input
           aria-label="Literal value"
           type="number"
@@ -107,22 +106,22 @@ const PrimitiveLiteralInput = ({
           value={numberText}
           onBlur={() => setNumericDraft(null)}
           onChange={(event) => {
-            const source = typeof value === 'number' ? value : 0;
+            const committedNumber = typeof value === 'number' ? value : 0;
             const raw = event.currentTarget.value;
             const parsed = numberFromInput(event.currentTarget);
             if (parsed !== undefined) {
-              setNumericDraft({ nodeId, source: parsed, text: raw });
+              setNumericDraft({ nodeId, committedNumber: parsed, text: raw });
               onChange(parsed);
             } else {
-              setNumericDraft({ nodeId, source, text: raw });
+              setNumericDraft({ nodeId, committedNumber, text: raw });
             }
           }}
         />
       ) : null}
-      {primitive === 'null' ? (
+      {literalType === 'null' ? (
         <span className="text-sm italic text-muted-foreground">null</span>
       ) : null}
-      {primitive === 'string' ? (
+      {literalType === 'string' ? (
         <Input
           aria-label="Literal value"
           type="text"
@@ -135,7 +134,11 @@ const PrimitiveLiteralInput = ({
   );
 };
 
-const renderLiteralControl = (node: LiteralValueNode) => {
+export type ValueLiteralHeaderProps = {
+  node: LiteralValueNode;
+};
+
+export const ValueLiteralHeader = ({ node }: ValueLiteralHeaderProps) => {
   if (isOpaqueLiteral(node)) return <OpaqueLiteral value={node.value} />;
 
   if (node.value instanceof Date)
@@ -146,7 +149,10 @@ const renderLiteralControl = (node: LiteralValueNode) => {
         className="w-44"
         value={Number.isNaN(node.value.getTime()) ? '' : node.value.toISOString().slice(0, 10)}
         onChange={(event) => {
-          if (!event.target.value) return;
+          if (!event.target.value) {
+            node.set('');
+            return;
+          }
           const parsed = new Date(event.target.value);
           if (!Number.isNaN(parsed.getTime())) node.set(parsed);
         }}
@@ -183,27 +189,4 @@ const renderLiteralControl = (node: LiteralValueNode) => {
   }
 
   return <PrimitiveLiteralInput nodeId={node.id} value={node.value} onChange={node.set} />;
-};
-
-export type ValueLiteralProps = {
-  node: LiteralValueNode;
-};
-
-export const ValueLiteral = ({ node }: ValueLiteralProps) => {
-  const invalid = node.issues.length > 0 || node.accepted === false;
-
-  return (
-    <div
-      data-slot="value-literal"
-      aria-invalid={invalid}
-      className="flex flex-col gap-1.5 rounded-md border border-border bg-background p-2 aria-[invalid=true]:border-destructive/60"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <ValueShapeSelect shape={node.shape} />
-        {renderLiteralControl(node)}
-        {node.remove ? <RuleRemoveButton label="Remove value" onClick={node.remove} /> : null}
-      </div>
-      <ValueIssues issues={node.issues} />
-    </div>
-  );
 };

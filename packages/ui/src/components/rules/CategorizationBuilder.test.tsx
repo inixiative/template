@@ -39,7 +39,7 @@ const lastCategorization = (onChange: ReturnType<typeof mock>) =>
   onChange.mock.calls.at(-1)?.[0] as Categorization | undefined;
 
 describe('CategorizationBuilder', () => {
-  test('renders cases, match mode, default value, and inferred type', () => {
+  test('renders cases, match mode, otherwise fallback, and inferred type', () => {
     render(
       <CategorizationBuilder
         source={source}
@@ -61,13 +61,13 @@ describe('CategorizationBuilder', () => {
 
     expect(screen.getByText('Case 1')).toBeTruthy();
     expect(screen.getByText('Case 2')).toBeTruthy();
-    expect(screen.getByText('Otherwise')).toBeTruthy();
+    expect(screen.getByText('otherwise')).toBeTruthy();
     expect(screen.getByLabelText('Match mode')).toHaveProperty('value', 'first');
     expect(screen.getByLabelText('Inferred type: String?')).toBeTruthy();
   });
 
   test('adds, reorders, edits, and removes cases', () => {
-    const onChange = mock((_cat: Categorization) => {});
+    const onChange = mock((_categorization: Categorization) => {});
     render(
       <CategorizationBuilder
         source={source}
@@ -100,7 +100,7 @@ describe('CategorizationBuilder', () => {
   });
 
   test('switches match mode and adds or removes otherwise fallback', () => {
-    const onChange = mock((_cat: Categorization) => {});
+    const onChange = mock((_categorization: Categorization) => {});
     render(
       <CategorizationBuilder
         source={source}

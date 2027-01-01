@@ -11,7 +11,7 @@ import { Select } from '@template/ui/components/primitives/Select';
 const VALUE_SHAPE_LABELS: Record<ValueExpressionShape, string> = {
   literal: 'Value',
   date: 'Date',
-  source: 'Field',
+  source: 'Source',
   aggregate: 'Aggregate',
   if: 'If / then',
   list: 'List',
@@ -22,13 +22,13 @@ export type ValueShapeSelectProps = {
 };
 
 export const ValueShapeSelect = ({ shape }: ValueShapeSelectProps) => {
-  const labeled = shape.options.map((option) => {
+  const labeledOptions = shape.options.map((option) => {
     const value = option.value as ValueExpressionShape;
     return { value, label: VALUE_SHAPE_LABELS[value] };
   });
-  const options = labeled.some((option) => option.value === shape.value)
-    ? labeled
-    : [...labeled, { value: shape.value, label: VALUE_SHAPE_LABELS[shape.value] }];
+  const options = labeledOptions.some((option) => option.value === shape.value)
+    ? labeledOptions
+    : [...labeledOptions, { value: shape.value, label: VALUE_SHAPE_LABELS[shape.value] }];
 
   return (
     <Select

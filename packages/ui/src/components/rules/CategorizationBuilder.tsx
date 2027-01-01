@@ -12,6 +12,7 @@ import {
 import { Button } from '@template/ui/components/primitives/Button';
 import { Select } from '@template/ui/components/primitives/Select';
 import { CategorizationCase } from '@template/ui/components/rules/CategorizationCase';
+import { RuleElseBranch } from '@template/ui/components/rules/RuleElseBranch';
 import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
 import { ValueNode } from '@template/ui/components/rules/ValueNode';
 import { ValueTypeBadge } from '@template/ui/components/rules/ValueTypeBadge';
@@ -57,8 +58,8 @@ export const CategorizationBuilder = ({
       </div>
       {root.cases.length > 0 ? (
         <div className="flex flex-col gap-2.5">
-          {root.cases.map((category) => (
-            <CategorizationCase key={category.id} category={category} />
+          {root.cases.map((node) => (
+            <CategorizationCase key={node.id} node={node} />
           ))}
         </div>
       ) : (
@@ -66,39 +67,17 @@ export const CategorizationBuilder = ({
           No cases yet
         </div>
       )}
-      {root.default ? (
-        <div
-          data-slot="categorization-default"
-          className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">Otherwise</span>
-            {root.removeDefault ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="ml-auto"
-                onClick={root.removeDefault}
-              >
-                Remove otherwise
-              </Button>
-            ) : null}
-          </div>
-          <ValueNode node={root.default} />
-        </div>
-      ) : null}
-      {!root.default && root.addDefault ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={root.addDefault}
-        >
-          + Otherwise
-        </Button>
-      ) : null}
+      <div
+        data-slot="categorization-default"
+        className={cn(
+          'flex flex-col gap-2',
+          root.default && 'rounded-lg border border-border bg-muted/20 p-3',
+        )}
+      >
+        <RuleElseBranch addElse={root.addDefault} removeElse={root.removeDefault}>
+          {root.default ? <ValueNode node={root.default} /> : null}
+        </RuleElseBranch>
+      </div>
       <ValueIssues issues={root.issues} />
     </div>
   );

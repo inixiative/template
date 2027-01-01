@@ -137,9 +137,9 @@ describe('ValueExpressionBuilder', () => {
         onChange={onIntChange}
       />,
     );
-    const numInput = screen.getByLabelText('Literal value');
-    expect(numInput.getAttribute('type')).toBe('number');
-    fireEvent.change(numInput, { target: { value: '25' } });
+    const numberInput = screen.getByLabelText('Literal value');
+    expect(numberInput.getAttribute('type')).toBe('number');
+    fireEvent.change(numberInput, { target: { value: '25' } });
     expect(lastValue(onIntChange)).toEqual({ value: '25', coerceType: 'Int' });
   });
 
@@ -212,7 +212,7 @@ describe('ValueExpressionBuilder', () => {
     );
 
     expect(screen.getByLabelText('Aggregate mode')).toHaveProperty('value', 'sum');
-    expect(screen.getByLabelText('Aggregate column')).toHaveProperty('value', 'amount');
+    expect(screen.getByLabelText('Aggregate field')).toHaveProperty('value', 'amount');
     expect(screen.getByLabelText('Take')).toHaveProperty('value', '3');
     expect(
       screen
@@ -225,13 +225,13 @@ describe('ValueExpressionBuilder', () => {
     expect(lastValue(onChange)).not.toHaveProperty('operator');
     expect(lastValue(onChange)).not.toHaveProperty('value');
 
-    fireEvent.change(screen.getByLabelText('Aggregate column'), { target: { value: 'stage' } });
+    fireEvent.change(screen.getByLabelText('Aggregate field'), { target: { value: 'stage' } });
     expect(lastValue(onChange)).toMatchObject({
       field: 'deals',
       aggregate: { mode: 'count', field: 'stage' },
     });
 
-    fireEvent.change(screen.getByLabelText('Aggregate column'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Aggregate field'), { target: { value: '' } });
     expect(lastValue(onChange)).toMatchObject({
       field: 'deals',
       aggregate: { mode: 'count' },
