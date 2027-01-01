@@ -207,6 +207,18 @@ const findCheckout = (from: string): Checkout | undefined => {
   }
 };
 
+const hasWorktreeScripts = (root: string): boolean => {
+  const manifest = join(root, 'package.json');
+  if (!existsSync(manifest)) return false;
+  return Boolean(JSON.parse(readFileSync(manifest, 'utf8')).scripts?.['worktree:create']);
+};
+
+const bypassesWorktreeScripts = (landing: Landing): boolean => {
+  if (!landing.lifecycle) return false;
+  const target = landing.directory && findCheckout(landing.directory);
+  return !target || hasWorktreeScripts(target.mainRoot);
+};
+
 const isWithin = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
 export const registeredWorktrees = (mainRoot: string): string[] => {
@@ -288,7 +300,7 @@ export const guard = (input: HookInput, state: SessionState): string | undefined
   if (input.tool_name !== 'Bash' || !command) return undefined;
   const landings = landingsIn(command, input.cwd);
 
-  const lifecycle = landings.filter((landing) => landing.lifecycle);
+  const lifecycle = landings.filter(bypassesWorktreeScripts);
   if (lifecycle.length > 0) return lifecycleDenial(lifecycle);
 
   if (landings.length === 0) return undefined;
