@@ -5,19 +5,12 @@
  * @uses primitive:ui
  */
 import { MasterDetailLayout } from '@template/ui/components/layout/MasterDetailLayout';
-import {
-  Card,
-  CardContentSkeleton,
-  MARKUP_TEXTAREA_CLASS,
-  SkeletonText,
-} from '@template/ui/components/primitives';
+import { Card, CardContentSkeleton, SkeletonText } from '@template/ui/components/primitives';
 import { useBreakpoint } from '@template/ui/hooks/useMediaQuery';
 import { cn } from '@template/ui/lib/utils';
 
 const SKELETON_ROWS = ['first', 'second', 'third'] as const;
 const WORKSPACE_HEIGHT = 'h-[max(36rem,calc(100dvh-16rem))]';
-
-export const EMAIL_MJML_TEXTAREA_CLASS = MARKUP_TEXTAREA_CLASS;
 
 export type EmailEditorLayoutProps = {
   listAriaLabel: string;
