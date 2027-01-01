@@ -7,10 +7,10 @@
 import { canNestMjml, MJML_INLINE_TEXT_PARENTS } from '@template/email/render/authoring';
 import type { EditorPaletteGroup } from '@template/ui/components/primitives/EditorPalette';
 import type { MarkupEditorHandle } from '@template/ui/hooks/useMarkupEditorSelection';
+import { HTML_INLINE_MARKS } from '@template/ui/lib/markup/htmlPalette';
 import {
   type MarkupBlockElement,
   MarkupFormat,
-  type MarkupInlineMark,
   type MarkupShortcut,
   shortcutsFromInlineMarks,
 } from '@template/ui/lib/markup/markupFormat';
@@ -67,31 +67,11 @@ export const MJML_BLOCK_ELEMENTS: readonly MarkupBlockElement[] = [
   },
 ];
 
-const MJML_INLINE_MARKS: readonly MarkupInlineMark[] = [
-  {
-    id: 'mjml-bold',
-    label: 'Bold',
-    glyph: 'B',
-    shortcutKey: 'b',
-    before: '<strong>',
-    after: '</strong>',
-  },
-  {
-    id: 'mjml-italic',
-    label: 'Italic',
-    glyph: 'I',
-    shortcutKey: 'i',
-    before: '<em>',
-    after: '</em>',
-  },
-  { id: 'mjml-link', label: 'Link', glyph: '<a>', before: '<a href="">', after: '</a>' },
-];
-
-export const MJML_SHORTCUTS: readonly MarkupShortcut[] =
-  shortcutsFromInlineMarks(MJML_INLINE_MARKS);
+const MJML_INLINE_SHORTCUTS: readonly MarkupShortcut[] =
+  shortcutsFromInlineMarks(HTML_INLINE_MARKS);
 
 export const mjmlShortcutsFor = (mjmlParent: string | null): readonly MarkupShortcut[] =>
-  mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent) ? MJML_SHORTCUTS : [];
+  mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent) ? MJML_INLINE_SHORTCUTS : [];
 
 export const mjmlPaletteGroup = (
   handleRef: RefObject<MarkupEditorHandle | null>,
@@ -100,7 +80,7 @@ export const mjmlPaletteGroup = (
 ): EditorPaletteGroup => {
   const inlineItems =
     mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent)
-      ? inlineMarkItems(MJML_INLINE_MARKS, handleRef, options)
+      ? inlineMarkItems(HTML_INLINE_MARKS, handleRef, options)
       : [];
   const elements = MJML_BLOCK_ELEMENTS.filter((element) => canNestMjml(mjmlParent, element.id));
 

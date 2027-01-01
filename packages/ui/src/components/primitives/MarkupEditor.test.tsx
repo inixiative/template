@@ -137,7 +137,52 @@ describe('MarkupEditor', () => {
     expect(element.value).toBe('<mj-text>Hello <strong><em>world</em></strong></mj-text>');
   });
 
-  it('ignores shortcuts when none are configured or when disabled/readOnly', () => {
+  it('applies default format shortcuts for markdown and html, leaves mjml gated, and lets explicit shortcuts override', () => {
+    const markdownHarness = renderHarness({
+      initial: 'Hello world',
+      format: MarkupFormat.markdown,
+    });
+    fireEvent.focus(markdownHarness.element);
+    markdownHarness.element.setSelectionRange(6, 11);
+    fireEvent.select(markdownHarness.element);
+    fireEvent.keyDown(markdownHarness.element, { key: 'b', metaKey: true });
+    expect(markdownHarness.element.value).toBe('Hello **world**');
+    markdownHarness.element.setSelectionRange(8, 13);
+    fireEvent.keyDown(markdownHarness.element, { key: 'i', ctrlKey: true });
+    expect(markdownHarness.element.value).toBe('Hello ***world***');
+    cleanup();
+
+    const htmlHarness = renderHarness({ initial: '<p>Hello world</p>', format: MarkupFormat.html });
+    fireEvent.focus(htmlHarness.element);
+    htmlHarness.element.setSelectionRange(9, 14);
+    fireEvent.select(htmlHarness.element);
+    fireEvent.keyDown(htmlHarness.element, { key: 'b', metaKey: true });
+    expect(htmlHarness.element.value).toBe('<p>Hello <strong>world</strong></p>');
+    cleanup();
+
+    const mjmlHarness = renderHarness({
+      initial: '<mj-section>world</mj-section>',
+      format: MarkupFormat.mjml,
+    });
+    fireEvent.focus(mjmlHarness.element);
+    mjmlHarness.element.setSelectionRange(12, 17);
+    fireEvent.select(mjmlHarness.element);
+    fireEvent.keyDown(mjmlHarness.element, { key: 'b', metaKey: true });
+    expect(mjmlHarness.element.value).toBe('<mj-section>world</mj-section>');
+    cleanup();
+
+    const overridden = renderHarness({
+      initial: 'Hello world',
+      format: MarkupFormat.markdown,
+      shortcuts: [],
+    });
+    fireEvent.focus(overridden.element);
+    overridden.element.setSelectionRange(6, 11);
+    fireEvent.keyDown(overridden.element, { key: 'b', metaKey: true });
+    expect(overridden.element.value).toBe('Hello world');
+  });
+
+  it('ignores shortcuts in plainText format or when disabled/readOnly', () => {
     const onChange = mock(() => {});
     const ref = createRef<MarkupEditorHandle>();
 

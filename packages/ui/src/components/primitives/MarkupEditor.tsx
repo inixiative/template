@@ -12,6 +12,7 @@ import {
   useMarkupEditorSelection,
 } from '@template/ui/hooks/useMarkupEditorSelection';
 import { MarkupFormat, type MarkupShortcut } from '@template/ui/lib/markup/markupFormat';
+import { markupShortcutsFor } from '@template/ui/lib/markup/markupShortcuts';
 import { cn } from '@template/ui/lib/utils';
 import type { FocusEvent, KeyboardEvent, MouseEvent, Ref } from 'react';
 
@@ -45,7 +46,7 @@ export type MarkupEditorProps = {
 
 export const MarkupEditor = ({
   format = MarkupFormat.plainText,
-  shortcuts = [],
+  shortcuts,
   multiline = true,
   value,
   onChange,
@@ -74,10 +75,12 @@ export const MarkupEditor = ({
       ref,
     });
 
+  const activeShortcuts = shortcuts ?? markupShortcutsFor(format);
+
   const handleKeyDown = (event: KeyboardEvent<MarkupTextControl>) => {
     if (disabled || readOnly) return;
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-    const shortcut = shortcuts.find((entry) => entry.key === event.key.toLowerCase());
+    const shortcut = activeShortcuts.find((entry) => entry.key === event.key.toLowerCase());
     if (!shortcut) return;
     event.preventDefault();
     wrapSelection(shortcut.before, shortcut.after, shortcut.emptyPlaceholder);

@@ -5,8 +5,8 @@
  * @uses none
  */
 import { describe, expect, it, mock } from 'bun:test';
-import type { MarkupEditorHandle } from '@template/ui/components/primitives/MarkupEditor';
-import { MJML_SHORTCUTS, mjmlPaletteGroup } from '@template/ui/lib/email/mjmlPalette';
+import type { MarkupEditorHandle } from '@template/ui/hooks/useMarkupEditorSelection';
+import { mjmlPaletteGroup, mjmlShortcutsFor } from '@template/ui/lib/email/mjmlPalette';
 
 const makeHandle = () => {
   const insertAtSelection = mock((_text: string, _caretOffset?: number) => {});
@@ -41,22 +41,25 @@ describe('mjmlPalette', () => {
     ]);
   });
 
-  it('offers inline Bold, Italic, and Link inside mj-text and wires selections to the handle', () => {
+  it('offers inline Bold, Italic, Code, and Link inside mj-text and wires selections to the handle', () => {
     const { handleRef, insertAtSelection, wrapSelection } = makeHandle();
 
     const textGroup = mjmlPaletteGroup(handleRef, 'mj-text');
     expect(textGroup.items.map((item) => item.id)).toEqual([
-      'mjml-bold',
-      'mjml-italic',
-      'mjml-link',
+      'html-bold',
+      'html-italic',
+      'html-code',
+      'html-link',
     ]);
 
     textGroup.items[0]?.onSelect();
     textGroup.items[1]?.onSelect();
     textGroup.items[2]?.onSelect();
+    textGroup.items[3]?.onSelect();
     expect(wrapSelection.mock.calls).toEqual([
       ['<strong>', '</strong>'],
       ['<em>', '</em>'],
+      ['<code>', '</code>'],
       ['<a href="">', '</a>'],
     ]);
 
@@ -67,10 +70,13 @@ describe('mjmlPalette', () => {
     expect(insertAtSelection.mock.calls).toEqual([['<mj-text></mj-text>', '<mj-text>'.length]]);
   });
 
-  it('derives Cmd+B and Cmd+I shortcuts from the same inline format specs', () => {
-    expect(MJML_SHORTCUTS).toEqual([
+  it('gates MJML inline shortcuts to inline text parents only', () => {
+    expect(mjmlShortcutsFor('mj-text')).toEqual([
       { key: 'b', before: '<strong>', after: '</strong>' },
       { key: 'i', before: '<em>', after: '</em>' },
     ]);
+    expect(mjmlShortcutsFor('mj-button')).toHaveLength(2);
+    expect(mjmlShortcutsFor('mj-section')).toEqual([]);
+    expect(mjmlShortcutsFor(null)).toEqual([]);
   });
 });
