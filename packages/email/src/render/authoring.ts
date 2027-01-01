@@ -22,7 +22,11 @@ export {
   TOKEN_PATTERN,
 } from '@template/email/render/conditionParser/grammar';
 export { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
-export type { EachBlock } from '@template/email/render/conditionParser/types';
+export type {
+  EachBlock,
+  ParseBlockOptions,
+  SourceRange,
+} from '@template/email/render/conditionParser/types';
 export {
   type ComponentWrite,
   type DecomposeResult,
@@ -33,8 +37,8 @@ export {
 } from '@template/email/render/decompose';
 export {
   type EnclosingComponentOrSlot,
-  locateComponentOrSlotAt,
-} from '@template/email/render/locate/locateComponentOrSlotAt';
+  locateComponentOrSlotStackAt,
+} from '@template/email/render/locate/locateComponentOrSlotStackAt';
 export {
   type EmailBlockLocation,
   locateEmailBlocksAt,
@@ -44,10 +48,14 @@ export {
   type EnclosingEachBlock,
   type EnclosingIfBlock,
   locateTemplateBlocksAt,
-  type OffsetRange,
   type TemplateBlockLocation,
 } from '@template/email/render/locate/locateTemplateBlocksAt';
-export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
+export {
+  canNestMjml,
+  MJML_CHILD_TAGS,
+  MJML_INLINE_TEXT_PARENTS,
+  MJML_VOID_TAGS,
+} from '@template/email/render/mjmlNesting';
 export { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 export type { ComponentNode, Node, SlotNode, TextNode } from '@template/email/render/nodes';
 export { parseBlocks } from '@template/email/render/parseBlocks';

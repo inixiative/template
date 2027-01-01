@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { Input } from '@template/ui/components/primitives/Input';
 import {
   type MarkupEditorHandle,
   type MarkupSelection,
@@ -17,11 +18,8 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, Ref } from 'react';
 export type { MarkupEditorHandle, MarkupSelection, MarkupShortcut };
 export { MarkupFormat };
 
-const FIELD_CLASS =
-  'w-full rounded-md border border-input bg-background px-3 py-2 ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-
-const MULTILINE_CLASS = `${FIELD_CLASS} min-h-[16rem] font-mono text-xs`;
-const SINGLELINE_CLASS = `${FIELD_CLASS} flex h-10 text-sm`;
+export const MARKUP_TEXTAREA_CLASS =
+  'min-h-[16rem] w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 export type MarkupEditorProps = {
   format?: MarkupFormat;
@@ -66,16 +64,15 @@ export const MarkupEditor = ({
   onBlur,
   ref,
 }: MarkupEditorProps) => {
-  const { assignElementRef, handleChange, syncFromEvent, wrapSelection } = useMarkupEditorSelection(
-    {
+  const { assignControlRef, handleChange, syncSelectionFromEvent, wrapSelection } =
+    useMarkupEditorSelection({
       value,
       disabled,
       readOnly,
       onChange,
       onSelectionChange,
       ref,
-    },
-  );
+    });
 
   const handleKeyDown = (event: KeyboardEvent<MarkupTextControl>) => {
     if (disabled || readOnly) return;
@@ -102,11 +99,11 @@ export const MarkupEditor = ({
     'data-format': format,
     onChange: handleChange,
     onKeyDown: handleKeyDown,
-    onSelect: syncFromEvent,
-    onClick: (event: MouseEvent<MarkupTextControl>) => syncFromEvent(event),
-    onKeyUp: (event: KeyboardEvent<MarkupTextControl>) => syncFromEvent(event),
+    onSelect: syncSelectionFromEvent,
+    onClick: (event: MouseEvent<MarkupTextControl>) => syncSelectionFromEvent(event),
+    onKeyUp: (event: KeyboardEvent<MarkupTextControl>) => syncSelectionFromEvent(event),
     onFocus: (event: FocusEvent<MarkupTextControl>) => {
-      syncFromEvent(event);
+      syncSelectionFromEvent(event);
       onFocus?.();
     },
     onBlur,
@@ -115,19 +112,12 @@ export const MarkupEditor = ({
   if (multiline) {
     return (
       <textarea
-        ref={assignElementRef}
-        className={cn(MULTILINE_CLASS, className)}
+        ref={assignControlRef}
+        className={cn(MARKUP_TEXTAREA_CLASS, className)}
         {...sharedProps}
       />
     );
   }
 
-  return (
-    <input
-      ref={assignElementRef}
-      type="text"
-      className={cn(SINGLELINE_CLASS, className)}
-      {...sharedProps}
-    />
-  );
+  return <Input ref={assignControlRef} type="text" className={className} {...sharedProps} />;
 };

@@ -5,7 +5,7 @@
  * @uses none
  */
 import { describe, expect, it } from 'bun:test';
-import { locateComponentOrSlotAt } from '@template/email/render/locate/locateComponentOrSlotAt';
+import { locateComponentOrSlotStackAt } from '@template/email/render/locate/locateComponentOrSlotStackAt';
 import { locateEmailBlocksAt } from '@template/email/render/locate/locateEmailBlocksAt';
 import { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
 import { locateTemplateBlocksAt } from '@template/email/render/locate/locateTemplateBlocksAt';
@@ -57,7 +57,7 @@ describe('locateEmailBlocksAt', () => {
     ).toEqual([]);
   });
 
-  it('recovers enclosing each bindings on unclosed drafts and ignores malformed openers', () => {
+  it('recovers enclosing each bindings on unterminated drafts and ignores malformed blocks', () => {
     const { location } = atCaret(
       '{{#each recipient.organizationUsers as=membership}}\n  {{#each membership.tags as=tag}}\n    Hello |',
     );
@@ -77,6 +77,7 @@ describe('locateEmailBlocksAt', () => {
     ]);
 
     expect(atCaret('{{#each recipient.|').location.eachBlocks).toEqual([]);
+    expect(atCaret('{{#each a as=x}} {{/if}} {{/each}} AFTER|').location.eachBlocks).toEqual([]);
   });
 
   it('reports branch index, count, kind, hasElse, and ruleRange for closed and nested if blocks', () => {
@@ -135,7 +136,7 @@ describe('locateEmailBlocksAt', () => {
     });
   });
 
-  it('recovers unclosed if blocks while typing and combines with unclosed each blocks', () => {
+  it('recovers unterminated if blocks while typing and combines with unterminated each blocks', () => {
     const rule = '{"field":"membership.role","operator":"equals","value":"admin"}';
     const { content, location } = atCaret(
       `{{#each recipient.organizationUsers as=membership}}{{#if rule=${rule}}}\n  |`,
@@ -207,6 +208,10 @@ describe('locateEmailBlocksAt', () => {
     ).toBe('mj-column');
 
     expect(
+      atCaret('<mj-carousel><mj-carousel-image src="a.png">|</mj-carousel>').location.mjmlParent,
+    ).toBe('mj-carousel');
+
+    expect(
       atCaret('<!-- <mj-section><mj-column> --><mj-body>|</mj-body>').location.mjmlParent,
     ).toBe('mj-body');
 
@@ -235,7 +240,7 @@ describe('locateEmailBlocksAt', () => {
     const offset = content.indexOf('Hi');
 
     expect(locateTemplateBlocksAt(content, offset).eachBlocks).toHaveLength(1);
-    expect(locateComponentOrSlotAt(content, offset)).toEqual([
+    expect(locateComponentOrSlotStackAt(content, offset)).toEqual([
       { kind: 'component', slug: 'card', from: 23, to: 42 },
     ]);
     expect(locateMjmlParentAt(content, offset)).toBe('mj-column');

@@ -6,11 +6,17 @@
  */
 import type { Condition } from '@inixiative/json-rules';
 
+export type SourceRange = { from: number; to: number };
+
+export type ParseBlockOptions = {
+  unterminated?: 'null' | 'partial';
+};
+
 export type Branch = {
   kind: 'if' | 'elseIf' | 'else';
   rule?: Condition;
   ruleError?: string;
-  ruleRange?: { from: number; to: number };
+  ruleRange?: SourceRange;
   body: string;
   bodyStart: number;
 };
@@ -28,4 +34,5 @@ export type EachBlock = {
   body: string;
   bodyStart: number;
   end: number;
+  unterminated?: boolean;
 };

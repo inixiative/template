@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind constant
+ * @kind utils
  * @partOf primitive:ui
  * @uses none
  */
@@ -20,7 +20,7 @@ export type MarkupShortcut = {
   emptyPlaceholder?: string;
 };
 
-export type MarkupInlineFormat = {
+export type MarkupInlineMark = {
   id: string;
   label: string;
   glyph: string;
@@ -29,7 +29,7 @@ export type MarkupInlineFormat = {
   after: string;
 };
 
-export type MarkupElementSpec = {
+export type MarkupBlockElement = {
   id: string;
   label: string;
   glyph?: string;
@@ -37,9 +37,9 @@ export type MarkupElementSpec = {
   caretOffset?: number;
 };
 
-export const shortcutsFromInlineFormats = (
-  formats: readonly MarkupInlineFormat[],
+export const shortcutsFromInlineMarks = (
+  marks: readonly MarkupInlineMark[],
 ): readonly MarkupShortcut[] =>
-  formats.flatMap((entry) =>
+  marks.flatMap((entry) =>
     entry.shortcutKey ? [{ key: entry.shortcutKey, before: entry.before, after: entry.after }] : [],
   );

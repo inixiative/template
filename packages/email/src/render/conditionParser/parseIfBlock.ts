@@ -8,16 +8,17 @@ import type { Condition } from '@inixiative/json-rules';
 import { datetimeTokenAt } from '@template/email/render/conditionParser/datetimeTokenAt';
 import { DATETIME, ELSE, ELSE_IF, END, IF } from '@template/email/render/conditionParser/grammar';
 import { ruleMarkerAt } from '@template/email/render/conditionParser/ruleMarkerAt';
-import type { Branch, IfBlock } from '@template/email/render/conditionParser/types';
-
-export type ParseIfBlockOptions = {
-  unterminated?: 'null' | 'partial';
-};
+import type {
+  Branch,
+  IfBlock,
+  ParseBlockOptions,
+  SourceRange,
+} from '@template/email/render/conditionParser/types';
 
 export const parseIfBlock = (
   content: string,
   openIdx: number,
-  options?: ParseIfBlockOptions,
+  options?: ParseBlockOptions,
 ): IfBlock | null => {
   const open = ruleMarkerAt(content, openIdx, IF);
   if (!open) return null;
@@ -27,7 +28,7 @@ export const parseIfBlock = (
     kind: Branch['kind'];
     rule?: Condition;
     ruleError?: string;
-    ruleRange?: { from: number; to: number };
+    ruleRange?: SourceRange;
     bodyStart: number;
   } = {
     kind: 'if',

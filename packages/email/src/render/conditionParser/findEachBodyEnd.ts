@@ -13,13 +13,18 @@ import {
 } from '@template/email/render/conditionParser/nextStructuralToken';
 import { ruleMarkerAt } from '@template/email/render/conditionParser/ruleMarkerAt';
 
-export const findEachBodyEnd = (content: string, bodyStart: number): number => {
+export type EachBodyEnd =
+  | { kind: 'closed'; end: number }
+  | { kind: 'unterminated' }
+  | { kind: 'malformed' };
+
+export const findEachBodyEnd = (content: string, bodyStart: number): EachBodyEnd => {
   const stack: StructuralBlockKind[] = ['each'];
   let i = bodyStart;
 
   while (stack.length > 0) {
     const token = nextStructuralToken(content, i);
-    if (!token) return -1;
+    if (!token) return { kind: 'unterminated' };
 
     if (!token.isClose) {
       stack.push(token.kind);
@@ -28,17 +33,17 @@ export const findEachBodyEnd = (content: string, bodyStart: number): number => {
         i = marker ? marker.next : token.index + IF.length;
       } else {
         const marker = eachMarkerAt(content, token.index);
-        if (!marker) return -1;
+        if (!marker) return { kind: 'malformed' };
         i = marker.next;
       }
       continue;
     }
 
-    if (stack.at(-1) !== token.kind) return -1;
+    if (stack.at(-1) !== token.kind) return { kind: 'malformed' };
     stack.pop();
     i = token.index + (token.kind === 'if' ? END.length : END_EACH.length);
-    if (stack.length === 0) return i;
+    if (stack.length === 0) return { kind: 'closed', end: i };
   }
 
-  return i;
+  return { kind: 'closed', end: i };
 };

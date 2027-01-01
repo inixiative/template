@@ -8,11 +8,12 @@ import type { Condition } from '@inixiative/json-rules';
 import { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd';
 import { parseRuleJson } from '@template/email/render/conditionParser/parseRuleJson';
 import { skipWhitespace } from '@template/email/render/conditionParser/skipWhitespace';
+import type { SourceRange } from '@template/email/render/conditionParser/types';
 
 export type RuleMarker = {
   rule?: Condition;
   ruleError?: string;
-  ruleRange?: { from: number; to: number };
+  ruleRange?: SourceRange;
   next: number;
 };
 
@@ -21,7 +22,7 @@ export const ruleMarkerAt = (content: string, i: number, token: string): RuleMar
 
   let valueEnd: number;
   let markerEnd: number;
-  let ruleRange: { from: number; to: number } | undefined;
+  let ruleRange: SourceRange | undefined;
   if (content[jsonStart] === '{') {
     const braceEnd = findJsonEnd(content, jsonStart);
     const afterJson = braceEnd === -1 ? -1 : skipWhitespace(content, braceEnd + 1);

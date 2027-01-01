@@ -6,8 +6,8 @@
  */
 import {
   type EnclosingComponentOrSlot,
-  locateComponentOrSlotAt,
-} from '@template/email/render/locate/locateComponentOrSlotAt';
+  locateComponentOrSlotStackAt,
+} from '@template/email/render/locate/locateComponentOrSlotStackAt';
 import { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
 import {
   type EnclosingEachBlock,
@@ -23,13 +23,12 @@ export type EmailBlockLocation = {
 };
 
 export const locateEmailBlocksAt = (content: string, offset: number): EmailBlockLocation => {
-  const clamped = Math.max(0, Math.min(offset, content.length));
-  const { eachBlocks, ifBlock } = locateTemplateBlocksAt(content, clamped);
+  const { eachBlocks, ifBlock } = locateTemplateBlocksAt(content, offset);
 
   return {
     eachBlocks,
     ifBlock,
-    componentOrSlotStack: locateComponentOrSlotAt(content, clamped),
-    mjmlParent: locateMjmlParentAt(content, clamped),
+    componentOrSlotStack: locateComponentOrSlotStackAt(content, offset),
+    mjmlParent: locateMjmlParentAt(content, offset),
   };
 };

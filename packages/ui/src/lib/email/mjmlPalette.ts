@@ -4,23 +4,18 @@
  * @partOf feature:email
  * @uses feature:email
  */
-import { canNestMjml } from '@template/email/render/authoring';
+import { canNestMjml, MJML_INLINE_TEXT_PARENTS } from '@template/email/render/authoring';
 import type { EditorPaletteGroup } from '@template/ui/components/primitives/EditorPalette';
 import type { MarkupEditorHandle } from '@template/ui/hooks/useMarkupEditorSelection';
 import {
+  type MarkupBlockElement,
   MarkupFormat,
-  type MarkupInlineFormat,
+  type MarkupInlineMark,
   type MarkupShortcut,
-  shortcutsFromInlineFormats,
+  shortcutsFromInlineMarks,
 } from '@template/ui/lib/markup/markupFormat';
-import { blockElementItems, inlineFormatItems } from '@template/ui/lib/markup/markupPaletteItems';
-
-export type MjmlElementSpec = {
-  label: string;
-  tag: string;
-  snippet: string;
-  caretOffset?: number;
-};
+import { blockElementItems, inlineMarkItems } from '@template/ui/lib/markup/markupPaletteItems';
+import type { RefObject } from 'react';
 
 const COLUMN = `<mj-column>
   <mj-text>Text</mj-text>
@@ -32,47 +27,47 @@ const SECTION = `<mj-section>
   </mj-column>
 </mj-section>`;
 
-export const MJML_ELEMENTS: readonly MjmlElementSpec[] = [
+export const MJML_BLOCK_ELEMENTS: readonly MarkupBlockElement[] = [
   {
+    id: 'mj-section',
     label: 'Section',
-    tag: 'mj-section',
     snippet: SECTION,
     caretOffset: SECTION.indexOf('Text'),
   },
   {
+    id: 'mj-column',
     label: 'Column',
-    tag: 'mj-column',
     snippet: COLUMN,
     caretOffset: COLUMN.indexOf('Text'),
   },
   {
+    id: 'mj-text',
     label: 'Text',
-    tag: 'mj-text',
     snippet: '<mj-text></mj-text>',
     caretOffset: '<mj-text>'.length,
   },
   {
+    id: 'mj-button',
     label: 'Button',
-    tag: 'mj-button',
     snippet: '<mj-button href="#">Click</mj-button>',
     caretOffset: '<mj-button href="'.length,
   },
   {
+    id: 'mj-image',
     label: 'Image',
-    tag: 'mj-image',
     snippet: '<mj-image src="" alt="" />',
     caretOffset: '<mj-image src="'.length,
   },
-  { label: 'Divider', tag: 'mj-divider', snippet: '<mj-divider />' },
-  { label: 'Spacer', tag: 'mj-spacer', snippet: '<mj-spacer height="20px" />' },
+  { id: 'mj-divider', label: 'Divider', snippet: '<mj-divider />' },
+  { id: 'mj-spacer', label: 'Spacer', snippet: '<mj-spacer height="20px" />' },
   {
+    id: 'mj-social',
     label: 'Social',
-    tag: 'mj-social',
     snippet: '<mj-social>\n  <mj-social-element name="linkedin" />\n</mj-social>',
   },
 ];
 
-const MJML_INLINE_FORMATS: readonly MarkupInlineFormat[] = [
+const MJML_INLINE_MARKS: readonly MarkupInlineMark[] = [
   {
     id: 'mjml-bold',
     label: 'Bold',
@@ -93,27 +88,25 @@ const MJML_INLINE_FORMATS: readonly MarkupInlineFormat[] = [
 ];
 
 export const MJML_SHORTCUTS: readonly MarkupShortcut[] =
-  shortcutsFromInlineFormats(MJML_INLINE_FORMATS);
+  shortcutsFromInlineMarks(MJML_INLINE_MARKS);
 
-const INLINE_TEXT_PARENTS: ReadonlySet<string> = new Set(['mj-text', 'mj-button']);
+export const mjmlShortcutsFor = (mjmlParent: string | null): readonly MarkupShortcut[] =>
+  mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent) ? MJML_SHORTCUTS : [];
 
 export const mjmlPaletteGroup = (
-  handleRef: { readonly current: MarkupEditorHandle | null },
+  handleRef: RefObject<MarkupEditorHandle | null>,
   mjmlParent: string | null,
   options?: { disabled?: boolean },
 ): EditorPaletteGroup => {
-  const disabled = options?.disabled ?? false;
   const inlineItems =
-    mjmlParent !== null && INLINE_TEXT_PARENTS.has(mjmlParent)
-      ? inlineFormatItems(MJML_INLINE_FORMATS, handleRef, disabled)
+    mjmlParent !== null && MJML_INLINE_TEXT_PARENTS.has(mjmlParent)
+      ? inlineMarkItems(MJML_INLINE_MARKS, handleRef, options)
       : [];
-  const elements = MJML_ELEMENTS.filter((element) => canNestMjml(mjmlParent, element.tag)).map(
-    (element) => ({ ...element, id: element.tag }),
-  );
+  const elements = MJML_BLOCK_ELEMENTS.filter((element) => canNestMjml(mjmlParent, element.id));
 
   return {
     id: MarkupFormat.mjml,
     label: 'MJML',
-    items: [...inlineItems, ...blockElementItems(elements, handleRef, disabled)],
+    items: [...inlineItems, ...blockElementItems(elements, handleRef, options)],
   };
 };

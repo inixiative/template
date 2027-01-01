@@ -33,7 +33,7 @@ export type EditorPaletteProps = {
   disabled?: boolean;
   defaultCollapsed?: boolean;
   collapsible?: boolean;
-  ariaLabel?: string;
+  'aria-label'?: string;
   className?: string;
 };
 
@@ -44,7 +44,7 @@ export const EditorPalette = ({
   disabled = false,
   defaultCollapsed = false,
   collapsible = true,
-  ariaLabel = 'Insert palette',
+  'aria-label': ariaLabel = 'Insert palette',
   className,
 }: EditorPaletteProps) => {
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
