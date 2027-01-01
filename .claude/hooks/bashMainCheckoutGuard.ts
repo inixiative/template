@@ -56,6 +56,7 @@ const PASS_THROUGH = new Set([
   'stdbuf',
 ]);
 const SHELLS = new Set(['bash', 'sh', 'zsh']);
+const SCOPED_DIRECTORY_CHANGE = /\bpopd\b|(?:[(`]|\b(?:then|do|else)\b)\s*(?:cd|pushd)\b/;
 
 export type Landing = {
   command: string;
@@ -209,12 +210,12 @@ const findCheckout = (from: string): Checkout | undefined => {
 
 const hasWorktreeScripts = (root: string): boolean => {
   const manifest = join(root, 'package.json');
-  if (!existsSync(manifest)) return false;
-  return Boolean(JSON.parse(readFileSync(manifest, 'utf8')).scripts?.['worktree:create']);
+  return existsSync(manifest) && /"worktree:create"\s*:/.test(readFileSync(manifest, 'utf8'));
 };
 
-const bypassesWorktreeScripts = (landing: Landing): boolean => {
+const bypassesWorktreeScripts = (landing: Landing, command: string): boolean => {
   if (!landing.lifecycle) return false;
+  if (SCOPED_DIRECTORY_CHANGE.test(command)) return true;
   const target = landing.directory && findCheckout(landing.directory);
   return !target || hasWorktreeScripts(target.mainRoot);
 };
@@ -270,6 +271,7 @@ const lifecycleDenial = (landings: Landing[]) =>
     'Worktrees are created and destroyed only through the repo scripts, which provision and tear down the slot (ports, env files, databases, buckets, install, generated artifacts):',
     ...landings.map((landing) => `  \`${landing.command}\``),
     'Use `bun run worktree:create <base> <new-branch>` / `bun run worktree:create <existing-branch>`, `bun run worktree:destroy <name>`, `bun run worktree:list`.',
+    'For a repository without these scripts, name it and run the command on its own: `git -C <absolute path> worktree …`.',
   ].join('\n');
 
 const driftDenial = (landings: Landing[], worktree: string, mainRoot: string) =>
@@ -300,7 +302,7 @@ export const guard = (input: HookInput, state: SessionState): string | undefined
   if (input.tool_name !== 'Bash' || !command) return undefined;
   const landings = landingsIn(command, input.cwd);
 
-  const lifecycle = landings.filter(bypassesWorktreeScripts);
+  const lifecycle = landings.filter((landing) => bypassesWorktreeScripts(landing, command));
   if (lifecycle.length > 0) return lifecycleDenial(lifecycle);
 
   if (landings.length === 0) return undefined;
@@ -309,6 +311,7 @@ export const guard = (input: HookInput, state: SessionState): string | undefined
   if (!worktree) return undefined;
   const drifted = landings.filter(
     (landing) =>
+      !landing.lifecycle &&
       !landing.absolute &&
       landing.directory !== undefined &&
       isWithin(landing.directory, mainRoot) &&

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   utimesSync,
@@ -276,6 +277,35 @@ describe('guard: worktree lifecycle goes through the scripts', () => {
     expect(fromMain('cd "$REPO" && git worktree add x')).toBeDefined();
     expect(fromMain(`git --git-dir=${foreignRoot}/.git worktree prune`)).toBeDefined();
     expect(fromMain(`cd ${sandbox} && git worktree prune`)).toBeDefined();
+  });
+
+  test('a directory change that may have ended leaves the target unresolved', () => {
+    for (const command of [
+      `X=$(cd ${foreignRoot} && pwd) && git worktree prune`,
+      `(cd ${foreignRoot} && git status) 2>&1; git worktree prune`,
+      `pushd ${foreignRoot} && git status && popd && git worktree prune`,
+    ]) {
+      expect(fromMain(command), command).toBeDefined();
+    }
+    const loop = `for repo in ${mainRoot}; do cd $repo; git worktree prune; done`;
+    expect(guard(bash(loop, foreignRoot), state)).toBeDefined();
+  });
+
+  test('an unparseable manifest that defines the scripts still denies', () => {
+    const manifest = join(mainRoot, 'package.json');
+    const original = readFileSync(manifest, 'utf8');
+    writeFileSync(manifest, `<<<<<<< HEAD\n${original}\n=======\n`);
+    try {
+      expect(fromMain('git worktree prune')).toBeDefined();
+    } finally {
+      writeFileSync(manifest, original);
+    }
+  });
+
+  test('a session that worked in a worktree can still manage worktrees where there are no scripts', () => {
+    visit(foreignWorktree);
+    expect(guard(bash('git worktree remove .worktrees/OTHER-1', foreignRoot), state)).toBeUndefined();
+    expect(guard(bash('git push', foreignRoot), state)).toContain(foreignWorktree);
   });
 });
 
