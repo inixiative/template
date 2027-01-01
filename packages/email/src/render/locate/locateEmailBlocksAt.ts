@@ -5,30 +5,32 @@
  * @uses none
  */
 import {
-  type EnclosingComponentOrSlot,
-  locateComponentOrSlotStackAt,
-} from '@template/email/render/locate/locateComponentOrSlotStackAt';
-import { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
+  type EnclosingComponent,
+  locateComponentsAt,
+} from '@template/email/render/locate/locateComponentsAt';
 import {
   type EnclosingEachBlock,
+  locateEachBlocksAt,
+} from '@template/email/render/locate/locateEachBlocksAt';
+import {
   type EnclosingIfBlock,
-  locateTemplateBlocksAt,
-} from '@template/email/render/locate/locateTemplateBlocksAt';
+  locateIfBlockAt,
+} from '@template/email/render/locate/locateIfBlockAt';
+import { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
+import { type EnclosingSlot, locateSlotsAt } from '@template/email/render/locate/locateSlotsAt';
 
 export type EmailBlockLocation = {
   eachBlocks: EnclosingEachBlock[];
   ifBlock: EnclosingIfBlock | undefined;
-  componentOrSlotStack: EnclosingComponentOrSlot[];
+  components: EnclosingComponent[];
+  slots: EnclosingSlot[];
   mjmlParent: string | null;
 };
 
-export const locateEmailBlocksAt = (content: string, offset: number): EmailBlockLocation => {
-  const { eachBlocks, ifBlock } = locateTemplateBlocksAt(content, offset);
-
-  return {
-    eachBlocks,
-    ifBlock,
-    componentOrSlotStack: locateComponentOrSlotStackAt(content, offset),
-    mjmlParent: locateMjmlParentAt(content, offset),
-  };
-};
+export const locateEmailBlocksAt = (content: string, offset: number): EmailBlockLocation => ({
+  eachBlocks: locateEachBlocksAt(content, offset),
+  ifBlock: locateIfBlockAt(content, offset),
+  components: locateComponentsAt(content, offset),
+  slots: locateSlotsAt(content, offset),
+  mjmlParent: locateMjmlParentAt(content, offset),
+});

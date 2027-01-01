@@ -9,13 +9,6 @@ import type { Branch, SourceRange } from '@template/email/render/conditionParser
 import { visitTemplateBlocks } from '@template/email/render/conditionParser/visitTemplateBlocks';
 import { clamp } from 'es-toolkit';
 
-export type EnclosingEachBlock = {
-  path: string;
-  at: string | undefined;
-  as: string | undefined;
-  index: string | undefined;
-};
-
 export type EnclosingIfBlock = {
   from: number;
   to: number | undefined;
@@ -27,14 +20,8 @@ export type EnclosingIfBlock = {
   ruleRange?: SourceRange;
 };
 
-export type TemplateBlockLocation = {
-  eachBlocks: EnclosingEachBlock[];
-  ifBlock: EnclosingIfBlock | undefined;
-};
-
-export const locateTemplateBlocksAt = (content: string, offset: number): TemplateBlockLocation => {
+export const locateIfBlockAt = (content: string, offset: number): EnclosingIfBlock | undefined => {
   const clampedOffset = clamp(offset, 0, content.length);
-  const eachBlocks: EnclosingEachBlock[] = [];
   let ifBlock: EnclosingIfBlock | undefined;
 
   visitTemplateBlocks(
@@ -63,24 +50,10 @@ export const locateTemplateBlocksAt = (content: string, offset: number): Templat
           }
         }
       },
-      loop: (block, loop, position) => {
-        const base = position.from - position.openIdx;
-        const bodyFrom = base + block.bodyStart;
-        const bodyTo = bodyFrom + block.body.length;
-        if (clampedOffset >= bodyFrom && clampedOffset <= bodyTo) {
-          eachBlocks.push({
-            path: block.path,
-            at: loop.iterated,
-            as: block.as,
-            index: block.index,
-          });
-        }
-        return undefined;
-      },
     },
     undefined,
     { unterminated: 'partial' },
   );
 
-  return { eachBlocks, ifBlock };
+  return ifBlock;
 };

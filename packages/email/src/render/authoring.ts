@@ -36,20 +36,26 @@ export {
   serializeNodesToMjml,
 } from '@template/email/render/decompose';
 export {
-  type EnclosingComponentOrSlot,
-  locateComponentOrSlotStackAt,
-} from '@template/email/render/locate/locateComponentOrSlotStackAt';
+  type EnclosingComponent,
+  locateComponentsAt,
+} from '@template/email/render/locate/locateComponentsAt';
+export {
+  type EnclosingEachBlock,
+  locateEachBlocksAt,
+} from '@template/email/render/locate/locateEachBlocksAt';
 export {
   type EmailBlockLocation,
   locateEmailBlocksAt,
 } from '@template/email/render/locate/locateEmailBlocksAt';
+export {
+  type EnclosingIfBlock,
+  locateIfBlockAt,
+} from '@template/email/render/locate/locateIfBlockAt';
 export { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
 export {
-  type EnclosingEachBlock,
-  type EnclosingIfBlock,
-  locateTemplateBlocksAt,
-  type TemplateBlockLocation,
-} from '@template/email/render/locate/locateTemplateBlocksAt';
+  type EnclosingSlot,
+  locateSlotsAt,
+} from '@template/email/render/locate/locateSlotsAt';
 export {
   canNestMjml,
   MJML_CHILD_TAGS,
