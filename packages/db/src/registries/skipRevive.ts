@@ -5,8 +5,8 @@
  * @uses none
  */
 
-// why: a grant or 2FA credential revived with its parent re-grants access nobody decided on; issue a new one instead
-export const SKIP_REVIVE: readonly string[] = ['Token', 'TwoFactor', 'Passkey'];
+// why: a grant or secret revived with its parent re-grants access nobody decided on; issue a new one instead
+export const SKIP_REVIVE: readonly string[] = ['Token', 'TwoFactor', 'Passkey', 'Credential'];
 
 export const SKIP_REVIVE_SET: ReadonlySet<string> = new Set(SKIP_REVIVE);
 

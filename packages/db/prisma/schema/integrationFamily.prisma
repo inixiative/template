@@ -31,6 +31,8 @@ model IntegrationFamily {
   space            Space?            @relation(fields: [organizationId, spaceId], references: [organizationId, id], onDelete: Cascade)
   spaceUser        SpaceUser?        @relation(fields: [organizationId, spaceId, userId], references: [organizationId, spaceId, userId], onDelete: Cascade)
 
+
+  credentials        Credential[]
   integrations       Integration[]
   settings           Setting[]
   auditLogsAsSubject AuditLog[]    @relation("AuditLogSubjectIntegrationFamily")

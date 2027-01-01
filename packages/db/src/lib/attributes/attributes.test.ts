@@ -1,14 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { Operator } from '@inixiative/json-rules';
+import { type Condition, executePrismaPlan, Operator, toPrisma } from '@inixiative/json-rules';
 import { db, Prisma } from '@template/db';
+import { lensFor } from '@template/db/lens/lensFor';
 import {
-  attributeOrderBy,
-  attributeWhereEquals,
-  attributeWhereIn,
-  attributeWhereListContains,
-  attributeWhereListContainsAll,
-  attributeWhereListContainsAny,
-  attributeWhereRange,
   buildAttributeUpsertData,
   decodeAttributeValue,
   decodeStoredAttributeValue,
@@ -28,12 +22,7 @@ import {
   createSpace,
   createSpaceUser,
 } from '@template/db/test';
-import {
-  type AttributeListItem,
-  type AttributeListValueType,
-  AttributeValidationError,
-  defineAttributeField,
-} from '@template/shared/attributes';
+import { type AttributeValueType, defineAttributeField } from '@template/shared/attributes';
 
 const syntheticNumberDef = defineAttributeField({
   key: 'test.maxTasks',
@@ -47,22 +36,6 @@ const syntheticNumberDef = defineAttributeField({
   defaultValue: 10,
   label: 'Max Tasks',
   description: 'Synthetic number attribute for DB operator tests.',
-});
-
-const syntheticBoolDef = defineAttributeField({
-  key: 'test.enabled',
-  valueType: 'boolean',
-  defaultValue: false,
-  label: 'Enabled',
-  description: 'Synthetic boolean attribute for DB tests.',
-});
-
-const syntheticDateDef = defineAttributeField({
-  key: 'test.snoozeUntil',
-  valueType: 'date',
-  defaultValue: null,
-  label: 'Snooze Until',
-  description: 'Synthetic date attribute for DB operator tests.',
 });
 
 const syntheticJsonDef = defineAttributeField({
@@ -143,51 +116,6 @@ describe('Attribute model capability (6-column codec, operators, Postgres GIN in
       });
     });
 
-    it('validates runtime operand types and finite numbers in attributeWhereEquals and attributeWhereIn', () => {
-      expect(() =>
-        attributeWhereEquals('Setting', syntheticNumberDef.key, Number.NaN, {
-          definition: syntheticNumberDef,
-        }),
-      ).toThrow(/finite number/);
-      expect(() =>
-        attributeWhereEquals('setting', syntheticNumberDef.key, Number.POSITIVE_INFINITY, {
-          definition: syntheticNumberDef,
-        }),
-      ).toThrow(/finite number/);
-      expect(() =>
-        attributeWhereEquals('setting', syntheticNumberDef.key, '25', {
-          definition: syntheticNumberDef,
-        }),
-      ).toThrow(/finite number/);
-      expect(() =>
-        attributeWhereEquals('setting', syntheticBoolDef.key, 'true', {
-          definition: syntheticBoolDef,
-        }),
-      ).toThrow(/boolean/);
-      expect(() => attributeWhereEquals('setting', 'general.defaultTimezone', 123)).toThrow(
-        /string/,
-      );
-      expect(() =>
-        attributeWhereEquals('setting', syntheticJsonDef.key, null, {
-          definition: syntheticJsonDef,
-        }),
-      ).toThrow(/non-null JSON/);
-      expect(() =>
-        attributeWhereEquals('setting', syntheticJsonDef.key, Prisma.JsonNull, {
-          definition: syntheticJsonDef,
-        }),
-      ).toThrow(/non-null JSON/);
-
-      expect(() =>
-        attributeWhereIn('Setting', syntheticNumberDef.key, [10, Number.NaN], {
-          definition: syntheticNumberDef,
-        }),
-      ).toThrow(/finite number/);
-      expect(() =>
-        attributeWhereIn('setting', 'general.defaultTimezone', ['UTC', 42 as unknown as string]),
-      ).toThrow(/string/);
-    });
-
     it('decodes stored values and falls back to defaultValue when disabled', async () => {
       const { entity: member, context } = await createOrganizationUser();
       const { entity: setting } = await createSetting({
@@ -209,259 +137,75 @@ describe('Attribute model capability (6-column codec, operators, Postgres GIN in
     });
   });
 
-  describe('typed Attribute operators against live Postgres (number, date, and GIN array_contains)', () => {
-    it('queries numbers, dates, ranges, ordering, canonical list equals, and GIN array_contains', async () => {
-      const { entity: org } = await createOrganization();
-      const { entity: memberA, context: ctxA } = await createOrganizationUser(
-        {},
-        { organization: org },
-      );
-      const { entity: memberB, context: ctxB } = await createOrganizationUser(
-        {},
-        { organization: org },
-      );
-      const { entity: memberC, context: ctxC } = await createOrganizationUser(
-        {},
-        { organization: org },
-      );
-
-      // Numeric Float? values
-      await createSetting({
-        resourceModel: 'OrganizationUser',
-        resourceId: memberA.id,
-        resourceOrganizationId: org.id,
-        resourceUserId: ctxA.user.id,
-        key: syntheticNumberDef.key,
-        ...encodeAttributeColumns('setting', syntheticNumberDef.key, 5, {
-          definition: syntheticNumberDef,
-        }),
-      });
-      await createSetting({
-        resourceModel: 'OrganizationUser',
-        resourceId: memberB.id,
-        resourceOrganizationId: org.id,
-        resourceUserId: ctxB.user.id,
-        key: syntheticNumberDef.key,
-        ...encodeAttributeColumns('setting', syntheticNumberDef.key, 25, {
-          definition: syntheticNumberDef,
-        }),
-      });
-      await createSetting({
-        resourceModel: 'OrganizationUser',
-        resourceId: memberC.id,
-        resourceOrganizationId: org.id,
-        resourceUserId: ctxC.user.id,
-        key: syntheticNumberDef.key,
-        ...encodeAttributeColumns('setting', syntheticNumberDef.key, 80, {
-          definition: syntheticNumberDef,
-        }),
-      });
-
-      const inRange = await db.setting.findMany({
-        where: attributeWhereRange(
-          'Setting',
-          syntheticNumberDef.key,
-          { gte: 10, lte: 90 },
-          { definition: syntheticNumberDef },
-        ),
-        orderBy: attributeOrderBy('Setting', syntheticNumberDef.key, 'desc', {
-          definition: syntheticNumberDef,
-        }),
-      });
-      expect(
-        inRange.map((row) =>
-          decodeStoredAttributeValue('setting', row, { definition: syntheticNumberDef }),
-        ),
-      ).toEqual([80, 25]);
-
-      const exact = await db.setting.findMany({
-        where: attributeWhereEquals('setting', syntheticNumberDef.key, 25, {
-          definition: syntheticNumberDef,
-        }),
-      });
-      expect(exact).toHaveLength(1);
-      expect(exact[0]?.resourceId).toBe(memberB.id);
-
-      const inSet = await db.setting.findMany({
-        where: attributeWhereIn('setting', syntheticNumberDef.key, [5, 80], {
-          definition: syntheticNumberDef,
-        }),
-        orderBy: attributeOrderBy('setting', syntheticNumberDef.key, 'asc', {
-          definition: syntheticNumberDef,
-        }),
-      });
-      expect(inSet.map((row) => row.resourceId)).toEqual([memberA.id, memberC.id]);
-
-      // DateTime? values + date range + date equals + date in + date orderBy
-      const d1 = new Date('2026-12-01T00:00:00.000Z');
-      const d2 = new Date('2026-12-10T00:00:00.000Z');
-      const d3 = new Date('2026-12-20T00:00:00.000Z');
-
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: ctxA.user.id,
-        key: syntheticDateDef.key,
-        ...encodeAttributeColumns('setting', syntheticDateDef.key, d1, {
-          definition: syntheticDateDef,
-        }),
-      });
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: ctxB.user.id,
-        key: syntheticDateDef.key,
-        ...encodeAttributeColumns('setting', syntheticDateDef.key, d2, {
-          definition: syntheticDateDef,
-        }),
-      });
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: ctxC.user.id,
-        key: syntheticDateDef.key,
-        ...encodeAttributeColumns('setting', syntheticDateDef.key, d3, {
-          definition: syntheticDateDef,
-        }),
-      });
-
-      const datesInRange = await db.setting.findMany({
-        where: attributeWhereRange(
-          'setting',
-          syntheticDateDef.key,
-          { gte: '2026-12-05T00:00:00.000Z', lte: '2026-12-25T00:00:00.000Z' },
-          { definition: syntheticDateDef },
-        ),
-        orderBy: attributeOrderBy('setting', syntheticDateDef.key, 'asc', {
-          definition: syntheticDateDef,
-        }),
-      });
-      expect(datesInRange.map((row) => row.resourceUserId)).toEqual([ctxB.user.id, ctxC.user.id]);
-
-      const exactDate = await db.setting.findMany({
-        where: attributeWhereEquals('setting', syntheticDateDef.key, d2.toISOString(), {
-          definition: syntheticDateDef,
-        }),
-      });
-      expect(exactDate.map((row) => row.resourceUserId)).toEqual([ctxB.user.id]);
-
-      const dateInSet = await db.setting.findMany({
-        where: attributeWhereIn('setting', syntheticDateDef.key, [d1, d3], {
-          definition: syntheticDateDef,
-        }),
-        orderBy: attributeOrderBy('setting', syntheticDateDef.key, 'desc', {
-          definition: syntheticDateDef,
-        }),
-      });
-      expect(dateInSet.map((row) => row.resourceUserId)).toEqual([ctxC.user.id, ctxA.user.id]);
-
-      // Canonical set equality + GIN array_contains (@>) queries
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: ctxA.user.id,
-        key: syntheticTopicsDef.key,
-        ...encodeAttributeColumns('setting', syntheticTopicsDef.key, ['security', 'inquiries'], {
-          definition: syntheticTopicsDef,
-        }),
-      });
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: ctxB.user.id,
-        key: syntheticTopicsDef.key,
-        ...encodeAttributeColumns('setting', syntheticTopicsDef.key, ['billing', 'security'], {
-          definition: syntheticTopicsDef,
-        }),
-      });
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: ctxC.user.id,
-        key: syntheticTopicsDef.key,
-        ...encodeAttributeColumns('setting', syntheticTopicsDef.key, ['digest'], {
-          definition: syntheticTopicsDef,
-        }),
-      });
-
-      const exactSetReversed = await db.setting.findMany({
-        where: attributeWhereEquals(
-          'setting',
-          syntheticTopicsDef.key,
-          ['inquiries', 'security', 'inquiries'],
-          { definition: syntheticTopicsDef },
-        ),
-      });
-      expect(exactSetReversed.map((row) => row.resourceUserId)).toEqual([ctxA.user.id]);
-
-      const hasSecurity = await db.setting.findMany({
-        where: attributeWhereListContains('setting', syntheticTopicsDef.key, 'security', {
-          definition: syntheticTopicsDef,
-        }),
-      });
-      expect(new Set(hasSecurity.map((row) => row.resourceUserId))).toEqual(
-        new Set([ctxA.user.id, ctxB.user.id]),
-      );
-
-      const hasBoth = await db.setting.findMany({
-        where: attributeWhereListContainsAll(
-          'setting',
-          syntheticTopicsDef.key,
-          ['inquiries', 'security'],
-          { definition: syntheticTopicsDef },
-        ),
-      });
-      expect(hasBoth.map((row) => row.resourceUserId)).toEqual([ctxA.user.id]);
-
-      const hasEither = await db.setting.findMany({
-        where: attributeWhereListContainsAny(
-          'setting',
-          syntheticTopicsDef.key,
-          ['billing', 'digest'],
-          { definition: syntheticTopicsDef },
-        ),
-      });
-      expect(new Set(hasEither.map((row) => row.resourceUserId))).toEqual(
-        new Set([ctxB.user.id, ctxC.user.id]),
-      );
-    });
-
-    it('keeps lists of numbers and of booleans in the same column as text, each found by its own type', async () => {
-      const { entity: org } = await createOrganization();
-      const { context: ctxA } = await createOrganizationUser({}, { organization: org });
-      const { context: ctxB } = await createOrganizationUser({}, { organization: org });
-      const listDef = (key: string, valueType: AttributeListValueType) =>
-        defineAttributeField({ key, valueType, label: key, description: key });
-      const seats = listDef('test.seats', 'number[]');
-      const answers = listDef('test.answers', 'boolean[]');
-      const labels = listDef('test.labels', 'text[]');
-      const store = (
-        userId: string,
-        definition: typeof seats,
-        value: readonly AttributeListItem[],
-      ) =>
-        createSetting({
+  describe('a rule over the stored columns', () => {
+    it('finds numbers, dates, lists by the type of their items, and what is inside a json value', async () => {
+      const { entity: organization } = await createOrganization();
+      const { context: first } = await createOrganizationUser({}, { organization });
+      const { context: second } = await createOrganizationUser({}, { organization });
+      const define = (valueType: AttributeValueType) =>
+        defineAttributeField({
+          key: `test.${valueType}`,
+          valueType,
+          label: valueType,
+          description: valueType,
+        });
+      const store = (userId: string, valueType: AttributeValueType, value: unknown) => {
+        const definition = define(valueType);
+        return createSetting({
           resourceModel: 'User',
           resourceUserId: userId,
           key: definition.key,
           ...encodeAttributeColumns('setting', definition.key, value, { definition }),
         });
-      await store(ctxA.user.id, seats, [10, 2, 10]);
-      await store(ctxB.user.id, seats, [2]);
-      await store(ctxA.user.id, answers, [true]);
-      await store(ctxB.user.id, labels, ['10', 'true']);
+      };
+      await store(first.user.id, 'number', 5);
+      await store(second.user.id, 'number', 25);
+      await store(first.user.id, 'date', new Date('2026-12-01T00:00:00.000Z'));
+      await store(second.user.id, 'date', new Date('2026-12-10T00:00:00.000Z'));
+      await store(first.user.id, 'number[]', [10, 2, 10]);
+      await store(second.user.id, 'number[]', [2]);
+      await store(first.user.id, 'boolean[]', [true]);
+      await store(second.user.id, 'text[]', ['true', '10']);
+      await store(first.user.id, 'json', { startHour: 7, zone: { name: 'Europe/Paris' } });
+      await store(second.user.id, 'json', { startHour: 22 });
 
-      const usersHaving = async (definition: typeof seats, value: AttributeListItem) => {
-        const rows = await db.setting.findMany({
-          where: attributeWhereListContains('setting', definition.key, value, { definition }),
-        });
+      const usersWhere = async (valueType: AttributeValueType, rule: Condition) => {
+        const key = { field: 'key', operator: Operator.equals, value: define(valueType).key };
+        const plan = toPrisma({ all: [key, rule] }, { lens: lensFor('Setting') });
+        const where = await executePrismaPlan(plan, db as never);
+        const rows = await db.setting.findMany({ where: where as Prisma.SettingWhereInput });
         return rows.map((row) => row.resourceUserId);
       };
-      expect(await usersHaving(seats, 10)).toEqual([ctxA.user.id]);
-      expect(await usersHaving(answers, true)).toEqual([ctxA.user.id]);
-      expect(await usersHaving(labels, '10')).toEqual([ctxB.user.id]);
-      expect(() =>
-        attributeWhereListContains('setting', seats.key, '10', { definition: seats }),
-      ).toThrow(AttributeValidationError);
-
-      const equalSet = await db.setting.findMany({
-        where: attributeWhereEquals('setting', seats.key, [2, 10], { definition: seats }),
+      const has = (value: string | number | boolean) => ({
+        field: 'valueJsonArray',
+        operator: Operator.contains,
+        value,
       });
-      expect(equalSet.map((row) => row.valueJsonArray)).toEqual([[2, 10]]);
+      const cases: [AttributeValueType, Condition, string][] = [
+        ['number', { field: 'valueNumber', operator: Operator.between, value: [10, 90] }, 'second'],
+        [
+          'date',
+          { field: 'valueDate', dateOperator: 'before', value: '2026-12-05T00:00:00.000Z' },
+          'first',
+        ],
+        ['number[]', { all: [has(2), has(10)] }, 'first'],
+        [
+          'number[]',
+          { field: 'valueJsonArray', operator: Operator.equals, value: [2, 10] },
+          'first',
+        ],
+        ['boolean[]', has(true), 'first'],
+        ['text[]', has('10'), 'second'],
+        ['json', { field: 'valueJson.startHour', operator: Operator.equals, value: 22 }, 'second'],
+        [
+          'json',
+          { field: 'valueJson.zone.name', operator: Operator.contains, value: 'Europe' },
+          'first',
+        ],
+      ];
+      const ids: Record<string, string> = { first: first.user.id, second: second.user.id };
+      for (const [valueType, rule, user] of cases)
+        expect(await usersWhere(valueType, rule)).toEqual([ids[user]]);
     });
   });
 

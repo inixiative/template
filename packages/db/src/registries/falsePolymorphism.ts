@@ -240,6 +240,7 @@ export const PolymorphismRegistry = {
           Setting: ['targetSettingId'],
           ProjectIntegration: ['targetProjectIntegrationId'],
           IntegrationFamily: ['targetIntegrationFamilyId'],
+          Credential: ['targetCredentialId'],
           EmailTemplate: ['targetEmailTemplateId'],
           EmailComponent: ['targetEmailComponentId'],
         },
@@ -275,6 +276,7 @@ export const PolymorphismRegistry = {
           Setting: ['sourceSettingId'],
           ProjectIntegration: ['sourceProjectIntegrationId'],
           IntegrationFamily: ['sourceIntegrationFamilyId'],
+          Credential: ['sourceCredentialId'],
         },
       },
       {
@@ -417,6 +419,19 @@ export const PolymorphismRegistry = {
           Project: ['resourceProjectId'],
           Integration: ['resourceIntegrationId'],
           ProjectIntegration: ['resourceProjectIntegrationId'],
+          IntegrationFamily: ['resourceIntegrationFamilyId'],
+        },
+      },
+    ],
+  },
+
+  Credential: {
+    axes: [
+      {
+        field: 'resourceModel',
+        dualPolymorphismId: 'resourceId',
+        fkMap: {
+          Integration: ['resourceIntegrationId'],
           IntegrationFamily: ['resourceIntegrationFamilyId'],
         },
       },
