@@ -31,10 +31,7 @@ const checkExpressionConditions = (
   const conditions = expressionTokenConditions(token);
   conditions.forEach((condition, index) => {
     const path = `${at}.${token.kind}[${index}]`;
-    const result = validateRule(condition, { target: 'check' });
-    if (result.errors.length === 0) {
-      collectFieldRootIssues(condition, options.lens, bindings, path, issues);
-    }
+    collectFieldRootIssues(condition, options.lens, bindings, path, issues);
   });
 };
 
@@ -52,8 +49,7 @@ export const collectConditionIssuesInTemplateBlocks = (
       text: (text, { bindings, state }) => {
         visitTextSegments(text, {
           text: () => {},
-          value: (token) => checkExpressionConditions(token, state.at, bindings, options, issues),
-          categorize: (token) =>
+          expression: (token) =>
             checkExpressionConditions(token, state.at, bindings, options, issues),
         });
       },

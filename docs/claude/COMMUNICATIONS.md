@@ -325,10 +325,10 @@ tokens — including literals, paths, offsets, conditionals, lists, and aggregat
 render share `analyzeExpressionToken` (`describeValue` / `describeCategorization` over
 `emailExpressionSurface(lens, bindings)`): `DateTime`-typed outputs are rejected with a pointer to
 `{{datetime ...}}`, list-typed outputs require `join="..."` (each non-nil item and the separator are
-HTML-escaped; empty lists render `""`), scalar outputs refuse `join=`, `{ bind }` references are
-rejected, and every embedded condition (`if`, aggregate `filter`/`condition`, `categorize`
-`cases[].if`) flows through `collectRules`, `contentRuleReferences`, `validateConditions`, and
-`branchOnRuleHealth` (`existingTargets`). Every referenced path (including aggregate relations,
+HTML-escaped; empty lists render `""`), scalar outputs refuse `join=` and render `null`/no-match as
+`""`, `{ bind }` references and object literals are rejected, and every embedded condition (`if`,
+aggregate `filter`/`condition`, `categorize` `cases[].if`) flows through `collectRules`,
+`contentRuleReferences`, `validateConditions`, and `branchOnRuleHealth` (`existingTargets`). Every referenced path (including aggregate relations,
 `orderBy`, and embedded rules) is collected by `collectHydrationPaths` and located by
 `locatePreflightFindings`.
 

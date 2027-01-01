@@ -43,7 +43,6 @@ import {
 } from '@template/email/render/conditionParser';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
 import { RAIL_PROVIDED_SYSTEM_FIELDS } from '@template/email/rules/railProvidedSystemFields';
-import type { BindingChain } from '@template/email/rules/resolveBindingPath';
 import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
 import { walkConditionTree } from '@template/email/rules/walkConditionTree';
 import { type LensPathWalk, walkLensPath } from '@template/email/rules/walkLensPath';
@@ -554,73 +553,6 @@ export const emailSurface = (lens: EmailLens): EmailSurface => {
     model: base.model,
     narrowing: { root: { relations } },
   };
-};
-
-export const emailExpressionSurface = (lens: EmailLens, bindings?: BindingChain): LensNarrowing => {
-  const surface = emailSurface(lens);
-  if (!bindings?.size) return { parent: surface, ...surface.narrowing };
-
-  const map = surface.maps[EMAIL_MAP_NAME];
-  if (!map) return { parent: surface, ...surface.narrowing };
-  const models = map.models;
-  const rootFields: Record<string, FieldMapEntry> = {
-    ...(models[EMAIL_SURFACE_ROOT]?.fields ?? {}),
-  };
-  const relations: Record<string, ModelNarrowing> = {
-    ...(surface.narrowing.root?.relations ?? {}),
-  };
-
-  for (const [bindingName, targetPath] of bindings) {
-    if (targetPath === undefined) {
-      rootFields[bindingName] = { kind: 'scalar', type: 'Int', isRequired: true };
-      continue;
-    }
-    const { root, rest } = splitRoot(targetPath);
-    if (slotOf(lens, root) === OPAQUE_SLOT) {
-      rootFields[bindingName] = { kind: 'scalar', type: 'Json' };
-      continue;
-    }
-    const segments = rest ? [root, ...rest.split('.')] : [root];
-    let currentModel: string = EMAIL_SURFACE_ROOT;
-    let currentNode: ModelNarrowing | undefined = surface.narrowing.root;
-    let terminalField: FieldMapEntry | undefined;
-    for (const segment of segments) {
-      const entry = models[currentModel]?.fields[segment];
-      if (!entry) {
-        terminalField = undefined;
-        break;
-      }
-      terminalField = entry;
-      if ((entry.kind === 'object' || entry.kind === 'bridge') && entry.type) {
-        currentModel = entry.type;
-        currentNode = currentNode?.relations?.[segment];
-      } else {
-        currentNode = undefined;
-      }
-    }
-    if (!terminalField) continue;
-    if (
-      (terminalField.kind === 'object' || terminalField.kind === 'bridge') &&
-      terminalField.type
-    ) {
-      rootFields[bindingName] = relation(terminalField.type, `Email_${bindingName}`, false);
-      relations[bindingName] = currentNode ?? {};
-    } else if (terminalField.kind === 'scalar' || terminalField.kind === 'enum') {
-      rootFields[bindingName] = { ...terminalField, isList: false, isRequired: true };
-    }
-  }
-
-  const base = createLens({
-    maps: {
-      [EMAIL_MAP_NAME]: {
-        models: { ...models, [EMAIL_SURFACE_ROOT]: { fields: rootFields } },
-        enums: map.enums,
-      },
-    },
-    mapName: EMAIL_MAP_NAME,
-    model: EMAIL_SURFACE_ROOT,
-  });
-  return { parent: base, root: { relations } };
 };
 
 export const emailSurfaceSourceValues = (

@@ -5,10 +5,7 @@
  * @uses none
  */
 import type { DatetimeToken } from '@template/email/render/conditionParser/datetimeTokenAt';
-import type {
-  CategorizeToken,
-  ValueToken,
-} from '@template/email/render/conditionParser/expressionTokenAt';
+import type { ExpressionToken } from '@template/email/render/conditionParser/expressionTokenAt';
 import {
   inlineTokenEnd,
   inlineTokenStart,
@@ -18,8 +15,7 @@ import {
 export type TextSegmentVisitor = {
   text: (slice: string, from: number) => void;
   datetime?: (token: DatetimeToken) => void;
-  value?: (token: ValueToken) => void;
-  categorize?: (token: CategorizeToken) => void;
+  expression?: (token: ExpressionToken) => void;
 };
 
 export const visitTextSegments = (content: string, visitor: TextSegmentVisitor): void => {
@@ -33,8 +29,7 @@ export const visitTextSegments = (content: string, visitor: TextSegmentVisitor):
     const start = inlineTokenStart(token);
     if (start > cursor) visitor.text(content.slice(cursor, start), cursor);
     if (token.kind === 'datetime') visitor.datetime?.(token.token);
-    else if (token.kind === 'value') visitor.value?.(token);
-    else visitor.categorize?.(token);
+    else visitor.expression?.(token);
     cursor = inlineTokenEnd(token);
   }
   if (cursor < content.length) visitor.text(content.slice(cursor), cursor);

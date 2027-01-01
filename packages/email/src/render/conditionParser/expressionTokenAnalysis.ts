@@ -19,26 +19,11 @@ import {
   validateValue,
   valueExpressionShape,
 } from '@inixiative/json-rules';
+import { dateExpressionReferences } from '@template/email/render/conditionParser/datetimeTokenProblems';
 import type { ExpressionToken } from '@template/email/render/conditionParser/expressionTokenAt';
 import { ruleFieldPaths } from '@template/email/rules/ruleFieldPaths';
 import { hasUnsafePathSegment } from '@template/shared/utils/hasUnsafePathSegment';
 import { isPlainObject } from 'es-toolkit';
-
-const dateExprRefs = (expr: Record<string, unknown>): { paths: string[]; hasBind: boolean } => {
-  const paths: string[] = [];
-  let hasBind = false;
-  for (const direction of ['ahead', 'ago'] as const) {
-    const units = expr[direction];
-    if (!isPlainObject(units)) continue;
-    for (const amount of Object.values(units as Record<string, unknown>)) {
-      if (!isPlainObject(amount)) continue;
-      const source = amount as Record<string, unknown>;
-      if (typeof source.path === 'string' && source.path) paths.push(source.path);
-      if ('bind' in source || 'bindOptional' in source) hasBind = true;
-    }
-  }
-  return { paths, hasBind };
-};
 
 const aggregateConditionOf = (node: Record<string, unknown>): Condition | undefined => {
   if (typeof node.field !== 'string' || !node.field) return undefined;
@@ -46,15 +31,22 @@ const aggregateConditionOf = (node: Record<string, unknown>): Condition | undefi
   return {
     field: node.field,
     arrayOperator: 'any',
-    ...(node.condition !== undefined ? { condition: node.condition as Condition } : {}),
+    condition: (node.condition as Condition | undefined) ?? true,
     ...(node.filter !== undefined ? { filter: node.filter as Condition } : {}),
   } as Condition;
 };
 
-const walkValueExpression = (
-  expr: unknown,
-  out: { conditions: Condition[]; paths: string[]; hasBind: boolean },
-): void => {
+const isDateLiteralObject = (value: Record<string, unknown>): boolean =>
+  valueExpressionShape(value) === 'date';
+
+type InspectedExpression = {
+  conditions: Condition[];
+  paths: string[];
+  hasBind: boolean;
+  hasObjectLiteral: boolean;
+};
+
+const walkValueExpression = (expr: unknown, out: InspectedExpression): void => {
   const shape = valueExpressionShape(expr);
   if (shape === 'literal' || shape === null) return;
   if (shape === 'list') {
@@ -63,7 +55,7 @@ const walkValueExpression = (
   }
   const node = expr as Record<string, unknown>;
   if (shape === 'date') {
-    const refs = dateExprRefs(node);
+    const refs = dateExpressionReferences(node);
     out.paths.push(...refs.paths);
     if (refs.hasBind) out.hasBind = true;
     return;
@@ -72,16 +64,21 @@ const walkValueExpression = (
     if (typeof node.path === 'string' && node.path) out.paths.push(node.path);
     if ('bind' in node || 'bindOptional' in node) out.hasBind = true;
     if (isPlainObject(node.value)) {
-      const refs = dateExprRefs(node.value as Record<string, unknown>);
-      out.paths.push(...refs.paths);
-      if (refs.hasBind) out.hasBind = true;
+      const valueObj = node.value as Record<string, unknown>;
+      if (isDateLiteralObject(valueObj)) {
+        const refs = dateExpressionReferences(valueObj);
+        out.paths.push(...refs.paths);
+        if (refs.hasBind) out.hasBind = true;
+      } else {
+        out.hasObjectLiteral = true;
+      }
     }
     if (isPlainObject(node.offset)) {
       const offset = node.offset as Record<string, unknown>;
       if (typeof offset.path === 'string' && offset.path) out.paths.push(offset.path);
       if ('bind' in offset || 'bindOptional' in offset) out.hasBind = true;
       if (isPlainObject(offset.value)) {
-        const refs = dateExprRefs(offset.value as Record<string, unknown>);
+        const refs = dateExpressionReferences(offset.value as Record<string, unknown>);
         out.paths.push(...refs.paths);
         if (refs.hasBind) out.hasBind = true;
       }
@@ -123,10 +120,13 @@ const walkValueExpression = (
   }
 };
 
-const inspectExpressionToken = (
-  token: ExpressionToken,
-): { conditions: Condition[]; paths: string[]; hasBind: boolean } => {
-  const out = { conditions: [] as Condition[], paths: [] as string[], hasBind: false };
+export const inspectExpressionToken = (token: ExpressionToken): InspectedExpression => {
+  const out: InspectedExpression = {
+    conditions: [],
+    paths: [],
+    hasBind: false,
+    hasObjectLiteral: false,
+  };
   if (token.kind === 'value') {
     if (token.hasExpression) walkValueExpression(token.expression, out);
     return out;
@@ -154,7 +154,48 @@ export const expressionTokenPaths = (token: ExpressionToken): string[] =>
 
 export type ExpressionTokenAnalysis = {
   problems: string[];
+  inspected?: InspectedExpression;
   description?: ValueDescription;
+};
+
+const validateShape = (token: ExpressionToken): string[] | null => {
+  if (token.kind === 'value') {
+    if (!token.hasExpression) return null;
+    const checked = validateValue(token.expression);
+    return checked.ok
+      ? []
+      : checked.errors.map((issue) => `has an invalid value expression: ${issue.message}`);
+  }
+  if (token.categorization === undefined) return null;
+  const checked = validateCategorization(token.categorization);
+  return checked.ok
+    ? []
+    : checked.errors.map((issue) => `has an invalid categorization: ${issue.message}`);
+};
+
+const describeToken = (
+  token: ExpressionToken,
+  surfaceLens: Lens | LensNarrowing,
+): ValueDescription =>
+  token.kind === 'value'
+    ? describeValue(token.expression as ValueExpression, surfaceLens)
+    : describeCategorization(
+        token.categorization as NonNullable<typeof token.categorization>,
+        surfaceLens,
+      );
+
+const lenslessProblems = (token: ExpressionToken): string[] => {
+  if (token.kind === 'value') {
+    const shape = valueExpressionShape(token.expression);
+    if (shape === 'date') return ['produces a date/time — use {{datetime ...}} to format dates'];
+    if (shape === 'list' && token.join === undefined) {
+      return ['produces a list — add join=", " to format it'];
+    }
+    return [];
+  }
+  return token.categorization?.match === 'all' && token.join === undefined
+    ? ['produces a list — add join=", " to format it']
+    : [];
 };
 
 export const analyzeExpressionToken = (
@@ -162,73 +203,26 @@ export const analyzeExpressionToken = (
   surfaceLens?: Lens | LensNarrowing,
 ): ExpressionTokenAnalysis => {
   const problems: string[] = [...(token.errors ?? [])];
-
-  if (token.kind === 'value') {
-    if (!token.hasExpression) return { problems };
-    const checked = validateValue(token.expression);
-    if (!checked.ok) {
-      for (const issue of checked.errors) {
-        problems.push(`has an invalid value expression: ${issue.message}`);
-      }
-      return { problems };
-    }
-    const inspected = inspectExpressionToken(token);
-    if (inspected.hasBind) {
-      problems.push('does not support bindings');
-    }
-    for (const path of inspected.paths) {
-      if (hasUnsafePathSegment(path)) problems.push(`path "${path}" addresses a prototype key`);
-    }
-    if (!surfaceLens) {
-      const shape = valueExpressionShape(token.expression);
-      if (shape === 'date') {
-        problems.push('produces a date/time — use {{datetime ...}} to format dates');
-      } else if (shape === 'list' && token.join === undefined) {
-        problems.push('produces a list — add join=", " to format it');
-      }
-      return { problems };
-    }
-
-    const description = describeValue(token.expression as ValueExpression, surfaceLens);
-    for (const issue of description.errors) {
-      if (issue.code === 'untyped_binding') continue;
-      problems.push(`${issue.path}: ${issue.message}`);
-    }
-    if (description.type) {
-      if (description.type.kind === FieldKind.DateTime) {
-        problems.push('produces a date/time — use {{datetime ...}} to format dates');
-      } else if (description.type.isList && token.join === undefined) {
-        problems.push('produces a list — add join=", " to format it');
-      } else if (!description.type.isList && token.join !== undefined) {
-        problems.push('produces a single value — remove join=');
-      }
-    }
-    return { problems, description };
-  }
-
-  if (token.categorization === undefined) return { problems };
-  const checked = validateCategorization(token.categorization);
-  if (!checked.ok) {
-    for (const issue of checked.errors) {
-      problems.push(`has an invalid categorization: ${issue.message}`);
-    }
+  const shapeProblems = validateShape(token);
+  if (shapeProblems === null) return { problems };
+  if (shapeProblems.length > 0) {
+    problems.push(...shapeProblems);
     return { problems };
   }
+
   const inspected = inspectExpressionToken(token);
-  if (inspected.hasBind) {
-    problems.push('does not support bindings');
-  }
+  if (inspected.hasBind) problems.push('does not support bindings');
+  if (inspected.hasObjectLiteral) problems.push('cannot render an object literal');
   for (const path of inspected.paths) {
     if (hasUnsafePathSegment(path)) problems.push(`path "${path}" addresses a prototype key`);
   }
+
   if (!surfaceLens) {
-    if (token.categorization.match === 'all' && token.join === undefined) {
-      problems.push('produces a list — add join=", " to format it');
-    }
-    return { problems };
+    problems.push(...lenslessProblems(token));
+    return { problems, inspected };
   }
 
-  const description = describeCategorization(token.categorization, surfaceLens);
+  const description = describeToken(token, surfaceLens);
   for (const issue of description.errors) {
     if (issue.code === 'untyped_binding') continue;
     problems.push(`${issue.path}: ${issue.message}`);
@@ -242,5 +236,6 @@ export const analyzeExpressionToken = (
       problems.push('produces a single value — remove join=');
     }
   }
-  return { problems, description };
+
+  return { problems, inspected, description };
 };

@@ -41,11 +41,7 @@ export const collectRules = (
       text: (text, scope) => {
         visitTextSegments(text, {
           text: () => {},
-          value: (token) => {
-            for (const rule of expressionTokenConditions(token))
-              push(rules, rule, scope.bindings, lens);
-          },
-          categorize: (token) => {
+          expression: (token) => {
             for (const rule of expressionTokenConditions(token))
               push(rules, rule, scope.bindings, lens);
           },

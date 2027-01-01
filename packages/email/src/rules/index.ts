@@ -6,6 +6,7 @@ export {
   deriveComponentExpectations,
   type ExpectationCheck,
 } from './componentExpectations';
+export { emailExpressionSurface } from './emailExpressionSurface';
 export {
   applyEmailLens,
   DEFAULT_RECIPIENT_NARROWING,
@@ -21,7 +22,6 @@ export {
   type EmailSlotLenses,
   type EmailSurface,
   emailDynamicRuleReferences,
-  emailExpressionSurface,
   emailLens,
   emailRuleReferences,
   emailRuleViolations,

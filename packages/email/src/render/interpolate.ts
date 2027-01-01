@@ -66,10 +66,7 @@ const resolveSystemTokens = (template: string, now: Date, options: InterpolateOp
     datetime: (token) => {
       out += token.raw;
     },
-    value: (token) => {
-      out += token.raw;
-    },
-    categorize: (token) => {
+    expression: (token) => {
       out += token.raw;
     },
   });

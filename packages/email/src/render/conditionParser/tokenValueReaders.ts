@@ -56,25 +56,14 @@ export const readJsonObject = (
   label: string,
   errors: string[],
 ): { value?: Record<string, unknown>; next: number } | null => {
-  const braceEnd = findJsonEnd(content, start);
-  if (braceEnd === -1) {
-    const close = content.indexOf('}}', start);
-    if (close === -1) return null;
-    errors.push(`${label} JSON never closes`);
-    return { next: close };
+  const parsed = readJsonValue(content, start, label, errors);
+  if (!parsed) return null;
+  if (!parsed.hasValue) return { next: parsed.next };
+  if (!isPlainObject(parsed.value)) {
+    errors.push(`${label} must be a JSON object`);
+    return { next: parsed.next };
   }
-  let value: Record<string, unknown> | undefined;
-  try {
-    const parsed = JSON.parse(content.slice(start, braceEnd + 1)) as unknown;
-    if (!isPlainObject(parsed)) errors.push(`${label} must be a JSON object`);
-    else value = parsed as Record<string, unknown>;
-  } catch (err) {
-    errors.push(`has invalid ${label} JSON: ${(err as SyntaxError).message}`);
-  }
-  return {
-    value,
-    next: consumeUnseparatedTrailingText(content, braceEnd + 1, label, errors),
-  };
+  return { value: parsed.value as Record<string, unknown>, next: parsed.next };
 };
 
 export const readQuotedString = (

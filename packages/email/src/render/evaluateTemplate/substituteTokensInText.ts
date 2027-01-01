@@ -31,10 +31,7 @@ export const substituteTokensInText = (
     datetime: (token) => {
       out += substituteDatetimeToken(token, scope, onError, options);
     },
-    value: (token) => {
-      out += substituteExpressionToken(token, scope, onError, options);
-    },
-    categorize: (token) => {
+    expression: (token) => {
       out += substituteExpressionToken(token, scope, onError, options);
     },
   });

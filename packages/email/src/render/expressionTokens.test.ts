@@ -130,6 +130,56 @@ const renderWith = (
   return { output, issues };
 };
 
+const baseRecipient = {
+  id: 'u-1',
+  name: 'Ada <Admin>',
+  score: 25,
+  createdAt: new Date('2026-06-01T00:00:00Z'),
+  orders: [
+    {
+      id: 'o-1',
+      label: 'Starter',
+      amount: 100,
+      status: 'paid',
+      createdAt: new Date('2026-07-01T00:00:00Z'),
+      deletedAt: null,
+    },
+    {
+      id: 'o-2',
+      label: 'Pro <Plan>',
+      amount: 250,
+      status: 'paid',
+      createdAt: new Date('2026-08-01T00:00:00Z'),
+      deletedAt: null,
+    },
+    {
+      id: 'o-3',
+      label: 'Draft',
+      amount: 999,
+      status: 'draft',
+      createdAt: new Date('2026-09-01T00:00:00Z'),
+      deletedAt: null,
+    },
+    {
+      id: 'o-4',
+      label: 'Deleted',
+      amount: 5000,
+      status: 'paid',
+      createdAt: new Date('2026-10-01T00:00:00Z'),
+      deletedAt: new Date('2026-10-02T00:00:00Z'),
+    },
+  ],
+  tagAttachments: [
+    { id: 'ta-1', deletedAt: null, tag: { id: 'tag-vip', name: 'VIP' } },
+    { id: 'ta-2', deletedAt: null, tag: { id: 'tag-beta', name: 'Beta & Co' } },
+    {
+      id: 'ta-3',
+      deletedAt: new Date('2026-11-01T00:00:00Z'),
+      tag: { id: 'tag-gone', name: 'Removed' },
+    },
+  ],
+};
+
 describe('expression tokens — grammar, keywords, and block isolation', () => {
   it('reserves value and categorize as grammar keywords', () => {
     expect(RESERVED_BINDING_NAMES.has('value')).toBe(true);
@@ -240,40 +290,35 @@ describe('expression tokens — save-time validation, rule refs, and hydration',
     expect(scalarWithJoin.map((i) => i.message)[0]).toContain('remove join=');
   });
 
-  it('requires a fallback or presence guard when a scalar expression may evaluate to empty', () => {
-    expect(
-      tokenIssues(
-        '{{categorize {"match":"first","cases":[{"if":{"field":"recipient.score","operator":"greaterThan","value":10},"then":"VIP"}]}}}',
-        { lens },
-      )[0]?.message,
-    ).toContain('may evaluate to empty');
+  it('allows nullable expressions and fallbacks at save and renders null/no-match as empty string', () => {
+    const noDefaultCat =
+      '{{categorize {"match":"first","cases":[{"if":{"field":"recipient.score","operator":"greaterThan","value":10},"then":"VIP"}]}}}';
+    expect(tokenIssues(noDefaultCat, { lens })).toEqual([]);
 
-    expect(
-      tokenIssues(
-        '{{categorize {"match":"first","cases":[{"if":{"field":"recipient.score","operator":"greaterThan","value":10},"then":"VIP"}],"default":""}}}',
-        { lens },
-      ),
-    ).toEqual([]);
+    const phoneFallback =
+      '{{value {"if":{"field":"recipient.phone","operator":"exists"},"then":{"path":"recipient.phone"},"else":"n/a"}}}';
+    expect(tokenIssues(phoneFallback, { lens })).toEqual([]);
 
-    expect(
-      tokenIssues(
-        '{{value {"if":{"field":"recipient.score","operator":"greaterThan","value":10},"then":"VIP"}}}',
-        { lens },
-      )[0]?.message,
-    ).toContain('may evaluate to empty');
+    const maxAmount =
+      '{{value {"field":"recipient.orders","aggregate":{"mode":"max","field":"amount"}}}}';
+    expect(tokenIssues(maxAmount, { lens })).toEqual([]);
 
-    expect(
-      tokenIssues('{{value {"path":"recipient.account.plan"}}}', { lens })[0]?.message,
-    ).toContain('may be empty');
-    expect(
-      tokenIssues(
-        '{{#if rule={"field":"recipient.account","operator":"exists"}}}{{value {"path":"recipient.account.plan"}}}{{/if}}',
-        { lens },
-      ),
-    ).toEqual([]);
+    const noMatch = renderWith(noDefaultCat, { recipient: { ...baseRecipient, score: 0 } });
+    expect(noMatch.issues).toEqual([]);
+    expect(noMatch.output).toBe('');
+
+    const missingPhone = renderWith(phoneFallback, {
+      recipient: { ...baseRecipient, phone: null },
+    });
+    expect(missingPhone.issues).toEqual([]);
+    expect(missingPhone.output).toBe('n/a');
+
+    const emptyMax = renderWith(maxAmount, { recipient: { ...baseRecipient, orders: [] } });
+    expect(emptyMax.issues).toEqual([]);
+    expect(emptyMax.output).toBe('');
   });
 
-  it('refuses hidden fields, bindings, and prototype keys', () => {
+  it('refuses hidden fields, bindings, object literals, and prototype keys', () => {
     const hiddenPath = tokenIssues('{{value {"path":"recipient.secretNote"}}}', { lens });
     expect(hiddenPath.length).toBeGreaterThan(0);
 
@@ -291,6 +336,11 @@ describe('expression tokens — save-time validation, rule refs, and hydration',
       { lens },
     );
     expect(bindInCond.map((i) => i.message)).toContain('{{categorize}} does not support bindings');
+
+    const objectLiteral = tokenIssues('{{value {"value":{"a":1}}}}', { lens });
+    expect(objectLiteral.map((i) => i.message)).toContain(
+      '{{value}} cannot render an object literal',
+    );
 
     const protoPath = tokenIssues('{{value {"path":"data.__proto__.polluted"}}}', { lens });
     expect(protoPath.map((i) => i.message).join(' ')).toContain('prototype key');
@@ -337,60 +387,18 @@ describe('expression tokens — save-time validation, rule refs, and hydration',
       '{{categorize {"match":"first","cases":[{"if":{"field":"recipient.name","operator":"exists"},"then":"x"}],"default":""}}}' +
       '{{/each}}';
     expect(conditionIssues(opaqueLeak, { lens })[0]?.message).toContain('loop over an opaque slot');
+
+    const opaqueFilterOnlyAggregate =
+      '{{#each data.items as=item}}' +
+      '{{value {"field":"recipient.orders","aggregate":{"mode":"count"},"filter":{"field":"status","operator":"equals","value":"paid"}}}}' +
+      '{{/each}}';
+    expect(conditionIssues(opaqueFilterOnlyAggregate, { lens })[0]?.message).toContain(
+      'loop over an opaque slot',
+    );
   });
 });
 
 describe('expression tokens — rendering, aggregates, clamps, and escaping', () => {
-  const baseRecipient = {
-    id: 'u-1',
-    name: 'Ada <Admin>',
-    score: 25,
-    createdAt: new Date('2026-06-01T00:00:00Z'),
-    orders: [
-      {
-        id: 'o-1',
-        label: 'Starter',
-        amount: 100,
-        status: 'paid',
-        createdAt: new Date('2026-07-01T00:00:00Z'),
-        deletedAt: null,
-      },
-      {
-        id: 'o-2',
-        label: 'Pro <Plan>',
-        amount: 250,
-        status: 'paid',
-        createdAt: new Date('2026-08-01T00:00:00Z'),
-        deletedAt: null,
-      },
-      {
-        id: 'o-3',
-        label: 'Draft',
-        amount: 999,
-        status: 'draft',
-        createdAt: new Date('2026-09-01T00:00:00Z'),
-        deletedAt: null,
-      },
-      {
-        id: 'o-4',
-        label: 'Deleted',
-        amount: 5000,
-        status: 'paid',
-        createdAt: new Date('2026-10-01T00:00:00Z'),
-        deletedAt: new Date('2026-10-02T00:00:00Z'),
-      },
-    ],
-    tagAttachments: [
-      { id: 'ta-1', deletedAt: null, tag: { id: 'tag-vip', name: 'VIP' } },
-      { id: 'ta-2', deletedAt: null, tag: { id: 'tag-beta', name: 'Beta & Co' } },
-      {
-        id: 'ta-3',
-        deletedAt: new Date('2026-11-01T00:00:00Z'),
-        tag: { id: 'tag-gone', name: 'Removed' },
-      },
-    ],
-  };
-
   it('evaluates scalar values, offsets, conditionals, and aggregates with windows and clamps', () => {
     const template =
       'Total: {{value {"field":"recipient.orders","aggregate":{"mode":"sum","field":"amount"},"filter":{"field":"status","operator":"equals","value":"paid"}}}}, ' +
