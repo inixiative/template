@@ -14,6 +14,7 @@ const SOFT_DELETE_ONLY = [
   'Tag',
   'TagAttachment',
   'TagCategory',
+  'Credential',
 ] as const;
 
 export const SOFT_DELETE_MODELS: readonly string[] = [

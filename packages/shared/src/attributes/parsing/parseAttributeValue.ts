@@ -17,7 +17,7 @@ const invalidTypeError = (message: string, context?: string, path?: string[]) =>
 
 /**
  * Canonical value parser for every AttributeValueType. Throws `AttributeValidationError` on
- * invalid input. Reused by `encodeAttributeValue`, `validateAttributeValue`, and DB query operators.
+ * invalid input. Reused by `encodeAttributeValue` and `validateAttributeValue`.
  */
 export const parseAttributeValue = (
   valueType: AttributeValueType,

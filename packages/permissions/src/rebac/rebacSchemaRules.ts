@@ -263,14 +263,22 @@ export const tokenAdministering: ActionRule = {
   ],
 };
 
-type StandardRules = { own: ActionRule; manage: ActionRule; operate: ActionRule; read: ActionRule };
+type StandardAction = 'own' | 'manage' | 'operate' | 'read';
+const STANDARD_ACTIONS: readonly StandardAction[] = ['own', 'manage', 'operate', 'read'];
 
-export const chainedStandardActions = ({ own, manage, operate, read }: StandardRules) => ({
-  own,
-  manage: { any: ['own', manage] },
-  operate: { any: ['manage', operate] },
-  read: { any: ['operate', read] },
-});
+type StandardRules = Partial<Record<StandardAction, ActionRule>>;
+
+export const chainedStandardActions = (rules: StandardRules): ResourcePermission['actions'] => {
+  const actions: ResourcePermission['actions'] = {};
+  let higher: StandardAction | undefined;
+  for (const action of STANDARD_ACTIONS) {
+    const rule = rules[action];
+    if (!rule) continue;
+    actions[action] = higher ? { any: [higher, rule] } : rule;
+    higher = action;
+  }
+  return actions;
+};
 
 export const memberOwnedRead: ActionRule = actorMayPerformActionOnOwner('read', '', notMembers);
 
@@ -283,13 +291,16 @@ export const memberOwnedActions: ResourcePermission['actions'] = chainedStandard
   read: memberOwnedRead,
 });
 
-const standardActionsFrom = (ruleFor: (action: string) => ActionRule) =>
-  chainedStandardActions({
-    own: ruleFor('own'),
-    manage: ruleFor('manage'),
-    operate: ruleFor('operate'),
-    read: ruleFor('read'),
-  });
+const standardActionsFrom = (
+  ruleFor: (action: string) => ActionRule,
+  omitActions: readonly StandardAction[] = [],
+) => {
+  const rules: StandardRules = {};
+  for (const action of STANDARD_ACTIONS) {
+    if (!omitActions.includes(action)) rules[action] = ruleFor(action);
+  }
+  return chainedStandardActions(rules);
+};
 
 export const ownerActions = (
   rels: readonly string[] = ['user', 'organization', 'space'],
@@ -300,7 +311,11 @@ export const ownerActions = (
 export const partyActions = (
   resource: string,
   axes: readonly string[],
+  { omit: omitActions = [] }: { omit?: readonly StandardAction[] } = {},
 ): ResourcePermission['actions'] =>
-  standardActionsFrom((action) => ({
-    any: axes.map((axis) => kind.ruleActionThroughEachKind(resource, axis, action)),
-  }));
+  standardActionsFrom((action) => {
+    const [single] = axes;
+    return axes.length === 1 && single
+      ? kind.ruleActionThroughEachKind(resource, single, action)
+      : { any: axes.map((axis) => kind.ruleActionThroughEachKind(resource, axis, action)) };
+  }, omitActions);

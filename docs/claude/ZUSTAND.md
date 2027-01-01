@@ -268,7 +268,7 @@ const permissions = useAppStore((state) => state.permissions);
 ```typescript
 {
   context: {
-    type: 'public' | 'user' | 'organization' | 'space';
+    type: 'public' | 'unscoped' | 'user' | 'organization' | 'space';
     organization?: Organization;
     space?: Space;
   };

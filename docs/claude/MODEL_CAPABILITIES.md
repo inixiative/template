@@ -76,6 +76,7 @@ Generated from `prismaMap` and the live registries above via `bun run with test 
 | CommunicationComponentVersion | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | CommunicationLog | - | - | ownerModel | - | - | - | - | sensitive, immutable-override | yes | - | - | - | yes |
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
+| Credential | soft, skip-revive | - | resourceModel | - | - | yes | - | sensitive, immutable-override | yes | - | - | - | yes |
 | CronJob | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | yes |
 | EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | yes |

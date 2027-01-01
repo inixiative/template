@@ -4,11 +4,26 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import type { AuthProvider, Jwks, TwoFactor } from '@template/db/generated/client/client';
+import type {
+  AuthProvider,
+  Credential,
+  Jwks,
+  TwoFactor,
+} from '@template/db/generated/client/client';
 import type { EncryptedModelConfig } from '@template/db/lib/encryption/types';
 import { mapKeys, mapValues, upperFirst } from 'es-toolkit';
 
 export const ENCRYPTED_MODELS = {
+  credential: {
+    model: 'credential',
+    keys: {
+      secrets: {
+        envPrefix: 'INTEGRATION_SECRETS',
+        buildAAD: (r: Pick<Credential, 'id' | 'resourceId'>) =>
+          `credential:${r.id}:${r.resourceId}`,
+      },
+    },
+  } satisfies EncryptedModelConfig<'credential'>,
   authProvider: {
     model: 'authProvider',
     keys: {

@@ -75,7 +75,7 @@ Located in `packages/email` (`@template/email`).
 | **Sending jobs** | Done | `planEmailDeliveries` BullMQ job (resolve → verify → compose → interpolate → render → send) |
 | Seeded system emails | Done | `email-verification`, `password-reset`, `account-setup`, `inquiry-invite-organization-user`, `welcome`, sharing the `system-styles` / `system-header` / `system-footer` components (`packages/db/prisma/seeds/email*.seed.ts`); `system-styles` holds the shared `mj-attributes` and `mj-class` styles (card, heading, note, fallback-link, and the header and footer's header-section, platform-name, footer-section, fine-print), so an app re-brands every email by editing `system-styles` alone |
 | **Authoring & outbox** | Done | Owner-scoped (`me`, `organization`, `organizationUser`, `space`, `spaceUser`, `admin`) email templates, components, previews, authoring lenses, `CommunicationLog` outbox + `readSourceValues` (`OutboxPage`, `EmailTemplatesPage`, `EmailComponentsPage`, `EmailLogPage` with `TenantOwnerTabs`) |
-| **Data hydration** | TODO | Pipe `{sender,recipient,data}` in; the lens is its schema |
+| **Data hydration** | Done | `recipientVariables` hydrates `{sender,recipient,data}` through the email lens |
 | **Preference management** | TODO | Unsubscribe, categories |
 
 ### Package Structure

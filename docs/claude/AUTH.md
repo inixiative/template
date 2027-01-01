@@ -205,7 +205,7 @@ The web apps sign out on load only when `GET /me` answers 401. Any other failure
 
 **Future: profile editing.** No profile-editing route exists yet (FEATURES.md, 🟡 Profile Editing). When it lands, the protection of `jwtVersion` and the other server-owned columns belongs in that route's body schema, not in a new mechanism.
 
-- BetterAuth's `input: false` on `additionalFields` (`platformRole`, `lastLoginAt`, `jwtVersion`) only stops those fields in the request body of BetterAuth's own endpoints. It does nothing for our API routes or for server code calling `db.user.update`.
+- BetterAuth's `input: false` on `additionalFields` (`platformRole`, `lastLoginAt`, `jwtVersion`, `twoFactorEnabled`) only stops those fields in the request body of BetterAuth's own endpoints. It does nothing for our API routes or for server code calling `db.user.update`.
 - Today nothing outside `rotateUserJwts` writes `jwtVersion`: there is no user update route, and BetterAuth's `/update-user` is in `disabledPaths`.
 - A `/me` update route's body schema is the guard: accept only profile fields, never `jwtVersion`, `platformRole`, `email` or `lastLoginAt`. Email and password changes get their own JWT-authenticated routes, and a password change calls `rotateUserJwts`, like password reset does. Responses already go through `userResponseSchema`.
 
@@ -422,7 +422,7 @@ Located in `apps/api/src/middleware/auth/tokenAuthMiddleware.ts`; the sign-in it
 
 1. Extract token from `Authorization: Bearer <token>` header OR `?token=<token>` URL param
 2. Hash token with SHA-256
-3. Look up the token row by hash (cached in Redis with 10-minute TTL; the row alone, no relations)
+3. Look up the token row by hash (cached in Redis with 10-minute TTL, with `includeTargetEntitlements('Token')` and no owner relations)
 4. Validate: `isActive`, not expired
 5. `hydrate('token', row)`: each owner record (user, organization, space, `OrganizationUser`, `SpaceUser`, integration) is read with `fetchCachedRecordWithTargetEntitlements` under its own cache key, live-scoped
 6. Refuse when the owner the token's `ownerModel` names is absent; a member owner also needs its user and tenant rows. A removed or soft-deleted member, or a deleted user, org or space, authenticates no one

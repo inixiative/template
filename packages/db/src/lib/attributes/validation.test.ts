@@ -36,6 +36,7 @@ describe('validateAttributeModels (DMMF 6-column contract + required indexes)', 
     { kind: 'index', fields: ['key', 'valueText'] },
     { kind: 'index', fields: ['key', 'valueNumber'] },
     { kind: 'index', fields: ['key', 'valueDate'] },
+    { kind: 'index', fields: ['valueJson'], type: 'Gin' },
     { kind: 'index', fields: ['valueJsonArray'], type: 'Gin' },
   ];
   const violationsWith = (columnName: string, ...replacements: IndexEntry[]) =>
@@ -50,6 +51,7 @@ describe('validateAttributeModels (DMMF 6-column contract + required indexes)', 
       'Setting.valueText: missing index (add @@index([key, valueText]))',
       'Setting.valueNumber: missing index (add @@index([key, valueNumber]))',
       'Setting.valueDate: missing index (add @@index([key, valueDate]))',
+      'Setting.valueJson: missing GIN index (add @@index([valueJson], type: Gin))',
       'Setting.valueJsonArray: missing GIN index (add @@index([valueJsonArray], type: Gin))',
     ]);
   });
@@ -75,18 +77,16 @@ describe('validateAttributeModels (DMMF 6-column contract + required indexes)', 
     ).toEqual(['Setting.valueText: missing index (add @@index([key, valueText]))']);
   });
 
-  it('needs a GIN index on valueJsonArray, with any operator class', () => {
-    expect(
-      violationsWith('valueJsonArray', {
-        kind: 'index',
-        fields: ['valueJsonArray'],
-        type: 'Gin',
-        ops: { valueJsonArray: 'jsonb_path_ops' },
-      }),
-    ).toEqual([]);
-    expect(violationsWith('valueJsonArray', { kind: 'index', fields: ['valueJsonArray'] })).toEqual(
-      ['Setting.valueJsonArray: missing GIN index (add @@index([valueJsonArray], type: Gin))'],
-    );
+  it.each([
+    'valueJson',
+    'valueJsonArray',
+  ])('needs a GIN index on %s, with any operator class', (columnName) => {
+    const index: IndexEntry = { kind: 'index', fields: [columnName] };
+    const ops = { [columnName]: 'jsonb_path_ops' };
+    expect(violationsWith(columnName, { ...index, type: 'Gin', ops })).toEqual([]);
+    expect(violationsWith(columnName, index)).toEqual([
+      `Setting.${columnName}: missing GIN index (add @@index([${columnName}], type: Gin))`,
+    ]);
   });
 
   it('reports every missing typed column, invalid locator/resource/disabled/valueType field, and missing index on a non-attribute model', () => {

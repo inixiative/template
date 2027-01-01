@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { ApiError } from '@inixiative/api-client';
 import { FindForUpdateLockTimeoutError, LockLostError, Prisma, RawWhereError } from '@template/db';
 import { AttributeValidationError } from '@template/shared/attributes';
 import { HTTPException } from 'hono/http-exception';
@@ -67,6 +68,12 @@ const { fetch } = createTestApp({
       });
       app.get('/raw-where-internal', () => {
         throw new RawWhereError('pattern_mismatch', 'unexpected anchor column');
+      });
+      app.get('/api-error-conflict', () => {
+        throw new ApiError('renewal_rejected', 409);
+      });
+      app.get('/api-error-upstream-401', () => {
+        throw new ApiError('provider_rejected', 401);
       });
       app.get('/raw', () => {
         throw new Error('boom');
@@ -204,6 +211,16 @@ describe('errorHandlerMiddleware', () => {
 
     expect(response.status).toBe(500);
     await expectEnvelope(response, { error: 'SERVER_ERROR', message: 'boom' });
+  });
+
+  it('maps ApiError to its status and rewrites upstream 401 to 502', async () => {
+    const conflict = await fetch(get('/api-error-conflict'));
+    expect(conflict.status).toBe(409);
+    await expectEnvelope(conflict, { error: 'CONFLICT', message: 'renewal_rejected' });
+
+    const upstream401 = await fetch(get('/api-error-upstream-401'));
+    expect(upstream401.status).toBe(502);
+    await expectEnvelope(upstream401, { error: 'BAD_GATEWAY', message: 'provider_rejected' });
   });
 
   it('stamps the request id on an unmatched route', async () => {

@@ -55,7 +55,7 @@ export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
 
 These have no callers outside `packages/db/src/lib/attributes/` (grep, 2026-11-26). INFRA-051 replaces them with json-rules filtering.
 
-- **The `operators/` where and orderBy builders**, with their tests. The GIN `array_contains` intent moves to INFRA-051.
+- ~~The `operators/` where and orderBy builders~~, removed 2026-12-31.
 - **`decodeAttributeValue` and `decodeStoredAttributeValue`.** Setting reads decode in `assemble.ts` with `decodeAttributeColumnValue`.
 - **`resolveAttributeTarget`.** `encodeAttributeColumns` and `buildAttributeUpsertData` become one function that takes the fetched definition. The hook stays the one validator.
 - **`valueTypeField`.** No model uses it, and every model now has a definition fetch.
