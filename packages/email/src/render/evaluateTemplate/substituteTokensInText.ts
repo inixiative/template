@@ -6,6 +6,7 @@
  */
 import { TOKEN_PATTERN, visitTextSegments } from '@template/email/render/conditionParser';
 import { substituteDatetimeToken } from '@template/email/render/evaluateTemplate/substituteDatetimeToken';
+import { substituteExpressionToken } from '@template/email/render/evaluateTemplate/substituteExpressionToken';
 import { substituteToken } from '@template/email/render/evaluateTemplate/substituteToken';
 import type {
   RuleErrorSink,
@@ -29,6 +30,9 @@ export const substituteTokensInText = (
     },
     datetime: (token) => {
       out += substituteDatetimeToken(token, scope, onError, options);
+    },
+    expression: (token) => {
+      out += substituteExpressionToken(token, scope, onError, options);
     },
   });
   return out;

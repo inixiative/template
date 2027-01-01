@@ -6,9 +6,12 @@
  */
 import type { TokenIssue } from '@template/email/errors/TokenValidationError';
 import {
+  analyzeExpressionToken,
   datetimeTokenLabel,
   datetimeTokenPaths,
   datetimeTokenProblems,
+  type ExpressionToken,
+  expressionTokenLabel,
   RESERVED_SCOPE_ROOTS,
   TOKEN_PATTERN,
   visitTemplateBlocks,
@@ -16,6 +19,7 @@ import {
 } from '@template/email/render/conditionParser';
 import { presenceRule } from '@template/email/render/presenceRule';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
+import { emailExpressionSurface } from '@template/email/rules/emailExpressionSurface';
 import { splitRoot } from '@template/email/rules/emailLens';
 import { isRailProvidedSystemField } from '@template/email/rules/railProvidedSystemFields';
 import { replaceLoopBindingsWithAbsolutePaths } from '@template/email/rules/replaceLoopBindingsWithAbsolutePaths';
@@ -103,9 +107,21 @@ const checkPlainTokens = (slice: string, walk: Walk): void => {
   }
 };
 
+const checkExpressionToken = (token: ExpressionToken, walk: Walk): void => {
+  const label = expressionTokenLabel(token);
+  const surfaceLens = walk.options.lens
+    ? emailExpressionSurface(walk.options.lens, walk.bindings)
+    : undefined;
+  const { problems } = analyzeExpressionToken(token, surfaceLens);
+  for (const problem of problems) {
+    walk.issues.push({ path: label, message: `${label} ${problem}` });
+  }
+};
+
 const checkText = (text: string, walk: Walk): void => {
   visitTextSegments(text, {
     text: (slice) => checkPlainTokens(slice, walk),
+    expression: (token) => checkExpressionToken(token, walk),
     datetime: (token) => {
       const label = datetimeTokenLabel(token);
       for (const problem of datetimeTokenProblems(token)) {

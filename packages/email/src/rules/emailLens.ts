@@ -201,7 +201,11 @@ export const lensFromFieldTypes = (
       [EMAIL_MAP_NAME]: {
         models: {
           [model]: {
-            fields: mapValues(fields, (type) => ({ kind: 'scalar' as const, type })),
+            fields: mapValues(fields, (type) => ({
+              kind: 'scalar' as const,
+              type,
+              isRequired: true,
+            })),
           },
         },
       },
@@ -482,15 +486,16 @@ export const emailSlotLenses = (lens: EmailLens): [ScopeRoot, RuleLens][] =>
 export const narrowVariables = <V extends Record<string, unknown>>(
   lens: EmailLens,
   variables: V,
-  { keepClampColumns = false }: { keepClampColumns?: boolean } = {},
+  { keepClampColumns = false, now }: { keepClampColumns?: boolean; now?: Date } = {},
 ): V => {
   const out: Record<string, unknown> = { ...variables };
+  const projectOptions = now ? { keepClampColumns, now } : { keepClampColumns };
   for (const [root, slot] of emailSlotLenses(lens)) {
     const value = variables[root];
     if (value && typeof value === 'object')
       out[root] = Array.isArray(value)
-        ? projectRows(slot, value, { keepClampColumns })
-        : (projectRows(slot, [value as Record<string, unknown>], { keepClampColumns })[0] ?? null);
+        ? projectRows(slot, value, projectOptions)
+        : (projectRows(slot, [value as Record<string, unknown>], projectOptions)[0] ?? null);
   }
   return out as V;
 };

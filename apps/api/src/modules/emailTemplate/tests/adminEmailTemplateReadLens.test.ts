@@ -58,7 +58,14 @@ describe('GET /api/v1/emailTemplate/info', () => {
         scopeRoots: string[];
         systemTokens: { name: string; kind: string; railProvided: boolean }[];
         recipientFields: { path: string }[];
-        markup: { elseIf: string; datetime: string; eachMaxElements: number; eachMaxDepth: number };
+        markup: {
+          elseIf: string;
+          datetime: string;
+          value: string;
+          categorize: string;
+          eachMaxElements: number;
+          eachMaxDepth: number;
+        };
         preflight: { codes: { code: string; defaultSeverity: string }[] };
       };
     }>(response);
@@ -80,6 +87,8 @@ describe('GET /api/v1/emailTemplate/info', () => {
     expect(data.types.recipientFields.map((field) => field.path)).toContain('email');
     expect(data.types.markup.elseIf).toContain('else if');
     expect(data.types.markup.datetime).toContain('datetime');
+    expect(data.types.markup.value).toContain('value');
+    expect(data.types.markup.categorize).toContain('categorize');
     expect(data.types.markup.eachMaxElements).toBe(100);
     expect(data.types.markup.eachMaxDepth).toBe(2);
     expect(data.types.preflight.codes.map((entry) => entry.code)).toEqual(

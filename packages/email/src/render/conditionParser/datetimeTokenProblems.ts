@@ -16,7 +16,7 @@ import { isPlainObject } from 'es-toolkit';
 
 const VALIDATION_BASE_ISO = '2026-01-01T00:00:00Z';
 
-const expressionReferences = (
+export const dateExpressionReferences = (
   expr: Record<string, unknown>,
 ): { paths: string[]; hasBind: boolean } => {
   const paths: string[] = [];
@@ -35,8 +35,8 @@ const expressionReferences = (
 };
 
 export const datetimeExpressionPaths = (token: DatetimeToken): string[] => [
-  ...(token.target?.kind === 'expr' ? expressionReferences(token.target.expr).paths : []),
-  ...(token.offset ? expressionReferences(token.offset).paths : []),
+  ...(token.target?.kind === 'expr' ? dateExpressionReferences(token.target.expr).paths : []),
+  ...(token.offset ? dateExpressionReferences(token.offset).paths : []),
 ];
 
 export const datetimeTokenPaths = (token: DatetimeToken): string[] => [
@@ -87,7 +87,7 @@ export const datetimeTokenProblems = (token: DatetimeToken): string[] => {
           problems.push(`has an invalid date expression: ${issue.message}`);
         }
       }
-      if (expressionReferences(token.target.expr).hasBind) {
+      if (dateExpressionReferences(token.target.expr).hasBind) {
         problems.push('does not support bindings');
       }
     }
@@ -106,7 +106,7 @@ export const datetimeTokenProblems = (token: DatetimeToken): string[] => {
           problems.push(`has an invalid offset: ${issue.message}`);
         }
       }
-      if (expressionReferences(token.offset).hasBind) {
+      if (dateExpressionReferences(token.offset).hasBind) {
         problems.push('does not support bindings');
       }
     }

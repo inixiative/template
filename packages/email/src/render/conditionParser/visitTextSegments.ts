@@ -4,27 +4,33 @@
  * @partOf feature:email
  * @uses none
  */
+import type { DatetimeToken } from '@template/email/render/conditionParser/datetimeTokenAt';
+import type { ExpressionToken } from '@template/email/render/conditionParser/expressionTokenAt';
 import {
-  type DatetimeToken,
-  datetimeTokensIn,
-} from '@template/email/render/conditionParser/datetimeTokenAt';
+  inlineTokenEnd,
+  inlineTokenStart,
+  inlineTokensIn,
+} from '@template/email/render/conditionParser/inlineTokenAt';
 
 export type TextSegmentVisitor = {
   text: (slice: string, from: number) => void;
   datetime?: (token: DatetimeToken) => void;
+  expression?: (token: ExpressionToken) => void;
 };
 
 export const visitTextSegments = (content: string, visitor: TextSegmentVisitor): void => {
-  const tokens = datetimeTokensIn(content);
+  const tokens = inlineTokensIn(content);
   if (tokens.length === 0) {
     visitor.text(content, 0);
     return;
   }
   let cursor = 0;
   for (const token of tokens) {
-    if (token.start > cursor) visitor.text(content.slice(cursor, token.start), cursor);
-    visitor.datetime?.(token);
-    cursor = token.end;
+    const start = inlineTokenStart(token);
+    if (start > cursor) visitor.text(content.slice(cursor, start), cursor);
+    if (token.kind === 'datetime') visitor.datetime?.(token.token);
+    else visitor.expression?.(token);
+    cursor = inlineTokenEnd(token);
   }
   if (cursor < content.length) visitor.text(content.slice(cursor), cursor);
 };

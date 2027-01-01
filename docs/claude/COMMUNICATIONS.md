@@ -317,6 +317,21 @@ reported to `onError` (rendering empty) at render time — never silently fallin
 target path and `{ path }` inside a `DateExpr` or `offset` is checked against the lens and collected
 as a hydration path; `datetime` is a reserved binding name.
 
+`{{value <json> [join="<separator>"]}}` and `{{categorize <json> [join="<separator>"]}}` evaluate
+`@inixiative/json-rules` `ValueExpression` (`evaluateValue`) and `Categorization` (`categorize`)
+tokens — including literals, paths, offsets, conditionals, lists, and aggregates with windows/filters
+— against the lens-projected render `scope` (with the render's single clock `now` forwarded into
+`narrowVariables` → `projectRows`). `value` and `categorize` are reserved binding names. Save and
+render share `analyzeExpressionToken` (`describeValue` / `describeCategorization` over
+`emailExpressionSurface(lens, bindings)`): `DateTime`-typed outputs are rejected with a pointer to
+`{{datetime ...}}`, list-typed outputs require `join="..."` (each non-nil item and the separator are
+HTML-escaped; empty lists render `""`), scalar outputs refuse `join=` and render `null`/no-match as
+`""`, `{ bind }` references and object literals are rejected, and every embedded condition (`if`,
+aggregate `filter`/`condition`, `categorize` `cases[].if`) flows through `collectRules`,
+`contentRuleReferences`, `validateConditions`, and `branchOnRuleHealth` (`existingTargets`). Every referenced path (including aggregate relations,
+`orderBy`, and embedded rules) is collected by `collectHydrationPaths` and located by
+`locatePreflightFindings`.
+
 ```typescript
 import { interpolate } from '@template/email/render';
 

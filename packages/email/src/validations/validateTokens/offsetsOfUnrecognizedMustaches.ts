@@ -6,13 +6,14 @@
  */
 import { componentTagPattern } from '@template/email/render/blockTags';
 import {
-  datetimeTokenAt,
   EACH,
   ELSE,
   ELSE_IF,
   END,
   END_EACH,
   IF,
+  inlineTokenAt,
+  inlineTokenEnd,
   TOKEN_PATTERN,
 } from '@template/email/render/conditionParser';
 
@@ -34,9 +35,9 @@ export const offsetsOfUnrecognizedMustaches = (content: string): number[] => {
   const out: number[] = [];
   let at = content.indexOf('{{');
   while (at !== -1) {
-    const datetime = datetimeTokenAt(content, at);
-    if (datetime) {
-      at = content.indexOf('{{', datetime.end);
+    const inline = inlineTokenAt(content, at);
+    if (inline) {
+      at = content.indexOf('{{', inlineTokenEnd(inline));
       continue;
     }
     if (!startsKnownConstruct(content, at)) out.push(at);
