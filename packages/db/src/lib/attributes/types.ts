@@ -10,9 +10,7 @@ import type {
   AttributeColumnName,
   AttributeFieldDefinition,
   AttributeListItem,
-  AttributeValueType,
 } from '@template/shared/attributes';
-import type { SortDirection } from '@template/shared/orderBy';
 
 export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
   readonly model: A;
@@ -29,20 +27,6 @@ export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
   readonly fetchDefinitionForRow?: (
     row: Record<string, unknown>,
   ) => Promise<AttributeFieldDefinition | undefined>;
-};
-
-export type AttributeRange<T extends number | Date | string = number | Date | string> = {
-  gt?: T;
-  gte?: T;
-  lt?: T;
-  lte?: T;
-};
-
-export type AttributeSortDirection = SortDirection;
-
-export type AttributeOperatorOptions = {
-  valueType?: AttributeValueType;
-  definition?: AttributeFieldDefinition;
 };
 
 export type PrismaAttributeColumnPayload = {
