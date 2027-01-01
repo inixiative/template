@@ -5,9 +5,9 @@
  * @uses none
  */
 import type { IfNode } from '@inixiative/rules-builder';
-import { RuleElseBranch } from '@template/ui/components/rules/RuleElseBranch';
-import { RuleNode } from '@template/ui/components/rules/RuleNode';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
+import { RuleNode } from '@template/ui/components/rules/condition/RuleNode';
+import { ElseBranch } from '@template/ui/components/rules/shared/ElseBranch';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
 
 export type RuleIfProps = {
   node: IfNode;
@@ -21,13 +21,13 @@ export const RuleIf = ({ node }: RuleIfProps) => (
   >
     <div className="flex items-center gap-2 text-sm font-medium">
       If
-      <RuleRemoveButton label="Remove if" onClick={node.remove} />
+      <RemoveButton label="Remove if" onClick={node.remove} />
     </div>
     <RuleNode node={node.if} />
     <span className="text-sm font-medium">then</span>
     <RuleNode node={node.then} />
-    <RuleElseBranch addElse={node.addElse} removeElse={node.removeElse}>
+    <ElseBranch addElse={node.addElse} removeElse={node.removeElse}>
       {node.else ? <RuleNode node={node.else} /> : null}
-    </RuleElseBranch>
+    </ElseBranch>
   </div>
 );

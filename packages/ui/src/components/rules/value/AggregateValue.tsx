@@ -7,14 +7,14 @@
 import type { ValueAggregateMode } from '@inixiative/json-rules';
 import { AGGREGATE_MODE_LABELS, type AggregateValueNode } from '@inixiative/rules-builder';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleArrayClauses } from '@template/ui/components/rules/RuleArrayClauses';
-import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
+import { RuleArrayBody } from '@template/ui/components/rules/condition/RuleArrayBody';
+import { RuleFieldSelect } from '@template/ui/components/rules/shared/RuleFieldSelect';
 
-export type ValueAggregateProps = {
+export type AggregateValueProps = {
   node: AggregateValueNode;
 };
 
-export const ValueAggregateHeader = ({ node }: ValueAggregateProps) => {
+export const AggregateValueHeader = ({ node }: AggregateValueProps) => {
   const modeOptions = node.mode.options.map((option) => {
     const value = option.value as ValueAggregateMode;
     const label =
@@ -54,6 +54,6 @@ export const ValueAggregateHeader = ({ node }: ValueAggregateProps) => {
   );
 };
 
-export const ValueAggregateBody = ({ node }: ValueAggregateProps) => (
-  <RuleArrayClauses node={node.list} />
+export const AggregateValueBody = ({ node }: AggregateValueProps) => (
+  <RuleArrayBody node={node.list} />
 );

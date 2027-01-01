@@ -6,14 +6,14 @@
  */
 import type { ValidationIssue } from '@inixiative/json-rules';
 
-export type ValueIssuesProps = {
+export type ValidationIssuesProps = {
   issues: readonly ValidationIssue[];
 };
 
-export const ValueIssues = ({ issues }: ValueIssuesProps) => {
+export const ValidationIssues = ({ issues }: ValidationIssuesProps) => {
   if (issues.length === 0) return null;
   return (
-    <div data-slot="value-issues" role="alert">
+    <div data-slot="validation-issues" role="alert">
       <ul className="flex flex-col gap-1 text-xs text-destructive">
         {issues.map((issue) => (
           <li key={`${issue.path}:${issue.code}:${issue.message}`}>{issue.message}</li>

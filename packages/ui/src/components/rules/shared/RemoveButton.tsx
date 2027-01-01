@@ -6,12 +6,12 @@
  */
 import { Icon } from '@iconify/react';
 
-export type RuleRemoveButtonProps = {
+export type RemoveButtonProps = {
   label: string;
   onClick: () => void;
 };
 
-export const RuleRemoveButton = ({ label, onClick }: RuleRemoveButtonProps) => (
+export const RemoveButton = ({ label, onClick }: RemoveButtonProps) => (
   <button
     type="button"
     aria-label={label}

@@ -7,18 +7,18 @@
 import type { SourceValueNode } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
+import { RuleFieldSelect } from '@template/ui/components/rules/shared/RuleFieldSelect';
 
 const SOURCE_MODE_LABELS: Record<'path' | 'bind', string> = {
   path: 'Field',
   bind: 'Binding',
 };
 
-export type ValueSourceHeaderProps = {
+export type SourceValueHeaderProps = {
   node: SourceValueNode;
 };
 
-export const ValueSourceHeader = ({ node }: ValueSourceHeaderProps) => {
+export const SourceValueHeader = ({ node }: SourceValueHeaderProps) => {
   const labeledOptions = node.mode.options.map((option) => {
     const value = option.value as 'path' | 'bind';
     return { value, label: SOURCE_MODE_LABELS[value] };

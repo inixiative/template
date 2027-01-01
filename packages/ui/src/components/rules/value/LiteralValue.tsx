@@ -134,11 +134,11 @@ const PrimitiveLiteralInput = ({
   );
 };
 
-export type ValueLiteralHeaderProps = {
+export type LiteralValueHeaderProps = {
   node: LiteralValueNode;
 };
 
-export const ValueLiteralHeader = ({ node }: ValueLiteralHeaderProps) => {
+export const LiteralValueHeader = ({ node }: LiteralValueHeaderProps) => {
   if (isOpaqueLiteral(node)) return <OpaqueLiteral value={node.value} />;
 
   if (node.value instanceof Date)

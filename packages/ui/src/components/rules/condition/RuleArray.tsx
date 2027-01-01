@@ -7,10 +7,10 @@
 import type { ArrayNode } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleAggregate } from '@template/ui/components/rules/RuleAggregate';
-import { RuleArrayClauses } from '@template/ui/components/rules/RuleArrayClauses';
-import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
+import { RuleAggregate } from '@template/ui/components/rules/condition/RuleAggregate';
+import { RuleArrayBody } from '@template/ui/components/rules/condition/RuleArrayBody';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
+import { RuleFieldSelect } from '@template/ui/components/rules/shared/RuleFieldSelect';
 import { numberFromInput } from '@template/ui/lib/numberFromInput';
 import { cn } from '@template/ui/lib/utils';
 
@@ -60,8 +60,8 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
         />
       ) : null}
       {node.aggregate ? <RuleAggregate aggregate={node.aggregate} /> : null}
-      <RuleRemoveButton label="Remove array rule" onClick={node.remove} />
+      <RemoveButton label="Remove array rule" onClick={node.remove} />
     </div>
-    <RuleArrayClauses node={node} />
+    <RuleArrayBody node={node} />
   </div>
 );

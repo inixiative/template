@@ -5,21 +5,21 @@
  * @uses none
  */
 import type { ValueNode as ValueNodeDescriptor } from '@inixiative/rules-builder';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
 import {
-  ValueAggregateBody,
-  ValueAggregateHeader,
-} from '@template/ui/components/rules/ValueAggregate';
-import { ValueIfBody } from '@template/ui/components/rules/ValueIf';
-import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
+  AggregateValueBody,
+  AggregateValueHeader,
+} from '@template/ui/components/rules/value/AggregateValue';
+import { IfValueBody } from '@template/ui/components/rules/value/IfValue';
 import {
-  ValueListActions,
-  ValueListBody,
-  ValueListHeader,
-} from '@template/ui/components/rules/ValueList';
-import { ValueLiteralHeader } from '@template/ui/components/rules/ValueLiteral';
-import { ValueShapeSelect } from '@template/ui/components/rules/ValueShapeSelect';
-import { ValueSourceHeader } from '@template/ui/components/rules/ValueSource';
+  ListValueActions,
+  ListValueBody,
+  ListValueHeader,
+} from '@template/ui/components/rules/value/ListValue';
+import { LiteralValueHeader } from '@template/ui/components/rules/value/LiteralValue';
+import { SourceValueHeader } from '@template/ui/components/rules/value/SourceValue';
+import { ValidationIssues } from '@template/ui/components/rules/value/ValidationIssues';
+import { ValueShapeSelect } from '@template/ui/components/rules/value/ValueShapeSelect';
 import { cn } from '@template/ui/lib/utils';
 import type { ReactNode } from 'react';
 
@@ -44,19 +44,19 @@ export const ValueNode = ({ node }: ValueNodeProps) => {
   let body: ReactNode = null;
 
   if (node.kind === 'literal') {
-    header = <ValueLiteralHeader node={node} />;
+    header = <LiteralValueHeader node={node} />;
   } else if (node.kind === 'source') {
-    header = <ValueSourceHeader node={node} />;
+    header = <SourceValueHeader node={node} />;
   } else if (node.kind === 'aggregate') {
-    header = <ValueAggregateHeader node={node} />;
-    body = <ValueAggregateBody node={node} />;
+    header = <AggregateValueHeader node={node} />;
+    body = <AggregateValueBody node={node} />;
   } else if (node.kind === 'if') {
     header = <span className="text-sm font-medium">If</span>;
-    body = <ValueIfBody node={node} />;
+    body = <IfValueBody node={node} />;
   } else {
-    header = <ValueListHeader node={node} />;
-    actions = <ValueListActions node={node} />;
-    body = <ValueListBody node={node} />;
+    header = <ListValueHeader node={node} />;
+    actions = <ListValueActions node={node} />;
+    body = <ListValueBody node={node} />;
   }
 
   return (
@@ -74,12 +74,12 @@ export const ValueNode = ({ node }: ValueNodeProps) => {
         {actions || node.remove ? (
           <div className="ml-auto flex items-center gap-1">
             {actions}
-            {node.remove ? <RuleRemoveButton label="Remove value" onClick={node.remove} /> : null}
+            {node.remove ? <RemoveButton label="Remove value" onClick={node.remove} /> : null}
           </div>
         ) : null}
       </div>
       {body}
-      <ValueIssues issues={node.issues} />
+      <ValidationIssues issues={node.issues} />
     </div>
   );
 };

@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import type { Condition } from '@inixiative/json-rules';
 import type { Facet, FacetCondition, RuleBuilderSource } from '@inixiative/rules-builder';
-import { RuleBuilder } from '@template/ui/components/rules/RuleBuilder';
+import { RuleBuilder } from '@template/ui/components/rules/condition/RuleBuilder';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 afterEach(cleanup);

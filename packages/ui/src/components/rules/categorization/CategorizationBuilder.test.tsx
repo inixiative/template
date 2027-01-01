@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import type { Categorization } from '@inixiative/json-rules';
 import type { RuleBuilderSource } from '@inixiative/rules-builder';
-import { CategorizationBuilder } from '@template/ui/components/rules/CategorizationBuilder';
+import { CategorizationBuilder } from '@template/ui/components/rules/categorization/CategorizationBuilder';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 afterEach(cleanup);

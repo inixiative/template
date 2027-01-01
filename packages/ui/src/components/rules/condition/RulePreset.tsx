@@ -5,8 +5,8 @@
  * @uses none
  */
 import type { ArrayNode, GroupNode, LeafNode } from '@inixiative/rules-builder';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
-import { RuleValueInput } from '@template/ui/components/rules/RuleValueInput';
+import { RuleValueInput } from '@template/ui/components/rules/condition/RuleValueInput';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
 
 export type RulePresetProps = {
   node: LeafNode | GroupNode | ArrayNode;
@@ -32,7 +32,7 @@ export const RulePreset = ({ node }: RulePresetProps) => {
           />
         </span>
       ))}
-      {node.remove ? <RuleRemoveButton label="Remove rule" onClick={node.remove} /> : null}
+      {node.remove ? <RemoveButton label="Remove rule" onClick={node.remove} /> : null}
     </div>
   );
 };

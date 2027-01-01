@@ -1,4 +1,4 @@
-export * from './CategorizationBuilder';
+export * from './categorization/CategorizationBuilder';
+export * from './condition/RuleBuilder';
 export * from './LensFieldPicker';
-export * from './RuleBuilder';
-export * from './ValueExpressionBuilder';
+export * from './value/ValueExpressionBuilder';

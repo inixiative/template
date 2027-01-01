@@ -11,11 +11,11 @@ import {
 } from '@inixiative/rules-builder';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Select } from '@template/ui/components/primitives/Select';
-import { CategorizationCase } from '@template/ui/components/rules/CategorizationCase';
-import { RuleElseBranch } from '@template/ui/components/rules/RuleElseBranch';
-import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
-import { ValueNode } from '@template/ui/components/rules/ValueNode';
-import { ValueTypeBadge } from '@template/ui/components/rules/ValueTypeBadge';
+import { CategorizationCase } from '@template/ui/components/rules/categorization/CategorizationCase';
+import { ElseBranch } from '@template/ui/components/rules/shared/ElseBranch';
+import { ValidationIssues } from '@template/ui/components/rules/value/ValidationIssues';
+import { ValueNode } from '@template/ui/components/rules/value/ValueNode';
+import { ValueTypeBadge } from '@template/ui/components/rules/value/ValueTypeBadge';
 import { cn } from '@template/ui/lib/utils';
 
 export type CategorizationBuilderProps = UseCategorizationBuilderOptions & {
@@ -74,11 +74,11 @@ export const CategorizationBuilder = ({
           root.default && 'rounded-lg border border-border bg-muted/20 p-3',
         )}
       >
-        <RuleElseBranch addElse={root.addDefault} removeElse={root.removeDefault}>
+        <ElseBranch addElse={root.addDefault} removeElse={root.removeDefault}>
           {root.default ? <ValueNode node={root.default} /> : null}
-        </RuleElseBranch>
+        </ElseBranch>
       </div>
-      <ValueIssues issues={root.issues} />
+      <ValidationIssues issues={root.issues} />
     </div>
   );
 };

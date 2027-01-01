@@ -7,10 +7,10 @@
 import { Icon } from '@iconify/react';
 import type { CategoryNode } from '@inixiative/rules-builder';
 import { Button } from '@template/ui/components/primitives/Button';
-import { RuleNode } from '@template/ui/components/rules/RuleNode';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
-import { ValueIssues } from '@template/ui/components/rules/ValueIssues';
-import { ValueNode } from '@template/ui/components/rules/ValueNode';
+import { RuleNode } from '@template/ui/components/rules/condition/RuleNode';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
+import { ValidationIssues } from '@template/ui/components/rules/value/ValidationIssues';
+import { ValueNode } from '@template/ui/components/rules/value/ValueNode';
 
 export type CategorizationCaseProps = {
   node: CategoryNode;
@@ -45,13 +45,13 @@ export const CategorizationCase = ({ node }: CategorizationCaseProps) => (
         >
           <Icon icon="lucide:arrow-down" className="size-4" />
         </Button>
-        <RuleRemoveButton label="Remove case" onClick={node.remove} />
+        <RemoveButton label="Remove case" onClick={node.remove} />
       </div>
     </div>
     <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">When</span>
     <RuleNode node={node.if} />
     <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Then</span>
     <ValueNode node={node.then} />
-    <ValueIssues issues={node.issues} />
+    <ValidationIssues issues={node.issues} />
   </div>
 );

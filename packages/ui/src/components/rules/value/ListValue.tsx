@@ -7,13 +7,13 @@
 import type { ListValueNode } from '@inixiative/rules-builder';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Checkbox } from '@template/ui/components/primitives/Checkbox';
-import { ValueNode } from '@template/ui/components/rules/ValueNode';
+import { ValueNode } from '@template/ui/components/rules/value/ValueNode';
 
-export type ValueListProps = {
+export type ListValueProps = {
   node: ListValueNode;
 };
 
-export const ValueListHeader = ({ node }: ValueListProps) => (
+export const ListValueHeader = ({ node }: ListValueProps) => (
   <Checkbox
     checked={node.distinct.value}
     onChange={(event) => node.distinct.set(event.target.checked)}
@@ -23,13 +23,13 @@ export const ValueListHeader = ({ node }: ValueListProps) => (
   </Checkbox>
 );
 
-export const ValueListActions = ({ node }: ValueListProps) => (
+export const ListValueActions = ({ node }: ListValueProps) => (
   <Button type="button" variant="ghost" size="sm" onClick={node.addItem}>
     + Item
   </Button>
 );
 
-export const ValueListBody = ({ node }: ValueListProps) =>
+export const ListValueBody = ({ node }: ListValueProps) =>
   node.items.length > 0 ? (
     <div className="flex flex-col gap-2">
       {node.items.map((item) => (

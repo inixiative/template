@@ -7,13 +7,13 @@
 import { Button } from '@template/ui/components/primitives/Button';
 import type { ReactNode } from 'react';
 
-export type RuleElseBranchProps = {
+export type ElseBranchProps = {
   children?: ReactNode;
   addElse?: () => void;
   removeElse?: () => void;
 };
 
-export const RuleElseBranch = ({ children, addElse, removeElse }: RuleElseBranchProps) => (
+export const ElseBranch = ({ children, addElse, removeElse }: ElseBranchProps) => (
   <>
     {children ? (
       <>

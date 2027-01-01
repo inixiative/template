@@ -6,14 +6,14 @@
  */
 import type { ArrayNode } from '@inixiative/rules-builder';
 import { Button } from '@template/ui/components/primitives/Button';
-import { RuleNode } from '@template/ui/components/rules/RuleNode';
-import { RuleWindow } from '@template/ui/components/rules/RuleWindow';
+import { RuleNode } from '@template/ui/components/rules/condition/RuleNode';
+import { RuleWindow } from '@template/ui/components/rules/condition/RuleWindow';
 
-export type RuleArrayClausesProps = {
+export type RuleArrayBodyProps = {
   node: ArrayNode;
 };
 
-export const RuleArrayClauses = ({ node }: RuleArrayClausesProps) => (
+export const RuleArrayBody = ({ node }: RuleArrayBodyProps) => (
   <>
     {node.selectorClauses?.map((clause) => (
       <RuleNode key={clause.id} node={clause} />

@@ -8,8 +8,8 @@ import {
   type UseValueExpressionBuilderOptions,
   useValueExpressionBuilder,
 } from '@inixiative/rules-builder';
-import { ValueNode } from '@template/ui/components/rules/ValueNode';
-import { ValueTypeBadge } from '@template/ui/components/rules/ValueTypeBadge';
+import { ValueNode } from '@template/ui/components/rules/value/ValueNode';
+import { ValueTypeBadge } from '@template/ui/components/rules/value/ValueTypeBadge';
 import { cn } from '@template/ui/lib/utils';
 
 export type ValueExpressionBuilderProps = UseValueExpressionBuilderOptions & {
