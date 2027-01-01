@@ -262,7 +262,7 @@ Each package's `tsconfig.json` must map **all packages** to ensure consistent im
 
 **Generated file convention:**
 
-- Template-owned generated artifacts should include `.gen.` in the filename, for example `apps/web/app/routeTree.gen.ts`, `prismaMap.gen.ts`, or `apps/api/openapi.local.gen.json`.
+- Template-owned generated artifacts should include `.gen.` in the filename, for example `apps/web/app/routeTree.gen.ts` or `apps/api/openapi.local.gen.json`.
 - These files should be ignored by git, search, and lint inputs via the repo-wide `*.gen.*` rules.
 - Prisma-owned generator internals under `packages/db/src/generated/**` are the exception; do not rename upstream Prisma outputs just to fit this convention.
 

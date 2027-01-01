@@ -592,8 +592,8 @@ mock.module('#/jobs/queue', () => ({
 ### Connection Errors
 
 ```typescript
-redis.on('error', (err) => log.error(`[${name}] Error:`, err));
-redis.on('connect', () => log.info(`[${name}] Connected`));
+redis.on('error', (err) => log.error('Error:', err, scope));
+redis.on('connect', () => log.info('Connected', scope));
 ```
 
 ### Cache Fallback

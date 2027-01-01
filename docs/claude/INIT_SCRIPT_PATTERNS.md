@@ -1059,11 +1059,9 @@ export const RenderSetupView: React.FC<Props> = ({ onComplete, onCancel }) => {
 ```typescript
 // tasks/renderSetup.ts
 export const setupRender = async (
-  config: ProjectConfig,
   onStepComplete?: () => Promise<void>
 ): Promise<void> => {
-  // IMPORTANT: Receive config as parameter from view (don't call fetchProjectConfig)
-  // This ensures you're using the same config the view is showing
+  const config = await fetchProjectConfig();
   const projectName = config.project.name;
 
   // Step 1
@@ -1079,8 +1077,6 @@ export const setupRender = async (
   // ... etc
 };
 ```
-
-**Critical:** Always receive `config` as a parameter. Never call `fetchProjectConfig()` directly in task functions - this can cause config mismatches where the task sees different data than the UI.
 
 ### 3. Wire Up in App
 

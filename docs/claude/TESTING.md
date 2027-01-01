@@ -490,7 +490,7 @@ send(options) {
 - In tests, queue a cassette per call (`client.vcr.queue('send', 'accepted')`), clear with `clearQueues()`, and assert exhaustion with `isQueueEmpty()`. Mode resolves via `VCR_MODE` (`replay` by default — fails closed on missing cassettes without hitting the network; `auto` records missing cassettes; `record` re-records live and holds back structural drift to `*.pending.json`).
 - A recorded `status >= 400` replays as a thrown error.
 - Per-method sanitizers (`{ keys, transform, isArray, binaryExtension }`) and `@inixiative/vcr`'s built-in scrubber redact secrets, headers, URL credentials, and emails before writing, and `assertScrubbed` gates every cassette write.
-- For HTTP clients that take a `fetch` implementation, pass a `VcrRecorder` to `createVcrFetch` for request-matched HTTP record/replay. An `@inixiative/api-client` client takes it as its `send`: init's `recordedSend(recorder)` (`init/api/recordedSend.ts`) is `createVcrFetch(recorder, 'http')` in tests, so each request replays the next `http.<operation key>.<case>.json` cassette (`docs/claude/INIT_SCRIPT_PATTERNS.md` §17).
+- For HTTP clients that take a `fetch` implementation, pass a `VcrRecorder` to `createVcrFetch` (`@inixiative/vcr/http`) for request-matched HTTP record/replay. An `@inixiative/api-client` client takes it as its `send`: init's `recordedSend(recorder)` (`init/api/recordedSend.ts`) is `createVcrFetch(recorder, 'http')` in tests, so each request replays the next `http.<operation key>.<case>.json` cassette (`docs/claude/INIT_SCRIPT_PATTERNS.md` §17).
 
 Used by `packages/email` (Resend, Bouncer), `init/api/github.ts`, and init's Infisical, Railway, Vercel and PlanetScale clients.
 
