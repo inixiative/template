@@ -90,6 +90,16 @@ model AuthProvider {
 ```typescript
 // packages/db/src/lib/encryption/registry.ts
 export const ENCRYPTED_MODELS = {
+  credential: {
+    model: 'credential',
+    keys: {
+      secrets: {
+        envPrefix: 'INTEGRATION_SECRETS',
+        buildAAD: (r: Pick<Credential, 'id' | 'resourceId'>) =>
+          `credential:${r.id}:${r.resourceId}`,
+      },
+    },
+  } satisfies EncryptedModelConfig<'credential'>,
   authProvider: {
     model: 'authProvider', // Prisma accessor name
     keys: {

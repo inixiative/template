@@ -143,7 +143,7 @@ Keep registries flat, explicit, and owned by their capability rather than collap
    - **API-layer registries** that reference API hooks, services, or route modules (such as [closeOnParentDelete.ts](../../apps/api/src/hooks/softDeleteCascade/closeOnParentDelete.ts) or [cacheKeysByModel.ts](../../apps/api/src/hooks/cache/constants/cacheKeysByModel.ts)) live beside their hook in `apps/api/src/hooks/<hook>/`.
 
 4. **Ship a schema/DMMF validation test with every registry:**
-   Every registry that names models, columns, or relations must have a unit test verifying against `prismaMap` that every referenced model, column, type, or index actually exists (mirroring [parentEdges.test.ts](../../packages/db/src/registries/parentEdges.test.ts), [sensitiveFields.test.ts](../../packages/db/src/registries/sensitiveFields.test.ts), and [encryption/validation.ts](../../packages/db/src/lib/encryption/validation.ts)).
+   Every registry that names models, columns, or relations must have a unit test verifying against `prismaMap` that every referenced model, column, type, or index actually exists (mirroring [parentEdges.test.ts](../../packages/db/src/registries/parentEdges.test.ts), [sensitiveFields.test.ts](../../packages/db/src/registries/sensitiveFields.test.ts), and [attributes/validation/validateAttributeModels.ts](../../packages/db/src/lib/attributes/validation/validateAttributeModels.ts)).
 
 5. **Keep this directory current:**
    When adding a new capability registry or Prisma model, add its link to the directory table above and run:
