@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   utimesSync,
@@ -19,6 +20,7 @@ const SESSION = 'session-a';
 let sandbox: string;
 let mainRoot: string;
 let worktreeRoot: string;
+let foreignRoot: string;
 let foreignWorktree: string;
 let state: SessionState;
 
@@ -58,11 +60,12 @@ beforeAll(() => {
   git('init', '-q', '-b', 'main', mainRoot);
   git('-C', mainRoot, 'commit', '-q', '--allow-empty', '-m', 'init');
   mkdirSync(join(mainRoot, 'apps/api'), { recursive: true });
+  writeFileSync(join(mainRoot, 'package.json'), JSON.stringify({ scripts: { 'worktree:create': 'create.sh' } }));
   worktreeRoot = join(mainRoot, '.worktrees/FEAT-1234');
   git('-C', mainRoot, 'worktree', 'add', '-q', worktreeRoot, '-b', 'FEAT-1234');
   mkdirSync(join(worktreeRoot, 'apps/api'), { recursive: true });
 
-  const foreignRoot = join(sandbox, 'other-repo');
+  foreignRoot = join(sandbox, 'other-repo');
   git('init', '-q', '-b', 'main', foreignRoot);
   git('-C', foreignRoot, 'commit', '-q', '--allow-empty', '-m', 'init');
   foreignWorktree = join(foreignRoot, '.worktrees/OTHER-1');
@@ -247,10 +250,62 @@ describe('guard: drift back to the main checkout', () => {
 });
 
 describe('guard: worktree lifecycle goes through the scripts', () => {
-  test('git worktree add/remove is denied in every session and every checkout', () => {
+  test('git worktree add/remove is denied in every session and every checkout of a repository with the scripts', () => {
     expect(fromMain('git worktree add .worktrees/x -b x')).toContain('bun run worktree:create');
     expect(guard(bash('git worktree remove .', worktreeRoot, 'fresh'), state)).toContain('bun run worktree:destroy');
     expect(fromMain('git worktree list')).toBeUndefined();
+  });
+
+  test('a repository without the scripts uses git worktree directly', () => {
+    expect(fromMain(`cd ${foreignRoot} && git worktree add .worktrees/x -b x`)).toBeUndefined();
+    expect(fromMain(`git -C ${foreignRoot} worktree prune`)).toBeUndefined();
+    expect(fromMain(`git -C ${foreignWorktree} worktree remove .`)).toBeUndefined();
+    writeFileSync(join(foreignRoot, 'package.json'), JSON.stringify({ name: 'other-repo' }));
+    expect(fromMain(`git -C ${foreignRoot} worktree prune`)).toBeUndefined();
+  });
+
+  test('the target repository decides, not the one the session started in', () => {
+    const fromForeign = (command: string) => guard(bash(command, foreignRoot), state);
+    expect(fromForeign('git worktree add .worktrees/x -b x')).toBeUndefined();
+    expect(fromForeign(`git -C ${mainRoot} worktree add .worktrees/x -b x`)).toContain('bun run worktree:create');
+    const mixed = fromMain(`git -C ${foreignRoot} worktree prune && git worktree prune`);
+    expect(mixed).toContain('`git worktree prune`');
+    expect(mixed).not.toContain(foreignRoot);
+  });
+
+  test('a target that cannot be resolved to a repository stays denied', () => {
+    expect(fromMain('cd "$REPO" && git worktree add x')).toBeDefined();
+    expect(fromMain(`git --git-dir=${foreignRoot}/.git worktree prune`)).toBeDefined();
+    expect(fromMain(`cd ${sandbox} && git worktree prune`)).toBeDefined();
+  });
+
+  test('a directory change that may have ended leaves the target unresolved', () => {
+    for (const command of [
+      `X=$(cd ${foreignRoot} && pwd) && git worktree prune`,
+      `(cd ${foreignRoot} && git status) 2>&1; git worktree prune`,
+      `pushd ${foreignRoot} && git status && popd && git worktree prune`,
+    ]) {
+      expect(fromMain(command), command).toBeDefined();
+    }
+    const loop = `for repo in ${mainRoot}; do cd $repo; git worktree prune; done`;
+    expect(guard(bash(loop, foreignRoot), state)).toBeDefined();
+  });
+
+  test('an unparseable manifest that defines the scripts still denies', () => {
+    const manifest = join(mainRoot, 'package.json');
+    const original = readFileSync(manifest, 'utf8');
+    writeFileSync(manifest, `<<<<<<< HEAD\n${original}\n=======\n`);
+    try {
+      expect(fromMain('git worktree prune')).toBeDefined();
+    } finally {
+      writeFileSync(manifest, original);
+    }
+  });
+
+  test('a session that worked in a worktree can still manage worktrees where there are no scripts', () => {
+    visit(foreignWorktree);
+    expect(guard(bash('git worktree remove .worktrees/OTHER-1', foreignRoot), state)).toBeUndefined();
+    expect(guard(bash('git push', foreignRoot), state)).toContain(foreignWorktree);
   });
 });
 
