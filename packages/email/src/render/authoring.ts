@@ -9,20 +9,24 @@ export {
   componentTagPattern,
   SLUG_PATTERN as COMPONENT_SLUG_PATTERN,
 } from '@template/email/render/blockTags';
+export { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd';
 export {
   EACH,
-  type EachBlock,
   ELSE,
   ELSE_IF,
   END,
   END_EACH,
-  findJsonEnd,
   IF,
   isValidBindingIdentifier,
-  parseEachBlock,
   RESERVED_BINDING_NAMES,
   TOKEN_PATTERN,
-} from '@template/email/render/conditionParser';
+} from '@template/email/render/conditionParser/grammar';
+export { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
+export type {
+  EachBlock,
+  ParseBlockOptions,
+  SourceRange,
+} from '@template/email/render/conditionParser/types';
 export {
   type ComponentWrite,
   type DecomposeResult,
@@ -31,7 +35,33 @@ export {
   type ResolveCascade,
   serializeNodesToMjml,
 } from '@template/email/render/decompose';
-export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
+export {
+  type EnclosingComponent,
+  locateComponentsAt,
+} from '@template/email/render/locate/locateComponentsAt';
+export {
+  type EnclosingEachBlock,
+  locateEachBlocksAt,
+} from '@template/email/render/locate/locateEachBlocksAt';
+export {
+  type EmailBlockLocation,
+  locateEmailBlocksAt,
+} from '@template/email/render/locate/locateEmailBlocksAt';
+export {
+  type EnclosingIfBlock,
+  locateIfBlockAt,
+} from '@template/email/render/locate/locateIfBlockAt';
+export { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
+export {
+  type EnclosingSlot,
+  locateSlotsAt,
+} from '@template/email/render/locate/locateSlotsAt';
+export {
+  canNestMjml,
+  MJML_CHILD_TAGS,
+  MJML_INLINE_TEXT_PARENTS,
+  MJML_VOID_TAGS,
+} from '@template/email/render/mjmlNesting';
 export { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 export type { ComponentNode, Node, SlotNode, TextNode } from '@template/email/render/nodes';
 export { parseBlocks } from '@template/email/render/parseBlocks';

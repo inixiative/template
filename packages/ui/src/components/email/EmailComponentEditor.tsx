@@ -12,9 +12,15 @@ import {
   emailEditorMode,
 } from '@template/ui/components/email/EmailEditorControls';
 import { EmailEditorHeader } from '@template/ui/components/email/EmailEditorHeader';
-import { EMAIL_MJML_TEXTAREA_CLASS } from '@template/ui/components/email/EmailEditorLayout';
 import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
-import { Badge, Checkbox, Input, Label, SlugInput } from '@template/ui/components/primitives';
+import {
+  Badge,
+  Checkbox,
+  Input,
+  Label,
+  MARKUP_TEXTAREA_CLASS,
+  SlugInput,
+} from '@template/ui/components/primitives';
 import { type UseEditorResult, useEditor } from '@template/ui/hooks/useEditor';
 import { type ModelPermissions, usePermissions } from '@template/ui/hooks/usePermissions';
 import type { OwnerModel } from '@template/ui/lib/authenticatedContextToOwner';
@@ -118,7 +124,7 @@ const EmailComponentEditorView = ({
               <Label htmlFor="email-component-mjml">MJML</Label>
               <textarea
                 id="email-component-mjml"
-                className={EMAIL_MJML_TEXTAREA_CLASS}
+                className={MARKUP_TEXTAREA_CLASS}
                 spellCheck={false}
                 {...editor.textField('mjml')}
               />

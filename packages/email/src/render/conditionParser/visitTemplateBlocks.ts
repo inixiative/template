@@ -10,7 +10,12 @@ import { isUsableLoopBindingName } from '@template/email/render/conditionParser/
 import { nextTemplateBlockAt } from '@template/email/render/conditionParser/nextTemplateBlockAt';
 import { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
 import { parseIfBlock } from '@template/email/render/conditionParser/parseIfBlock';
-import type { Branch, EachBlock, IfBlock } from '@template/email/render/conditionParser/types';
+import type {
+  Branch,
+  EachBlock,
+  IfBlock,
+  ParseBlockOptions,
+} from '@template/email/render/conditionParser/types';
 import { type BindingChain, resolveBindingPath } from '@template/email/rules/resolveBindingPath';
 
 export type TemplateBlockScope<S> = { bindings: BindingChain; state: S; offset?: number };
@@ -50,6 +55,7 @@ export const visitTemplateBlocks = <S = undefined>(
   content: string,
   visitor: TemplateBlockVisitor<S>,
   scope: TemplateBlockScope<S> = { bindings: new Map(), state: undefined as S },
+  options?: ParseBlockOptions,
 ): void => {
   const offset = scope.offset ?? 0;
   let i = 0;
@@ -64,7 +70,7 @@ export const visitTemplateBlocks = <S = undefined>(
     visitor.text?.(content.slice(i, openIdx), scope, offset + i);
 
     if (kind === 'if') {
-      const block = parseIfBlock(content, openIdx);
+      const block = parseIfBlock(content, openIdx, options);
       if (!block) {
         visitor.unterminated?.('if', openPosition, scope);
         i = openIdx + IF.length;
@@ -74,17 +80,22 @@ export const visitTemplateBlocks = <S = undefined>(
       visitor.ifBlock?.(block, position, scope);
       block.branches.forEach((branch, branchIndex) => {
         const state = visitor.branch?.(branch, branchIndex, position, scope) ?? scope.state;
-        visitTemplateBlocks(branch.body, visitor, {
-          bindings: scope.bindings,
-          state,
-          offset: offset + branch.bodyStart,
-        });
+        visitTemplateBlocks(
+          branch.body,
+          visitor,
+          {
+            bindings: scope.bindings,
+            state,
+            offset: offset + branch.bodyStart,
+          },
+          options,
+        );
       });
       i = block.end;
       continue;
     }
 
-    const block = parseEachBlock(content, openIdx);
+    const block = parseEachBlock(content, openIdx, options);
     if (!block) {
       visitor.unterminated?.('each', openPosition, scope);
       i = openIdx + EACH.length;
@@ -96,7 +107,12 @@ export const visitTemplateBlocks = <S = undefined>(
     if (isUsableLoopBindingName(block.as)) bindings.set(block.as, iterated);
     if (isUsableLoopBindingName(block.index)) bindings.set(block.index, undefined);
     const state = visitor.loop?.(block, { iterated, bindings }, position, scope) ?? scope.state;
-    visitTemplateBlocks(block.body, visitor, { bindings, state, offset: offset + block.bodyStart });
+    visitTemplateBlocks(
+      block.body,
+      visitor,
+      { bindings, state, offset: offset + block.bodyStart },
+      options,
+    );
     i = block.end;
   }
 

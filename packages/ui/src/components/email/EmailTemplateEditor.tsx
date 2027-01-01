@@ -13,7 +13,6 @@ import {
   emailEditorMode,
 } from '@template/ui/components/email/EmailEditorControls';
 import { EmailEditorHeader } from '@template/ui/components/email/EmailEditorHeader';
-import { EMAIL_MJML_TEXTAREA_CLASS } from '@template/ui/components/email/EmailEditorLayout';
 import { EmailPreview } from '@template/ui/components/email/EmailPreview';
 import { EmailVariablePicker } from '@template/ui/components/email/EmailVariablePicker';
 import { DetailPanel } from '@template/ui/components/layout/DetailPanel';
@@ -22,6 +21,7 @@ import {
   Checkbox,
   Input,
   Label,
+  MARKUP_TEXTAREA_CLASS,
   Select,
   SkeletonText,
   SlugInput,
@@ -237,7 +237,7 @@ const EmailTemplateEditorView = ({
               <textarea
                 ref={mjmlRef}
                 id="email-template-mjml"
-                className={EMAIL_MJML_TEXTAREA_CLASS}
+                className={MARKUP_TEXTAREA_CLASS}
                 spellCheck={false}
                 onFocus={() => setActiveField('mjml')}
                 {...editor.textField('mjml')}

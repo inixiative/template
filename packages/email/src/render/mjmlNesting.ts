@@ -67,6 +67,15 @@ export const MJML_CHILD_TAGS: Readonly<Record<string, readonly string[]>> = {
   mjml: ['mj-body', 'mj-head', 'mj-raw'],
 };
 
+export const MJML_VOID_TAGS: ReadonlySet<string> = new Set([
+  'mj-carousel-image',
+  'mj-divider',
+  'mj-image',
+  'mj-spacer',
+]);
+
+export const MJML_INLINE_TEXT_PARENTS: ReadonlySet<string> = new Set(['mj-text', 'mj-button']);
+
 export const canNestMjml = (parent: string | null, child: string): boolean => {
   if (!parent) return true;
   const allowed = MJML_CHILD_TAGS[parent];
