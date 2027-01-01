@@ -371,6 +371,7 @@ data.batch.forEach((round, roundIndex) => {
 - `422` - Invalid batch request (validation failure)
 - `400` - Nested batch request attempt (security violation)
 - `400` - A request reaches a route marked `forbid: { batch: true }` (`x-forbid-batch: true` in OpenAPI)
+- `401` - Anonymous caller, or a token deactivated in an earlier round
 - `500` - Unexpected server error (not request failures)
 
 ---

@@ -62,7 +62,7 @@ The JWT never travels in a URL; only the single-use `ott` does, in the fragment.
 ```typescript
 type AuthMethod =
   | { type: 'email'; email: string; password: string; name?: string }
-  | { type: 'oauth'; provider: string; callbackURL?: string }
+  | { type: 'oauth'; provider: string }
   | { type: 'saml'; provider: string; email?: string };
 
 signIn(method: AuthMethod): Promise<SignInResult>
@@ -257,7 +257,7 @@ VITE_API_URL=http://localhost:<api port>   # locally: the registry api port, wri
 ## Testing
 
 - `packages/ui/src/store/slices/auth.test.tsx` — auth slice, `LoginForm`, and `SignUpForm`.
-- `packages/ui/src/components/auth/{ForgotPasswordForm,ResetPasswordForm}.test.tsx` — the request notice, the mismatch refusal, the invalid-link notice. There are no LoginForm/LoginPage tests.
+- `packages/ui/src/components/auth/{ForgotPasswordForm,ResetPasswordForm}.test.tsx` — the request notice, the mismatch refusal, the invalid-link notice.
 
 ```bash
 cd packages/ui && bun run test
