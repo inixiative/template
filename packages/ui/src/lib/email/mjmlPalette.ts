@@ -5,29 +5,21 @@
  * @uses feature:email
  */
 import { canNestMjml } from '@template/email/render/authoring';
-import type {
-  EditorPaletteGroup,
-  EditorPaletteItem,
-} from '@template/ui/components/primitives/EditorPalette';
-import type {
-  MarkupEditorHandle,
-  MarkupShortcut,
-} from '@template/ui/components/primitives/MarkupEditor';
+import type { EditorPaletteGroup } from '@template/ui/components/primitives/EditorPalette';
+import type { MarkupEditorHandle } from '@template/ui/hooks/useMarkupEditorSelection';
+import {
+  MarkupFormat,
+  type MarkupInlineFormat,
+  type MarkupShortcut,
+  shortcutsFromInlineFormats,
+} from '@template/ui/lib/markup/markupFormat';
+import { blockElementItems, inlineFormatItems } from '@template/ui/lib/markup/markupPaletteItems';
 
 export type MjmlElementSpec = {
   label: string;
   tag: string;
   snippet: string;
   caretOffset?: number;
-};
-
-type InlineFormatSpec = {
-  id: string;
-  label: string;
-  glyph: string;
-  shortcutKey?: string;
-  before: string;
-  after: string;
 };
 
 const COLUMN = `<mj-column>
@@ -80,7 +72,7 @@ export const MJML_ELEMENTS: readonly MjmlElementSpec[] = [
   },
 ];
 
-const MJML_INLINE_FORMATS: readonly InlineFormatSpec[] = [
+const MJML_INLINE_FORMATS: readonly MarkupInlineFormat[] = [
   {
     id: 'mjml-bold',
     label: 'Bold',
@@ -100,9 +92,8 @@ const MJML_INLINE_FORMATS: readonly InlineFormatSpec[] = [
   { id: 'mjml-link', label: 'Link', glyph: '<a>', before: '<a href="">', after: '</a>' },
 ];
 
-export const MJML_SHORTCUTS: readonly MarkupShortcut[] = MJML_INLINE_FORMATS.flatMap((entry) =>
-  entry.shortcutKey ? [{ key: entry.shortcutKey, before: entry.before, after: entry.after }] : [],
-);
+export const MJML_SHORTCUTS: readonly MarkupShortcut[] =
+  shortcutsFromInlineFormats(MJML_INLINE_FORMATS);
 
 const INLINE_TEXT_PARENTS: ReadonlySet<string> = new Set(['mj-text', 'mj-button']);
 
@@ -112,29 +103,17 @@ export const mjmlPaletteGroup = (
   options?: { disabled?: boolean },
 ): EditorPaletteGroup => {
   const disabled = options?.disabled ?? false;
-  const items: EditorPaletteItem[] = [];
+  const inlineItems =
+    mjmlParent !== null && INLINE_TEXT_PARENTS.has(mjmlParent)
+      ? inlineFormatItems(MJML_INLINE_FORMATS, handleRef, disabled)
+      : [];
+  const elements = MJML_ELEMENTS.filter((element) => canNestMjml(mjmlParent, element.tag)).map(
+    (element) => ({ ...element, id: element.tag }),
+  );
 
-  if (mjmlParent !== null && INLINE_TEXT_PARENTS.has(mjmlParent)) {
-    for (const inline of MJML_INLINE_FORMATS) {
-      items.push({
-        id: inline.id,
-        label: inline.label,
-        glyph: inline.glyph,
-        disabled,
-        onSelect: () => handleRef.current?.wrapSelection(inline.before, inline.after),
-      });
-    }
-  }
-
-  for (const element of MJML_ELEMENTS) {
-    if (!canNestMjml(mjmlParent, element.tag)) continue;
-    items.push({
-      id: element.tag,
-      label: element.label,
-      disabled,
-      onSelect: () => handleRef.current?.insertAtSelection(element.snippet, element.caretOffset),
-    });
-  }
-
-  return { id: 'mjml', label: 'MJML', items };
+  return {
+    id: MarkupFormat.mjml,
+    label: 'MJML',
+    items: [...inlineItems, ...blockElementItems(elements, handleRef, disabled)],
+  };
 };

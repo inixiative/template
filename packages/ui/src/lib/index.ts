@@ -14,6 +14,7 @@ export * from './findFirstTenantContextThatCanOpenPath';
 export * from './findRoute';
 export * from './hydrateAndCheckPermission';
 export * from './inquiries';
+export * from './markup';
 export * from './masterData';
 export * from './normalizeLens';
 export * from './ownerOperationTarget';

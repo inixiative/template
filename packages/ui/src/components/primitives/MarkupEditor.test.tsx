@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, mock } from 'bun:test';
 import {
   MarkupEditor,
   type MarkupEditorHandle,
-  type MarkupFormat,
+  MarkupFormat,
   type MarkupSelection,
   type MarkupShortcut,
 } from '@template/ui/components/primitives/MarkupEditor';
@@ -100,7 +100,7 @@ describe('MarkupEditor', () => {
     const { element, commits, ref } = renderHarness({
       initial: 'Subject',
       multiline: false,
-      format: 'text',
+      format: MarkupFormat.plainText,
     });
     expect(element.tagName).toBe('INPUT');
 
@@ -142,7 +142,13 @@ describe('MarkupEditor', () => {
     const ref = createRef<MarkupEditorHandle>();
 
     const { rerender } = render(
-      <MarkupEditor ref={ref} aria-label="Plain" format="text" value="hello" onChange={onChange} />,
+      <MarkupEditor
+        ref={ref}
+        aria-label="Plain"
+        format={MarkupFormat.plainText}
+        value="hello"
+        onChange={onChange}
+      />,
     );
     const input = screen.getByLabelText('Plain') as HTMLTextAreaElement;
     fireEvent.focus(input);

@@ -58,6 +58,11 @@ export {
   useListSearchFilterAndOrderState,
 } from './useListSearchFilterAndOrderState';
 export { useLoadedData } from './useLoadedData';
+export {
+  type MarkupEditorHandle,
+  type MarkupSelection,
+  useMarkupEditorSelection,
+} from './useMarkupEditorSelection';
 export { useMediaQuery } from './useMediaQuery';
 export {
   createOptimisticListTarget,

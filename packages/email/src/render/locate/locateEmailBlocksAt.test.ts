@@ -5,7 +5,10 @@
  * @uses none
  */
 import { describe, expect, it } from 'bun:test';
-import { locateEmailBlocksAt } from '@template/email/render/locateEmailBlocksAt';
+import { locateComponentOrSlotAt } from '@template/email/render/locate/locateComponentOrSlotAt';
+import { locateEmailBlocksAt } from '@template/email/render/locate/locateEmailBlocksAt';
+import { locateMjmlParentAt } from '@template/email/render/locate/locateMjmlParentAt';
+import { locateTemplateBlocksAt } from '@template/email/render/locate/locateTemplateBlocksAt';
 
 const atCaret = (template: string) => {
   const offset = template.indexOf('|');
@@ -224,5 +227,17 @@ describe('locateEmailBlocksAt', () => {
       rule: undefined,
       ruleRange: undefined,
     });
+  });
+
+  it('exposes template control, component/slot, and MJML parent locators independently', () => {
+    const content =
+      '<mj-section><mj-column>{{#component:card}}{{#each items as=item}}Hi{{/each}}{{/component:card}}</mj-column></mj-section>';
+    const offset = content.indexOf('Hi');
+
+    expect(locateTemplateBlocksAt(content, offset).eachBlocks).toHaveLength(1);
+    expect(locateComponentOrSlotAt(content, offset)).toEqual([
+      { kind: 'component', slug: 'card', from: 23, to: 42 },
+    ]);
+    expect(locateMjmlParentAt(content, offset)).toBe('mj-column');
   });
 });
