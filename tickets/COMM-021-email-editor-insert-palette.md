@@ -25,7 +25,7 @@ What can be inserted validly depends on where the caret currently sits in the ed
 - Replace the top flat inserters in `EmailTemplateEditor` with a cursor-aware bottom **Insert Palette** shared with `EmailComponentEditor`, adapting its available items to the active editor mode and `locateEmailBlocksAt(content, offset)`:
   - **`variable`**: flat searchable picker combining top-level `lensScopeSurface(lens).values` with values from every enclosing `each` block binding (`{{<binding>.<field>}}`), inserting at the active caret.
   - **`if` / `else if` / `else`**:
-    - `if`: opens `RuleBuilder` (`packages/ui/src/components/rules/RuleBuilder.tsx`) anchored on the template lens (`source`, `sourceValues`, and `decoration` facets/presets — scoped to the enclosing `each` block when inside an `{{#each}}`) and inserts `{{#if rule={...}}}\n  \n{{/if}}` with the caret inside the body.
+    - `if`: opens `RuleBuilder` (`packages/ui/src/components/rules/condition/RuleBuilder.tsx`) anchored on the template lens (`source`, `sourceValues`, and `decoration` facets/presets — scoped to the enclosing `each` block when inside an `{{#each}}`) and inserts `{{#if rule={...}}}\n  \n{{/if}}` with the caret inside the body.
     - `else if` / `else`: shown only when the cursor is inside an `{{#if}}` block; `else if` opens `RuleBuilder` to insert `{{else if rule={...}}}\n  `, and `else` inserts `{{else}}\n  ` (disabled/hidden if the block already has an `else` branch).
   - **`each`**: picks an array relation from top-level or enclosing-`each` `lensScopeSurface(lens, { at }).loops`, with an editable `as=` binding name defaulting from singular lowercase-kebab `kebabCase(array.relation.modelName) || 'item'` (validated against `isValidBindingIdentifier`, `RESERVED_BINDING_NAMES`, and enclosing `each` bindings) and optional `filter` rule via `RuleBuilder`, inserting `{{#each <path> as=<binding>}}\n  \n{{/each}}` with the caret placed inside.
   - **`component`**: picks from `EmailComponent` slugs available at the author's cascade tier (excluding slugs that would create a cycle in `EmailComponentEditor`) and inserts `{{#component:<slug>}}{{/component:<slug>}}`.
@@ -37,6 +37,6 @@ What can be inserted validly depends on where the caret currently sits in the ed
 - `packages/ui/src/components/email/EmailTemplateEditor.tsx`
 - `packages/ui/src/components/email/EmailComponentEditor.tsx`
 - `packages/ui/src/components/email/EmailVariablePicker.tsx`
-- `packages/ui/src/components/rules/RuleBuilder.tsx`
+- `packages/ui/src/components/rules/condition/RuleBuilder.tsx`
 - `packages/email/src/render/conditionParser/visitTemplateBlocks.ts`
 - `packages/email/src/render/parseBlocks.ts`

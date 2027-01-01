@@ -5,7 +5,7 @@
  * @uses none
  */
 import { type UseRuleBuilderOptions, useRuleBuilder } from '@inixiative/rules-builder';
-import { RuleNode } from '@template/ui/components/rules/RuleNode';
+import { RuleNode } from '@template/ui/components/rules/condition/RuleNode';
 import { cn } from '@template/ui/lib/utils';
 
 export type RuleBuilderProps = UseRuleBuilderOptions & {

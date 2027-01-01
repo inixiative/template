@@ -7,8 +7,8 @@
 import type { GroupNode } from '@inixiative/rules-builder';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleNode } from '@template/ui/components/rules/RuleNode';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
+import { RuleNode } from '@template/ui/components/rules/condition/RuleNode';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
 import { cn } from '@template/ui/lib/utils';
 
 export type RuleGroupProps = {
@@ -42,7 +42,7 @@ export const RuleGroup = ({ node }: RuleGroupProps) => (
             + Group
           </Button>
         ) : null}
-        {node.remove ? <RuleRemoveButton label="Remove group" onClick={node.remove} /> : null}
+        {node.remove ? <RemoveButton label="Remove group" onClick={node.remove} /> : null}
       </div>
     </div>
     {node.selectorClauses?.map((clause) => (

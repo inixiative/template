@@ -7,9 +7,9 @@
 import type { LeafNode } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
-import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
-import { RuleValue } from '@template/ui/components/rules/RuleValue';
+import { RuleValue } from '@template/ui/components/rules/condition/RuleValue';
+import { RemoveButton } from '@template/ui/components/rules/shared/RemoveButton';
+import { RuleFieldSelect } from '@template/ui/components/rules/shared/RuleFieldSelect';
 
 export type RuleLeafProps = {
   node: LeafNode;
@@ -59,6 +59,6 @@ export const RuleLeaf = ({ node }: RuleLeafProps) => (
       />
     ) : null}
     {node.value ? <RuleValue value={node.value} /> : null}
-    <RuleRemoveButton label="Remove rule" onClick={node.remove} />
+    <RemoveButton label="Remove rule" onClick={node.remove} />
   </div>
 );

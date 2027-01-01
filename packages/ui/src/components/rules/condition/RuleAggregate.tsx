@@ -6,8 +6,8 @@
  */
 import type { AggregateControl } from '@inixiative/rules-builder';
 import { Select } from '@template/ui/components/primitives/Select';
-import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
-import { RuleValueInput } from '@template/ui/components/rules/RuleValueInput';
+import { RuleValueInput } from '@template/ui/components/rules/condition/RuleValueInput';
+import { RuleFieldSelect } from '@template/ui/components/rules/shared/RuleFieldSelect';
 
 export type RuleAggregateProps = {
   aggregate: AggregateControl;
