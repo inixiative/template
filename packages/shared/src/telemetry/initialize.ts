@@ -138,9 +138,12 @@ const startTelemetry = (config: TelemetryConfig) => {
     async forceFlush() {
       const failedBefore = mapValues(exporters, (exporter) => exporter.failedExportCount());
       await Promise.allSettled([logger.forceFlush(), tracer.forceFlush(), meter.forceFlush()]);
-      const refused = (['logs', 'traces', 'metrics'] as const).filter(
-        (signal) => exporters[signal].failedExportCount() > failedBefore[signal],
-      );
+      const refused = Object.entries(failedBefore)
+        .filter(
+          ([signal, count]) =>
+            exporters[signal as keyof typeof exporters].failedExportCount() > count,
+        )
+        .map(([signal]) => signal);
       if (refused.length) throw new Error(`Telemetry export failed for ${refused.join(', ')}`);
     },
     async shutdown() {

@@ -130,6 +130,12 @@ describe('monitoring init settings', () => {
     ).toThrow('Axiom needs AXIOM_DOMAIN');
     expect(() =>
       telemetrySettings('kingdom', {
+        provider: 'betterStack',
+        values: { ingestingHost: 'https://s1.example.betterstackdata.com', sourceToken: 'token' },
+      }),
+    ).toThrow('Enter the host alone');
+    expect(() =>
+      telemetrySettings('kingdom', {
         provider: 'otlp',
         values: { endpoint: 'https://user:secret@host' },
       }),

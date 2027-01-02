@@ -4,7 +4,7 @@
  * @partOf infrastructure:observability
  * @uses none
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { log, withLogContext } from '@template/shared/logger';
 import { observeLogRecords } from '@template/shared/logger/records';
 import {
@@ -32,6 +32,7 @@ type Batch = {
   body: Buffer;
 };
 const batches: Batch[] = [];
+let refusedSignals: string[] = [];
 const receiver = Bun.serve({
   port: 0,
   async fetch(request) {
@@ -41,7 +42,10 @@ const receiver = Bun.serve({
       contentType: request.headers.get('content-type'),
       body: Buffer.from(await request.arrayBuffer()),
     });
-    return Response.json({});
+    return Response.json(
+      {},
+      { status: refusedSignals.some((signal) => request.url.endsWith(signal)) ? 402 : 200 },
+    );
   },
 });
 const textOf = (exported: Batch[]) =>
@@ -145,9 +149,7 @@ describe('OTLP pipeline', () => {
     const [sum] = messagesAt(metric, 7);
     expect(fieldOf(sum!, 3)).toBe(1n);
     const [point] = messagesAt(sum!, 1);
-    const asInt = fieldOf(point!, 6) as Buffer | undefined;
-    const asDouble = fieldOf(point!, 4) as Buffer | undefined;
-    expect(asInt ? Number(asInt.readBigInt64LE()) : asDouble?.readDoubleLE()).toBe(6);
+    expect((fieldOf(point!, 4) as Buffer).readDoubleLE()).toBe(6);
   });
 
   it('exports correlated structured logs, traces and metrics to separate destinations', async () => {
@@ -189,6 +191,19 @@ describe('OTLP pipeline', () => {
       'test.operation.duration',
     );
     expect(batches.every((batch) => batch.contentType === 'application/x-protobuf')).toBe(true);
+  });
+
+  it('a flush names every signal the destination refused, and only those', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    refusedSignals = ['logs', 'metrics'];
+    try {
+      await withSpan('refused-flush', {}, async () => log.info('Refused by the destination'));
+      await expect(sdk.forceFlush()).rejects.toThrow('Telemetry export failed for logs, metrics');
+    } finally {
+      refusedSignals = [];
+      warn.mockRestore();
+    }
+    await sdk.forceFlush();
   });
 
   it('preserves tags and filters sensitive values before every observer', () => {

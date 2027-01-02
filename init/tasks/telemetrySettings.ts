@@ -5,11 +5,7 @@
  * @uses none
  */
 import { parseOtlpHeaders, resolveOtlpEndpoint } from '../../packages/shared/src/telemetry/config';
-import {
-  type MonitoringProvider,
-  type MonitoringSignal,
-  monitoringPresets,
-} from './monitoringPresets';
+import { type MonitoringProvider, monitoringPresets, monitoringSignals } from './monitoringPresets';
 
 export type TelemetrySetupInput = {
   provider: MonitoringProvider | 'off';
@@ -17,8 +13,6 @@ export type TelemetrySetupInput = {
   browser?: boolean;
   sampleRatio?: string;
 };
-
-const signals: MonitoringSignal[] = ['logs', 'traces', 'metrics'];
 
 const otlpHeaders = (headers: Record<string, string>): string => {
   const value = Object.entries(headers)
@@ -28,19 +22,12 @@ const otlpHeaders = (headers: Record<string, string>): string => {
   return value;
 };
 
-const exporterKeys = {
-  every: 'OTEL_EXPORTER_OTLP',
-  logs: 'OTEL_EXPORTER_OTLP_LOGS',
-  traces: 'OTEL_EXPORTER_OTLP_TRACES',
-  metrics: 'OTEL_EXPORTER_OTLP_METRICS',
-};
-
 const destinationSettings = (input: TelemetrySetupInput): Record<string, string> => {
   if (input.provider === 'off')
     return Object.fromEntries(
-      Object.values(exporterKeys).flatMap((key) => [
-        [`${key}_ENDPOINT`, ''],
-        [`${key}_HEADERS`, ''],
+      ['', '_LOGS', '_TRACES', '_METRICS'].flatMap((signal) => [
+        [`OTEL_EXPORTER_OTLP${signal}_ENDPOINT`, ''],
+        [`OTEL_EXPORTER_OTLP${signal}_HEADERS`, ''],
       ]),
     );
   const preset = monitoringPresets[input.provider];
@@ -53,12 +40,15 @@ const destinationSettings = (input: TelemetrySetupInput): Record<string, string>
   );
   const { endpoint, headers } = preset.destination(values);
   return {
-    [`${exporterKeys.every}_ENDPOINT`]: endpoint,
-    [`${exporterKeys.every}_HEADERS`]: '',
+    OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+    OTEL_EXPORTER_OTLP_HEADERS: '',
     ...Object.fromEntries(
-      signals.flatMap((signal) => [
-        [`${exporterKeys[signal]}_ENDPOINT`, resolveOtlpEndpoint(endpoint, signal)],
-        [`${exporterKeys[signal]}_HEADERS`, otlpHeaders(headers[signal])],
+      monitoringSignals.flatMap((signal) => [
+        [
+          `OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`,
+          resolveOtlpEndpoint(endpoint, signal),
+        ],
+        [`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_HEADERS`, otlpHeaders(headers[signal])],
       ]),
     ),
   };

@@ -6,8 +6,9 @@
  */
 import { parseOtlpHeaders } from '../../packages/shared/src/telemetry/config';
 
-export type MonitoringSignal = 'logs' | 'traces' | 'metrics';
-export type MonitoringField = {
+export const monitoringSignals = ['logs', 'traces', 'metrics'] as const;
+export type MonitoringSignal = (typeof monitoringSignals)[number];
+type MonitoringField = {
   name: string;
   label: string;
   env: string;
@@ -22,6 +23,11 @@ type MonitoringPreset = {
     endpoint: string;
     headers: Record<MonitoringSignal, Record<string, string>>;
   };
+};
+
+const hostOnly = (value: string): string => {
+  if (!/^[a-zA-Z0-9.-]+$/.test(value)) throw new Error('Enter the host alone, without https://');
+  return value;
 };
 
 const sameForEverySignal = (headers: Record<string, string>) => ({
@@ -50,7 +56,7 @@ export const monitoringPresets: Record<MonitoringProvider, MonitoringPreset> = {
     destination: (values) => {
       const authorization = { Authorization: `Bearer ${values.apiToken}` };
       return {
-        endpoint: `https://${values.domain}`,
+        endpoint: `https://${hostOnly(values.domain)}`,
         headers: {
           logs: { ...authorization, 'X-Axiom-Dataset': values.logsDataset },
           traces: { ...authorization, 'X-Axiom-Dataset': values.tracesDataset },
@@ -75,7 +81,7 @@ export const monitoringPresets: Record<MonitoringProvider, MonitoringPreset> = {
       },
     ],
     destination: (values) => ({
-      endpoint: `https://${values.ingestingHost}`,
+      endpoint: `https://${hostOnly(values.ingestingHost)}`,
       headers: sameForEverySignal({ Authorization: `Bearer ${values.sourceToken}` }),
     }),
   },

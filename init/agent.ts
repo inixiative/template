@@ -142,10 +142,10 @@ if (import.meta.main) {
       throw new Error(
         `MONITORING_PROVIDER must be off or one of ${Object.keys(monitoringPresets).join(', ')}`,
       );
-    const fields =
-      provider === 'off' ? [] : monitoringPresets[provider as MonitoringProvider].fields;
+    const selected = provider as MonitoringProvider | 'off';
+    const fields = selected === 'off' ? [] : monitoringPresets[selected].fields;
     await setupTelemetry({
-      provider: provider as MonitoringProvider | 'off',
+      provider: selected,
       values: Object.fromEntries(fields.map((field) => [field.name, process.env[field.env] ?? ''])),
       browser: process.env.OTEL_BROWSER_ENABLED === 'true',
       sampleRatio: process.env.OTEL_TRACES_SAMPLER_ARG,
