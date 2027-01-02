@@ -11,6 +11,7 @@
 // config file, so they can run standalone after a one-time full init.
 
 import { setupInfisical } from './tasks/infisicalSetup';
+import type { MonitoringProvider } from './tasks/monitoringPresets';
 import { setupPlanetScale } from './tasks/planetscaleSetup';
 import { renameProject, updateProjectConfig } from './tasks/projectConfig';
 import { setupRailway } from './tasks/railwaySetup';
@@ -135,15 +136,17 @@ if (import.meta.main) {
 
   if (section === 'monitoring') {
     const { setupTelemetry } = await import('./tasks/telemetrySetup');
-    const mode = requireEnv('MONITORING_MODE');
-    if (!['off', 'otlp', 'split'].includes(mode))
-      throw new Error('MONITORING_MODE must be off, otlp, or split');
+    const { monitoringPresets } = await import('./tasks/monitoringPresets');
+    const provider = requireEnv('MONITORING_PROVIDER');
+    if (provider !== 'off' && !Object.hasOwn(monitoringPresets, provider))
+      throw new Error(
+        `MONITORING_PROVIDER must be off or one of ${Object.keys(monitoringPresets).join(', ')}`,
+      );
+    const selected = provider as MonitoringProvider | 'off';
+    const fields = selected === 'off' ? [] : monitoringPresets[selected].fields;
     await setupTelemetry({
-      mode: mode as 'off' | 'otlp' | 'split',
-      endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      headers: process.env.OTEL_EXPORTER_OTLP_HEADERS,
-      logsEndpoint: process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
-      logsHeaders: process.env.OTEL_EXPORTER_OTLP_LOGS_HEADERS,
+      provider: selected,
+      values: Object.fromEntries(fields.map((field) => [field.name, process.env[field.env] ?? ''])),
       browser: process.env.OTEL_BROWSER_ENABLED === 'true',
       sampleRatio: process.env.OTEL_TRACES_SAMPLER_ARG,
     });

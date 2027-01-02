@@ -4,7 +4,7 @@
  * @partOf infrastructure:observability
  * @uses none
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { log, withLogContext } from '@template/shared/logger';
 import { observeLogRecords } from '@template/shared/logger/records';
 import {
@@ -25,19 +25,86 @@ import { installEnvOverrideProxy, withEnv } from '@template/shared/utils/envOver
 
 installEnvOverrideProxy();
 
-type Batch = { path: string; authorization: string | null; body: unknown };
+type Batch = {
+  path: string;
+  authorization: string | null;
+  contentType: string | null;
+  body: Buffer;
+};
 const batches: Batch[] = [];
+let refusedSignals: string[] = [];
 const receiver = Bun.serve({
   port: 0,
   async fetch(request) {
     batches.push({
       path: new URL(request.url).pathname,
       authorization: request.headers.get('authorization'),
-      body: await request.json(),
+      contentType: request.headers.get('content-type'),
+      body: Buffer.from(await request.arrayBuffer()),
     });
-    return Response.json({});
+    return Response.json(
+      {},
+      { status: refusedSignals.some((signal) => request.url.endsWith(signal)) ? 402 : 200 },
+    );
   },
 });
+const textOf = (exported: Batch[]) =>
+  exported.map((batch) => batch.body.toString('latin1')).join('');
+const hexOf = (exported: Batch[]) => exported.map((batch) => batch.body.toString('hex')).join('');
+
+const wireTypes = { varint: 0, fixed64: 1, bytes: 2, fixed32: 5 } as const;
+type WireType = keyof typeof wireTypes;
+type ProtobufField = { number: number; wireType: number; value: bigint | Buffer };
+const protobufFields = (message: Buffer): ProtobufField[] => {
+  const fields: ProtobufField[] = [];
+  let offset = 0;
+  const varint = () => {
+    let value = 0n;
+    for (let shift = 0n; ; shift += 7n) {
+      if (offset >= message.length) throw new Error('Truncated protobuf varint');
+      const byte = message[offset++]!;
+      value |= BigInt(byte & 0x7f) << shift;
+      if (byte < 0x80) return value;
+    }
+  };
+  const take = (length: number) => {
+    if (offset + length > message.length) throw new Error('Truncated protobuf field');
+    offset += length;
+    return message.subarray(offset - length, offset);
+  };
+  const fixedLength: Record<number, number> = { 1: 8, 5: 4 };
+  while (offset < message.length) {
+    const tag = Number(varint());
+    const wireType = tag & 7;
+    fields.push({
+      number: tag >> 3,
+      wireType,
+      value: wireType === 0 ? varint() : take(fixedLength[wireType] ?? Number(varint())),
+    });
+  }
+  return fields;
+};
+const fieldOf = (message: Buffer, number: number, wireType: WireType) =>
+  protobufFields(message).find(
+    (field) => field.number === number && field.wireType === wireTypes[wireType],
+  )?.value;
+const messagesAt = (message: Buffer, ...path: number[]): Buffer[] =>
+  path.reduce(
+    (messages, number) =>
+      messages.flatMap((each) =>
+        protobufFields(each).flatMap((field) =>
+          field.number === number && field.wireType === wireTypes.bytes
+            ? [field.value as Buffer]
+            : [],
+        ),
+      ),
+    [message],
+  );
+const exportedMetric = (name: string) =>
+  batches
+    .filter((batch) => batch.path.endsWith('/metrics'))
+    .flatMap((batch) => messagesAt(batch.body, 1, 2, 2))
+    .find((metric) => String(fieldOf(metric, 1, 'bytes')) === name);
 let sdk: ReturnType<typeof initializeTelemetry>;
 const oldLevel = log.level;
 beforeAll(async () => {
@@ -50,7 +117,7 @@ beforeAll(async () => {
     () =>
       initializeTelemetry({
         endpoint: `${receiver.url}newrelic`,
-        headers: { authorization: 'traces-test-key' },
+        headers: { authorization: 'traces-test-key', 'Content-Type': 'application/json' },
         sampleRatio: 1,
         serviceName: 'telemetry-test-api',
         serviceVersion: 'test',
@@ -70,55 +137,28 @@ describe('OTLP pipeline', () => {
     const name = 'test.latency.distribution';
     for (const seconds of [0.001, 0.1, 4]) recordDuration(name, seconds, {});
     await sdk.forceFlush();
-    type ExportedMetrics = {
-      resourceMetrics?: {
-        scopeMetrics: {
-          metrics: {
-            name: string;
-            unit: string;
-            histogram?: { dataPoints: { count: number; bucketCounts: number[] }[] };
-          }[];
-        }[];
-      }[];
-    };
-    const metric = batches
-      .flatMap((batch) => (batch.body as ExportedMetrics).resourceMetrics ?? [])
-      .flatMap((resource) => resource.scopeMetrics)
-      .flatMap((scope) => scope.metrics)
-      .find((metric) => metric.name === name);
-    expect(metric?.unit).toBe('s');
-    const point = metric?.histogram?.dataPoints[0];
-    expect(point?.count).toBe(3);
-    expect(point?.bucketCounts.filter((count) => count > 0)).toEqual([1, 1, 1]);
+    const metric = exportedMetric(name)!;
+    expect(String(fieldOf(metric, 3, 'bytes'))).toBe('s');
+    const [point] = messagesAt(metric, 9, 1);
+    expect((fieldOf(point!, 4, 'fixed64') as Buffer).readBigUInt64LE()).toBe(3n);
+    const bucketCounts = fieldOf(point!, 6, 'bytes') as Buffer;
+    expect(
+      Array.from({ length: bucketCounts.length / 8 }, (_unused, index) =>
+        bucketCounts.readBigUInt64LE(index * 8),
+      ).filter((count) => count > 0n),
+    ).toEqual([1n, 1n, 1n]);
   });
 
   it('exports counters as monotonic sums of every increment', async () => {
     const name = 'test.counter.bytes';
     for (const value of [1, 2, 3]) incrementCounter(name, value, { domain: 'user' }, 'By');
     await sdk.forceFlush();
-    type ExportedMetrics = {
-      resourceMetrics?: {
-        scopeMetrics: {
-          metrics: {
-            name: string;
-            unit: string;
-            sum?: {
-              isMonotonic: boolean;
-              dataPoints: { asInt?: number | string; asDouble?: number }[];
-            };
-          }[];
-        }[];
-      }[];
-    };
-    const metric = batches
-      .flatMap((batch) => (batch.body as ExportedMetrics).resourceMetrics ?? [])
-      .flatMap((resource) => resource.scopeMetrics)
-      .flatMap((scope) => scope.metrics)
-      .find((metric) => metric.name === name);
-    expect(metric?.unit).toBe('By');
-    expect(metric?.sum?.isMonotonic).toBe(true);
-    const point = metric?.sum?.dataPoints[0];
-    expect(Number(point?.asInt ?? point?.asDouble)).toBe(6);
+    const metric = exportedMetric(name)!;
+    expect(String(fieldOf(metric, 3, 'bytes'))).toBe('By');
+    const [sum] = messagesAt(metric, 7);
+    expect(fieldOf(sum!, 3, 'varint')).toBe(1n);
+    const [point] = messagesAt(sum!, 1);
+    expect((fieldOf(point!, 4, 'fixed64') as Buffer).readDoubleLE()).toBe(6);
   });
 
   it('exports correlated structured logs, traces and metrics to separate destinations', async () => {
@@ -147,18 +187,32 @@ describe('OTLP pipeline', () => {
           batch.path === '/betterstack/v1/logs' && batch.authorization === 'Bearer logs-test-key',
       ),
     ).toBe(true);
-    const logsText = JSON.stringify(logs);
+    const logsText = textOf(logs);
     expect(logsText).toContain('reminder.sent');
     expect(logsText).toContain('request-1');
     expect(logsText).toContain('bot-1');
-    expect(logsText).toContain(parentTrace);
+    expect(hexOf(logs)).toContain(parentTrace);
     expect(logsText).not.toContain('private-value');
     const traces = batches.filter((batch) => batch.path.endsWith('/traces'));
     expect(traces.every((batch) => batch.authorization === 'traces-test-key')).toBe(true);
-    expect(JSON.stringify(traces)).toContain(parentTrace);
-    expect(JSON.stringify(batches.filter((batch) => batch.path.endsWith('/metrics')))).toContain(
+    expect(hexOf(traces)).toContain(parentTrace);
+    expect(textOf(batches.filter((batch) => batch.path.endsWith('/metrics')))).toContain(
       'test.operation.duration',
     );
+    expect(batches.every((batch) => batch.contentType === 'application/x-protobuf')).toBe(true);
+  });
+
+  it('a flush names every signal the destination refused, and only those', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    refusedSignals = ['logs', 'metrics'];
+    try {
+      await withSpan('refused-flush', {}, async () => log.info('Refused by the destination'));
+      await expect(sdk.forceFlush()).rejects.toThrow('Telemetry export failed for logs, metrics');
+    } finally {
+      refusedSignals = [];
+      warn.mockRestore();
+    }
+    await sdk.forceFlush();
   });
 
   it('preserves tags and filters sensitive values before every observer', () => {

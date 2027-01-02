@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { MonitoringProvider } from '../tasks/monitoringPresets';
 
 // Monotonic counter for dynamic-import cache-busting. Date.now() has
 // millisecond resolution, which is too coarse for tight markComplete loops
@@ -269,7 +270,7 @@ const normalizeProgress = <Keys extends readonly string[]>(
 
 export type ProjectConfig = {
   monitoring?: {
-    mode: 'off' | 'otlp' | 'split';
+    provider: MonitoringProvider | 'off';
     configProjectName: string;
     progress: Record<string, boolean>;
   };

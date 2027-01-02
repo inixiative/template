@@ -16,7 +16,11 @@ export const setupTelemetry = async (
   const config = await fetchProjectConfig();
   if (!config.infisical.projectId) throw new Error('Run Infisical setup first');
   const settings = telemetrySettings(config.project.name, input);
-  config.monitoring = { mode: input.mode, configProjectName: config.project.name, progress: {} };
+  config.monitoring = {
+    provider: input.provider,
+    configProjectName: config.project.name,
+    progress: {},
+  };
   await writeProjectConfig(config);
   for (const setting of settings) {
     const id = `${setting.path}/${setting.key}`;

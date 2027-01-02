@@ -17,7 +17,7 @@ import { initializeTelemetry } from '../../packages/shared/src/telemetry/initial
 const config = telemetryConfigFromEnv('api');
 if (!config)
   throw new Error('Set OTEL_ENABLED=true and OTEL_EXPORTER_OTLP_ENDPOINT to your collector');
-const sdk = initializeTelemetry(config);
+const sdk = initializeTelemetry({ ...config, sampleRatio: 1 });
 log.level = 'info';
 let traceId = '';
 try {

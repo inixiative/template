@@ -8,9 +8,9 @@ import { context, logs, metrics, propagation, SeverityNumber, trace } from '@ope
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
-  JsonLogsSerializer,
-  JsonMetricsSerializer,
-  JsonTraceSerializer,
+  ProtobufLogsSerializer,
+  ProtobufMetricsSerializer,
+  ProtobufTraceSerializer,
 } from '@opentelemetry/otlp-transformer';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs';
@@ -40,10 +40,22 @@ const startTelemetry = (config: TelemetryConfig) => {
     'service.instance.id': Bun.randomUUIDv7(),
     'service.role': config.role,
   });
-  const targets = {
-    traces: signalExportOptions('traces', config.endpoint, config.headers),
-    metrics: signalExportOptions('metrics', config.endpoint, config.headers),
-    logs: signalExportOptions('logs', config.endpoint, config.headers),
+  const exporters = {
+    logs: createFetchExporter({
+      ...signalExportOptions('logs', config.endpoint, config.headers),
+      signal: 'logs',
+      serialize: ProtobufLogsSerializer.serializeRequest,
+    }),
+    traces: createFetchExporter({
+      ...signalExportOptions('traces', config.endpoint, config.headers),
+      signal: 'traces',
+      serialize: ProtobufTraceSerializer.serializeRequest,
+    }),
+    metrics: createFetchExporter({
+      ...signalExportOptions('metrics', config.endpoint, config.headers),
+      signal: 'metrics',
+      serialize: ProtobufMetricsSerializer.serializeRequest,
+    }),
   };
   const tracer = new TracerProvider({
     resource,
@@ -51,11 +63,7 @@ const startTelemetry = (config: TelemetryConfig) => {
     spanLimits: { attributeValueLengthLimit: 4096, attributeCountLimit: 64 },
     spanProcessors: [
       new BatchSpanProcessor({
-        exporter: createFetchExporter({
-          ...targets.traces,
-          signal: 'traces',
-          serialize: JsonTraceSerializer.serializeRequest,
-        }),
+        exporter: exporters.traces,
         maxQueueSize: 2048,
         maxExportBatchSize: 32,
       }),
@@ -66,11 +74,7 @@ const startTelemetry = (config: TelemetryConfig) => {
     readers: [
       new PeriodicExportingMetricReader({
         exporter: {
-          ...createFetchExporter({
-            ...targets.metrics,
-            signal: 'metrics',
-            serialize: JsonMetricsSerializer.serializeRequest,
-          }),
+          ...exporters.metrics,
           selectAggregationTemporality: () => AggregationTemporality.DELTA,
         },
         exportIntervalMillis: 30_000,
@@ -82,11 +86,7 @@ const startTelemetry = (config: TelemetryConfig) => {
     resource,
     processors: [
       new BatchLogRecordProcessor({
-        exporter: createFetchExporter({
-          ...targets.logs,
-          signal: 'logs',
-          serialize: JsonLogsSerializer.serializeRequest,
-        }),
+        exporter: exporters.logs,
         maxQueueSize: 2048,
         maxExportBatchSize: 32,
       }),
@@ -136,7 +136,15 @@ const startTelemetry = (config: TelemetryConfig) => {
   });
   return {
     async forceFlush() {
-      await Promise.all([tracer.forceFlush(), meter.forceFlush(), logger.forceFlush()]);
+      const failedBefore = mapValues(exporters, (exporter) => exporter.failedExportCount());
+      await Promise.allSettled([logger.forceFlush(), tracer.forceFlush(), meter.forceFlush()]);
+      const refused = Object.entries(failedBefore)
+        .filter(
+          ([signal, count]) =>
+            exporters[signal as keyof typeof exporters].failedExportCount() > count,
+        )
+        .map(([signal]) => signal);
+      if (refused.length) throw new Error(`Telemetry export failed for ${refused.join(', ')}`);
     },
     async shutdown() {
       stopLogs();
