@@ -21,6 +21,8 @@ export const createFetchExporter = <T>(options: {
   const signal = ['logs', 'traces', 'metrics'].includes(options.signal ?? '')
     ? options.signal
     : 'unknown';
+  const headers = new Headers(options.headers);
+  headers.set('content-type', 'application/x-protobuf');
   const forceFlush = async () => {
     await Promise.allSettled([...pending]);
   };
@@ -35,7 +37,7 @@ export const createFetchExporter = <T>(options: {
           const response = await fetch(options.url, {
             method: 'POST',
             redirect: 'error',
-            headers: { ...options.headers, 'content-type': 'application/x-protobuf' },
+            headers,
             body,
             signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
           });

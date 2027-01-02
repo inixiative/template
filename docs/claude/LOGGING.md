@@ -113,7 +113,7 @@ No provider credentials belong in `VITE_*`. Browser console logs remain local vi
 bun run with prod api bun scripts/monitoring/smoke.ts
 ```
 
-The smoke command sends one correlated log, trace and metric with the settings it is given, and prints a trace ID to search for in the provider. It exits non-zero and names every signal the destination refused (`Telemetry export failed for logs, metrics`); the `telemetry.export.failed` line for each carries the HTTP status. Run it after every change of provider, plan or credentials: a running app or a healthy HTTP endpoint does not establish that telemetry is being ingested. The password sample must appear as `[MASKED]`.
+The smoke command sends one correlated log, trace and metric with the settings it is given, always sampling its own trace, and prints a trace ID to search for in the provider. It exits non-zero and names every signal whose request failed or got a non-2xx answer (`Telemetry export failed for logs, metrics`); the `telemetry.export.failed` line for each carries the HTTP status. A destination that answers 200 and drops some records is not caught, so search for the trace ID to confirm. Run it after every change of provider, plan or credentials: a running app or a healthy HTTP endpoint does not establish that telemetry is being ingested. The password sample must appear as `[MASKED]`.
 
 To inspect the data with no provider at all:
 

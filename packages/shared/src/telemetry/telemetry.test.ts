@@ -52,19 +52,23 @@ const textOf = (exported: Batch[]) =>
   exported.map((batch) => batch.body.toString('latin1')).join('');
 const hexOf = (exported: Batch[]) => exported.map((batch) => batch.body.toString('hex')).join('');
 
-type ProtobufField = { number: number; value: bigint | Buffer };
+const wireTypes = { varint: 0, fixed64: 1, bytes: 2, fixed32: 5 } as const;
+type WireType = keyof typeof wireTypes;
+type ProtobufField = { number: number; wireType: number; value: bigint | Buffer };
 const protobufFields = (message: Buffer): ProtobufField[] => {
   const fields: ProtobufField[] = [];
   let offset = 0;
   const varint = () => {
     let value = 0n;
     for (let shift = 0n; ; shift += 7n) {
+      if (offset >= message.length) throw new Error('Truncated protobuf varint');
       const byte = message[offset++]!;
       value |= BigInt(byte & 0x7f) << shift;
       if (byte < 0x80) return value;
     }
   };
   const take = (length: number) => {
+    if (offset + length > message.length) throw new Error('Truncated protobuf field');
     offset += length;
     return message.subarray(offset - length, offset);
   };
@@ -74,28 +78,33 @@ const protobufFields = (message: Buffer): ProtobufField[] => {
     const wireType = tag & 7;
     fields.push({
       number: tag >> 3,
+      wireType,
       value: wireType === 0 ? varint() : take(fixedLength[wireType] ?? Number(varint())),
     });
   }
   return fields;
 };
+const fieldOf = (message: Buffer, number: number, wireType: WireType) =>
+  protobufFields(message).find(
+    (field) => field.number === number && field.wireType === wireTypes[wireType],
+  )?.value;
 const messagesAt = (message: Buffer, ...path: number[]): Buffer[] =>
   path.reduce(
     (messages, number) =>
       messages.flatMap((each) =>
         protobufFields(each).flatMap((field) =>
-          field.number === number && Buffer.isBuffer(field.value) ? [field.value] : [],
+          field.number === number && field.wireType === wireTypes.bytes
+            ? [field.value as Buffer]
+            : [],
         ),
       ),
     [message],
   );
-const fieldOf = (message: Buffer, number: number) =>
-  protobufFields(message).find((field) => field.number === number)?.value;
 const exportedMetric = (name: string) =>
   batches
     .filter((batch) => batch.path.endsWith('/metrics'))
     .flatMap((batch) => messagesAt(batch.body, 1, 2, 2))
-    .find((metric) => String(fieldOf(metric, 1)) === name);
+    .find((metric) => String(fieldOf(metric, 1, 'bytes')) === name);
 let sdk: ReturnType<typeof initializeTelemetry>;
 const oldLevel = log.level;
 beforeAll(async () => {
@@ -108,7 +117,7 @@ beforeAll(async () => {
     () =>
       initializeTelemetry({
         endpoint: `${receiver.url}newrelic`,
-        headers: { authorization: 'traces-test-key' },
+        headers: { authorization: 'traces-test-key', 'Content-Type': 'application/json' },
         sampleRatio: 1,
         serviceName: 'telemetry-test-api',
         serviceVersion: 'test',
@@ -129,10 +138,10 @@ describe('OTLP pipeline', () => {
     for (const seconds of [0.001, 0.1, 4]) recordDuration(name, seconds, {});
     await sdk.forceFlush();
     const metric = exportedMetric(name)!;
-    expect(String(fieldOf(metric, 3))).toBe('s');
+    expect(String(fieldOf(metric, 3, 'bytes'))).toBe('s');
     const [point] = messagesAt(metric, 9, 1);
-    expect((fieldOf(point!, 4) as Buffer).readBigUInt64LE()).toBe(3n);
-    const bucketCounts = fieldOf(point!, 6) as Buffer;
+    expect((fieldOf(point!, 4, 'fixed64') as Buffer).readBigUInt64LE()).toBe(3n);
+    const bucketCounts = fieldOf(point!, 6, 'bytes') as Buffer;
     expect(
       Array.from({ length: bucketCounts.length / 8 }, (_unused, index) =>
         bucketCounts.readBigUInt64LE(index * 8),
@@ -145,11 +154,11 @@ describe('OTLP pipeline', () => {
     for (const value of [1, 2, 3]) incrementCounter(name, value, { domain: 'user' }, 'By');
     await sdk.forceFlush();
     const metric = exportedMetric(name)!;
-    expect(String(fieldOf(metric, 3))).toBe('By');
+    expect(String(fieldOf(metric, 3, 'bytes'))).toBe('By');
     const [sum] = messagesAt(metric, 7);
-    expect(fieldOf(sum!, 3)).toBe(1n);
+    expect(fieldOf(sum!, 3, 'varint')).toBe(1n);
     const [point] = messagesAt(sum!, 1);
-    expect((fieldOf(point!, 4) as Buffer).readDoubleLE()).toBe(6);
+    expect((fieldOf(point!, 4, 'fixed64') as Buffer).readDoubleLE()).toBe(6);
   });
 
   it('exports correlated structured logs, traces and metrics to separate destinations', async () => {
