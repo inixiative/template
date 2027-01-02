@@ -5,63 +5,97 @@
  * @uses none
  */
 import { describe, expect, it } from 'bun:test';
-import { telemetrySettings } from './telemetrySettings';
+import { parseOtlpHeaders } from '../../packages/shared/src/telemetry/config';
+import { type TelemetrySetupInput, telemetrySettings } from './telemetrySettings';
+
+const apiSettings = (input: TelemetrySetupInput) =>
+  Object.fromEntries(
+    telemetrySettings('kingdom', input)
+      .filter((setting) => setting.path === '/api')
+      .map((setting) => [setting.key, setting.value]),
+  );
+const headersOf = (settings: Record<string, string>, signal: string) =>
+  parseOtlpHeaders(settings[`OTEL_EXPORTER_OTLP_${signal}_HEADERS`]);
 
 describe('monitoring init settings', () => {
-  it('generates concrete per-signal URLs for a combined OTLP collector', () => {
-    const settings = telemetrySettings('kingdom', {
-      mode: 'otlp',
-      endpoint: ' https://collector.example.test:4318/otlp/ ',
-      headers: 'Authorization=Bearer%20test-token',
+  it('sends each Axiom signal to its own dataset with the header Axiom expects for it', () => {
+    const settings = apiSettings({
+      provider: 'axiom',
+      values: {
+        domain: 'api.axiom.co',
+        apiToken: 'xaat-secret',
+        logsDataset: 'kingdom-logs',
+        tracesDataset: 'kingdom-traces',
+        metricsDataset: 'kingdom-metrics',
+      },
     });
-    for (const signal of ['logs', 'traces', 'metrics']) {
-      expect(settings).toContainEqual({
-        path: '/api',
-        key: `OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`,
-        value: `https://collector.example.test:4318/otlp/v1/${signal}`,
-      });
-    }
-    expect(
-      settings
-        .filter((setting) => /ENDPOINT$/.test(setting.key))
-        .every((setting) => setting.value.length > 0),
-    ).toBe(true);
+    expect(settings.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT).toBe('https://api.axiom.co/v1/logs');
+    expect(settings.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT).toBe('https://api.axiom.co/v1/traces');
+    expect(settings.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT).toBe('https://api.axiom.co/v1/metrics');
+    expect(headersOf(settings, 'LOGS')).toEqual({
+      Authorization: 'Bearer xaat-secret',
+      'X-Axiom-Dataset': 'kingdom-logs',
+    });
+    expect(headersOf(settings, 'TRACES')).toEqual({
+      Authorization: 'Bearer xaat-secret',
+      'X-Axiom-Dataset': 'kingdom-traces',
+    });
+    expect(headersOf(settings, 'METRICS')).toEqual({
+      Authorization: 'Bearer xaat-secret',
+      'X-Axiom-Metrics-Dataset': 'kingdom-metrics',
+    });
+    expect(settings.OTEL_EXPORTER_OTLP_HEADERS).toBe('');
   });
 
-  it('splits destinations while keeping all credentials in the API secret path', () => {
-    const settings = telemetrySettings('tribe', {
-      mode: 'split',
-      endpoint: 'https://otlp.nr-data.net',
-      headers: 'api-key=nr-secret',
-      logsEndpoint: 'https://source.betterstack.test/v1/logs',
-      logsHeaders: 'Authorization=Bearer%20bs-secret',
+  it('sends every signal to one Better Stack source', () => {
+    const settings = apiSettings({
+      provider: 'betterStack',
+      values: { ingestingHost: 's1.example.betterstackdata.com', sourceToken: 'bs-secret' },
+    });
+    for (const signal of ['LOGS', 'TRACES', 'METRICS']) {
+      expect(settings[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`]).toBe(
+        `https://s1.example.betterstackdata.com/v1/${signal.toLowerCase()}`,
+      );
+      expect(headersOf(settings, signal)).toEqual({ Authorization: 'Bearer bs-secret' });
+    }
+  });
+
+  it('keeps a Grafana Cloud Basic credential intact through the header format', () => {
+    const settings = apiSettings({
+      provider: 'grafanaCloud',
+      values: {
+        otlpEndpoint: 'https://otlp-gateway-prod-us-east-0.grafana.net/otlp/',
+        instanceId: '1234',
+        accessToken: 'glc_secret+/=',
+      },
+    });
+    expect(settings.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT).toBe(
+      'https://otlp-gateway-prod-us-east-0.grafana.net/otlp/v1/traces',
+    );
+    const [scheme, credential] = headersOf(settings, 'METRICS').Authorization!.split(' ');
+    expect(scheme).toBe('Basic');
+    expect(atob(credential!)).toBe('1234:glc_secret+/=');
+  });
+
+  it('passes the headers of another OTLP destination through, and none for a local collector', () => {
+    const hosted = apiSettings({
+      provider: 'otlp',
+      values: { endpoint: ' https://collector.example.test:4318/otlp/ ', headers: 'api-key=abc' },
+    });
+    expect(hosted.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT).toBe(
+      'https://collector.example.test:4318/otlp/v1/logs',
+    );
+    expect(headersOf(hosted, 'LOGS')).toEqual({ 'api-key': 'abc' });
+    const local = apiSettings({ provider: 'otlp', values: { endpoint: 'http://localhost:4318' } });
+    expect(local.OTEL_EXPORTER_OTLP_LOGS_HEADERS).toBe('');
+  });
+
+  it('keeps credentials in the API secret path and turns browser capture on where asked', () => {
+    const settings = telemetrySettings('kingdom', {
+      provider: 'betterStack',
+      values: { ingestingHost: 's1.example.betterstackdata.com', sourceToken: 'bs-secret' },
       browser: true,
     });
-    expect(settings).toContainEqual({
-      path: '/api',
-      key: 'OTEL_EXPORTER_OTLP_LOGS_HEADERS',
-      value: 'Authorization=Bearer%20bs-secret',
-    });
-    expect(settings).toContainEqual({
-      path: '/api',
-      key: 'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
-      value: 'https://source.betterstack.test/v1/logs',
-    });
-    expect(settings).toContainEqual({
-      path: '/api',
-      key: 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
-      value: 'https://otlp.nr-data.net/v1/traces',
-    });
-    expect(settings).toContainEqual({
-      path: '/api',
-      key: 'OTEL_EXPORTER_OTLP_METRICS_ENDPOINT',
-      value: 'https://otlp.nr-data.net/v1/metrics',
-    });
-    expect(
-      settings
-        .filter((setting) => /ENDPOINT$/.test(setting.key))
-        .every((setting) => setting.value.length > 0),
-    ).toBe(true);
     expect(
       settings
         .filter((setting) => setting.path !== '/api')
@@ -72,9 +106,11 @@ describe('monitoring init settings', () => {
       key: 'VITE_OTEL_ENABLED',
       value: 'true',
     });
+    expect(settings).toHaveLength(18);
   });
+
   it('disabling clears all destinations and credentials and disables browser capture', () => {
-    const settings = telemetrySettings('tribe', { mode: 'off' });
+    const settings = telemetrySettings('kingdom', { provider: 'off' });
     expect(
       settings
         .filter((setting) => /ENDPOINT|HEADERS/.test(setting.key))
@@ -85,17 +121,31 @@ describe('monitoring init settings', () => {
         .filter((setting) => /ENABLED/.test(setting.key))
         .every((setting) => setting.value === 'false'),
     ).toBe(true);
+    expect(settings).toHaveLength(18);
   });
-  it('rejects invalid URLs, headers, and sample ratios before writing secrets', () => {
+
+  it('rejects missing values, invalid URLs, headers and sample ratios before writing secrets', () => {
     expect(() =>
-      telemetrySettings('tribe', { mode: 'otlp', endpoint: 'https://user:secret@host' }),
+      telemetrySettings('kingdom', { provider: 'axiom', values: { apiToken: 'token' } }),
+    ).toThrow('Axiom needs AXIOM_DOMAIN');
+    expect(() =>
+      telemetrySettings('kingdom', {
+        provider: 'otlp',
+        values: { endpoint: 'https://user:secret@host' },
+      }),
     ).toThrow();
     expect(() =>
-      telemetrySettings('tribe', { mode: 'otlp', endpoint: 'https://host', headers: 'invalid' }),
+      telemetrySettings('kingdom', {
+        provider: 'otlp',
+        values: { endpoint: 'https://host', headers: 'invalid' },
+      }),
     ).toThrow();
     expect(() =>
-      telemetrySettings('tribe', { mode: 'otlp', endpoint: 'https://host', sampleRatio: '2' }),
+      telemetrySettings('kingdom', {
+        provider: 'otlp',
+        values: { endpoint: 'https://host' },
+        sampleRatio: '2',
+      }),
     ).toThrow();
-    expect(() => telemetrySettings('tribe', { mode: 'split', endpoint: 'https://host' })).toThrow();
   });
 });

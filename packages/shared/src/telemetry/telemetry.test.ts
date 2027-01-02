@@ -25,7 +25,12 @@ import { installEnvOverrideProxy, withEnv } from '@template/shared/utils/envOver
 
 installEnvOverrideProxy();
 
-type Batch = { path: string; authorization: string | null; body: unknown };
+type Batch = {
+  path: string;
+  authorization: string | null;
+  contentType: string | null;
+  body: Buffer;
+};
 const batches: Batch[] = [];
 const receiver = Bun.serve({
   port: 0,
@@ -33,11 +38,60 @@ const receiver = Bun.serve({
     batches.push({
       path: new URL(request.url).pathname,
       authorization: request.headers.get('authorization'),
-      body: await request.json(),
+      contentType: request.headers.get('content-type'),
+      body: Buffer.from(await request.arrayBuffer()),
     });
     return Response.json({});
   },
 });
+const textOf = (exported: Batch[]) =>
+  exported.map((batch) => batch.body.toString('latin1')).join('');
+const hexOf = (exported: Batch[]) => exported.map((batch) => batch.body.toString('hex')).join('');
+
+type ProtobufField = { number: number; value: bigint | Buffer };
+const protobufFields = (message: Buffer): ProtobufField[] => {
+  const fields: ProtobufField[] = [];
+  let offset = 0;
+  const varint = () => {
+    let value = 0n;
+    for (let shift = 0n; ; shift += 7n) {
+      const byte = message[offset++]!;
+      value |= BigInt(byte & 0x7f) << shift;
+      if (byte < 0x80) return value;
+    }
+  };
+  const take = (length: number) => {
+    offset += length;
+    return message.subarray(offset - length, offset);
+  };
+  const fixedLength: Record<number, number> = { 1: 8, 5: 4 };
+  while (offset < message.length) {
+    const tag = Number(varint());
+    const wireType = tag & 7;
+    fields.push({
+      number: tag >> 3,
+      value: wireType === 0 ? varint() : take(fixedLength[wireType] ?? Number(varint())),
+    });
+  }
+  return fields;
+};
+const messagesAt = (message: Buffer, ...path: number[]): Buffer[] =>
+  path.reduce(
+    (messages, number) =>
+      messages.flatMap((each) =>
+        protobufFields(each).flatMap((field) =>
+          field.number === number && Buffer.isBuffer(field.value) ? [field.value] : [],
+        ),
+      ),
+    [message],
+  );
+const fieldOf = (message: Buffer, number: number) =>
+  protobufFields(message).find((field) => field.number === number)?.value;
+const exportedMetric = (name: string) =>
+  batches
+    .filter((batch) => batch.path.endsWith('/metrics'))
+    .flatMap((batch) => messagesAt(batch.body, 1, 2, 2))
+    .find((metric) => String(fieldOf(metric, 1)) === name);
 let sdk: ReturnType<typeof initializeTelemetry>;
 const oldLevel = log.level;
 beforeAll(async () => {
@@ -70,55 +124,30 @@ describe('OTLP pipeline', () => {
     const name = 'test.latency.distribution';
     for (const seconds of [0.001, 0.1, 4]) recordDuration(name, seconds, {});
     await sdk.forceFlush();
-    type ExportedMetrics = {
-      resourceMetrics?: {
-        scopeMetrics: {
-          metrics: {
-            name: string;
-            unit: string;
-            histogram?: { dataPoints: { count: number; bucketCounts: number[] }[] };
-          }[];
-        }[];
-      }[];
-    };
-    const metric = batches
-      .flatMap((batch) => (batch.body as ExportedMetrics).resourceMetrics ?? [])
-      .flatMap((resource) => resource.scopeMetrics)
-      .flatMap((scope) => scope.metrics)
-      .find((metric) => metric.name === name);
-    expect(metric?.unit).toBe('s');
-    const point = metric?.histogram?.dataPoints[0];
-    expect(point?.count).toBe(3);
-    expect(point?.bucketCounts.filter((count) => count > 0)).toEqual([1, 1, 1]);
+    const metric = exportedMetric(name)!;
+    expect(String(fieldOf(metric, 3))).toBe('s');
+    const [point] = messagesAt(metric, 9, 1);
+    expect((fieldOf(point!, 4) as Buffer).readBigUInt64LE()).toBe(3n);
+    const bucketCounts = fieldOf(point!, 6) as Buffer;
+    expect(
+      Array.from({ length: bucketCounts.length / 8 }, (_unused, index) =>
+        bucketCounts.readBigUInt64LE(index * 8),
+      ).filter((count) => count > 0n),
+    ).toEqual([1n, 1n, 1n]);
   });
 
   it('exports counters as monotonic sums of every increment', async () => {
     const name = 'test.counter.bytes';
     for (const value of [1, 2, 3]) incrementCounter(name, value, { domain: 'user' }, 'By');
     await sdk.forceFlush();
-    type ExportedMetrics = {
-      resourceMetrics?: {
-        scopeMetrics: {
-          metrics: {
-            name: string;
-            unit: string;
-            sum?: {
-              isMonotonic: boolean;
-              dataPoints: { asInt?: number | string; asDouble?: number }[];
-            };
-          }[];
-        }[];
-      }[];
-    };
-    const metric = batches
-      .flatMap((batch) => (batch.body as ExportedMetrics).resourceMetrics ?? [])
-      .flatMap((resource) => resource.scopeMetrics)
-      .flatMap((scope) => scope.metrics)
-      .find((metric) => metric.name === name);
-    expect(metric?.unit).toBe('By');
-    expect(metric?.sum?.isMonotonic).toBe(true);
-    const point = metric?.sum?.dataPoints[0];
-    expect(Number(point?.asInt ?? point?.asDouble)).toBe(6);
+    const metric = exportedMetric(name)!;
+    expect(String(fieldOf(metric, 3))).toBe('By');
+    const [sum] = messagesAt(metric, 7);
+    expect(fieldOf(sum!, 3)).toBe(1n);
+    const [point] = messagesAt(sum!, 1);
+    const asInt = fieldOf(point!, 6) as Buffer | undefined;
+    const asDouble = fieldOf(point!, 4) as Buffer | undefined;
+    expect(asInt ? Number(asInt.readBigInt64LE()) : asDouble?.readDoubleLE()).toBe(6);
   });
 
   it('exports correlated structured logs, traces and metrics to separate destinations', async () => {
@@ -147,18 +176,19 @@ describe('OTLP pipeline', () => {
           batch.path === '/betterstack/v1/logs' && batch.authorization === 'Bearer logs-test-key',
       ),
     ).toBe(true);
-    const logsText = JSON.stringify(logs);
+    const logsText = textOf(logs);
     expect(logsText).toContain('reminder.sent');
     expect(logsText).toContain('request-1');
     expect(logsText).toContain('bot-1');
-    expect(logsText).toContain(parentTrace);
+    expect(hexOf(logs)).toContain(parentTrace);
     expect(logsText).not.toContain('private-value');
     const traces = batches.filter((batch) => batch.path.endsWith('/traces'));
     expect(traces.every((batch) => batch.authorization === 'traces-test-key')).toBe(true);
-    expect(JSON.stringify(traces)).toContain(parentTrace);
-    expect(JSON.stringify(batches.filter((batch) => batch.path.endsWith('/metrics')))).toContain(
+    expect(hexOf(traces)).toContain(parentTrace);
+    expect(textOf(batches.filter((batch) => batch.path.endsWith('/metrics')))).toContain(
       'test.operation.duration',
     );
+    expect(batches.every((batch) => batch.contentType === 'application/x-protobuf')).toBe(true);
   });
 
   it('preserves tags and filters sensitive values before every observer', () => {

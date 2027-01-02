@@ -6,11 +6,12 @@
 
 - [Structured logging](#structured-logging)
 - [Setup](#setup)
-  - [New Relic traces/metrics + Better Stack logs](#new-relic-tracesmetrics--better-stack-logs)
+  - [Providers](#providers)
+  - [What reaches the API](#what-reaches-the-api)
   - [Browser setup](#browser-setup)
-- [Inspect locally without any provider](#inspect-locally-without-any-provider)
+- [Check that a destination accepts the data](#check-that-a-destination-accepts-the-data)
 - [Coverage and limits](#coverage-and-limits)
-- [Following an incident across two services](#following-an-incident-across-two-services)
+- [Following an incident](#following-an-incident)
 
 <!-- toc:end -->
 
@@ -22,7 +23,7 @@ The application emits three kinds of evidence:
 | Traces | Where did this operation spend time or fail? | Browser → API → Prisma/Redis → worker |
 | Metrics | How often, how slow, how much? | Error rate, request latency, queue depth, memory |
 
-Pino and Consola are logger libraries, not hosting services. The existing shared logger is the adapter boundary: Pino writes JSON in hosted environments; Consola displays readable output in local/test. OpenTelemetry carries logs, traces and metrics to an OTLP-compatible destination. The SDK uses fetch-based OTLP/HTTP JSON exporters; it does not rely on Node monkey-patching under Bun.
+Pino and Consola are logger libraries, not hosting services. The existing shared logger is the adapter boundary: Pino writes JSON in hosted environments; Consola displays readable output in local/test. OpenTelemetry carries logs, traces and metrics to an OTLP-compatible destination. The SDK uses fetch-based OTLP/HTTP exporters that send protobuf, the one encoding every provider below accepts for all three signals; it does not rely on Node monkey-patching under Bun.
 
 ## Structured logging
 
@@ -44,32 +45,52 @@ Masking runs before sinks: sensitive field names (passwords, credentials, tokens
 
 ## Setup
 
-Run `bun run init`, choose **Monitoring**, then choose one destination, split destinations, or disable. The task stores credentials only in Infisical's `/api` path. Browser paths receive only an enable flag and sampling ratio. Each secret write records its progress; rerunning safely reapplies settings after partial failure. Settings flow through the existing environment imports. Apply them with the normal deployment flow; browser changes need a rebuild. This task does not create provider accounts, purchase plans, or deploy services.
+Run `bun run init`, choose **Monitoring**, then choose a provider or disable. The task asks only for what that provider needs and stores the resulting settings in Infisical's `/api` path. Browser paths receive only an enable flag and sampling ratio. Each secret write records its progress; rerunning safely reapplies settings after partial failure. Settings flow through the existing environment imports. Apply them with the normal deployment flow; browser changes need a rebuild. This task does not create provider accounts, datasets, purchase plans, or deploy services.
 
-Headless setup accepts `bun run init:agent --section=monitoring` with `MONITORING_MODE=off|otlp|split` and the environment variables below. The monitoring section is optional and is not run by the unattended full flow unless explicitly selected.
+Headless setup is `MONITORING_PROVIDER=<provider> bun run init:agent --section=monitoring` with that provider's variables below (`MONITORING_PROVIDER=off` disables). `OTEL_BROWSER_ENABLED=true` and `OTEL_TRACES_SAMPLER_ARG` are optional for every provider. The monitoring section is optional and is not run by the unattended full flow unless explicitly selected.
 
-### New Relic traces/metrics + Better Stack logs
+### Providers
+
+The presets live in `init/tasks/monitoringPresets.ts`. A provider is an endpoint and the headers each signal needs; nothing provider-specific runs in the API.
+
+| `MONITORING_PROVIDER` | Variables | Create first |
+| --- | --- | --- |
+| `axiom` | `AXIOM_DOMAIN` (your edge deployment's domain, or `api.axiom.co`), `AXIOM_API_TOKEN`, `AXIOM_LOGS_DATASET`, `AXIOM_TRACES_DATASET`, `AXIOM_METRICS_DATASET` | Three datasets: two of kind Events (logs, traces) and one of kind Metrics. Axiom requires a dedicated dataset per signal. An API token that can ingest into all three |
+| `betterStack` | `BETTER_STACK_INGESTING_HOST`, `BETTER_STACK_SOURCE_TOKEN` | One OpenTelemetry source. Use its source token, not a management API token |
+| `grafanaCloud` | `GRAFANA_CLOUD_OTLP_ENDPOINT` (from the stack's OpenTelemetry tile, ends in `/otlp`), `GRAFANA_CLOUD_INSTANCE_ID`, `GRAFANA_CLOUD_ACCESS_TOKEN` | An access policy token that can write metrics, logs and traces |
+| `otlp` | `OTEL_EXPORTER_OTLP_ENDPOINT` (base URL), `OTEL_EXPORTER_OTLP_HEADERS` (`key=value` pairs, may be blank) | Any other OTLP/HTTP destination, including a Collector |
+
+Axiom reads the logs and traces dataset from `X-Axiom-Dataset` and the metrics dataset from `X-Axiom-Metrics-Dataset`; the preset sets each. It accepts gauges, sums, histograms and summaries, and not exponential histograms (the built-in metrics use none).
+
+The Grafana Cloud preset follows Grafana's documentation and has not been run against a live stack. Metrics leave this SDK with delta temporality (`packages/shared/src/telemetry/initialize.ts`); Grafana's metrics store is cumulative, so run the check below before relying on its metrics.
+
+References: [Axiom OpenTelemetry](https://axiom.co/docs/send-data/opentelemetry), [Better Stack OpenTelemetry](https://betterstack.com/docs/logs/open-telemetry/), [Grafana Cloud OTLP](https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/).
+
+### What reaches the API
+
+Setup writes one base endpoint and, for each signal, a complete endpoint and its headers:
 
 ```dotenv
 OTEL_ENABLED=true
 OTEL_SERVICE_NAME=template
-OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.nr-data.net
-OTEL_EXPORTER_OTLP_HEADERS=api-key=YOUR_NEW_RELIC_LICENSE_KEY
-OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://YOUR_INGESTING_HOST/v1/logs
-OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20YOUR_BETTER_STACK_SOURCE_TOKEN
+OTEL_EXPORTER_OTLP_ENDPOINT=https://api.axiom.co
+OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://api.axiom.co/v1/logs
+OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20YOUR_TOKEN,X-Axiom-Dataset=YOUR_LOGS_DATASET
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://api.axiom.co/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_HEADERS=Authorization=Bearer%20YOUR_TOKEN,X-Axiom-Dataset=YOUR_TRACES_DATASET
+OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=https://api.axiom.co/v1/metrics
+OTEL_EXPORTER_OTLP_METRICS_HEADERS=Authorization=Bearer%20YOUR_TOKEN,X-Axiom-Metrics-Dataset=YOUR_METRICS_DATASET
 OTEL_TRACES_SAMPLER_ARG=1
 OTEL_BROWSER_ENABLED=true
 ```
 
-Use your New Relic region's endpoint and Better Stack source's ingesting host. Do not use a Better Stack management API token. References: [New Relic OTLP](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/), [Better Stack OpenTelemetry](https://betterstack.com/docs/logs/open-telemetry/).
-
-A signal-specific endpoint is a **complete URL**, including `/v1/logs`, `/v1/traces`, or `/v1/metrics`. The general endpoint is a base URL. All three signals support `OTEL_EXPORTER_OTLP_{SIGNAL}_ENDPOINT` and `_HEADERS`. A different-origin endpoint requires explicit signal headers, even if empty, to prevent forwarding another provider's credentials. Signal headers replace general headers. Percent-encode header values containing commas or other separators.
+To send one signal to a different provider, set that signal's two variables by hand. A signal-specific endpoint is a **complete URL**, including `/v1/logs`, `/v1/traces`, or `/v1/metrics`. The general endpoint is a base URL. A different-origin endpoint requires explicit signal headers, even if empty, to prevent forwarding another provider's credentials. Signal headers replace general headers. Percent-encode header values containing commas or other separators.
 
 API and worker names are `${OTEL_SERVICE_NAME}-api` and `-worker`; browser names are `-web`, `-admin`, and `-superadmin`. The service name setting is a **base name** (change older values such as `template-api` to `template`). Resources also carry environment, service version and process instance ID. `OTEL_SERVICE_VERSION` overrides the Railway commit SHA fallback.
 
 Monitoring settings stored in Infisical `root` are inherited by `pr`, `staging`, and `prod`; each environment can override or disable them independently. API and worker export automatically in these hosted environments when an OTLP endpoint is configured and `OTEL_ENABLED` is unset. Missing destinations leave export inactive. Local, test, and unspecified environments require `OTEL_ENABLED=true`. This decision uses `ENVIRONMENT`, not `NODE_ENV`.
 
-One provider works by leaving all signal overrides unset. `OTEL_ENABLED=false` disables exports; ordinary console logging continues. Enabled but invalid settings fail startup visibly. Local and test exports are allowed only when explicitly enabled.
+`OTEL_ENABLED=false` disables exports; ordinary console logging continues. Enabled but invalid settings fail startup visibly. Local and test exports are allowed only when explicitly enabled.
 
 ### Browser setup
 
@@ -82,11 +103,19 @@ VITE_OTEL_SAMPLE_RATIO=1
 
 `VITE_API_URL` identifies the API. Configure `WEB_URL`, `ADMIN_URL`, and `SUPERADMIN_URL` on the API; their exact HTTP(S) origins are allowed, including when configured URLs have paths or trailing slashes. Browser capture remains explicitly controlled by `VITE_OTEL_ENABLED` and server ingestion by `OTEL_BROWSER_ENABLED`, in every environment. The browser SDK batches page-load spans, API SDK request spans, unhandled errors/rejections and React errors. It attaches `traceparent` only to this API's requests; query strings and request bodies are never recorded. Collection starts asynchronously after enabling the browser SDK; very early startup failures/requests may precede it. After three failed exports in a row (the endpoint answering non-2xx or unreachable), the browser SDK stops collecting until the page reloads; a successful export resets the count.
 
-A bounded, origin-checked, rate-limited `/api/telemetry/browser` endpoint validates browser events and converts them to OTLP. It stamps browser service identity itself and forwards only to configured server destinations. It accepts no arbitrary URL, header, or resource attributes. Browser evidence is explicitly marked `telemetry.source=browser`: it is client-reported evidence, not a trusted audit trail. Origins reduce accidental/drive-by use, not forged server callers; apply edge rate limits if exposed publicly. Sampling, per-IP and global ingress limits cap routine volume. The existing Redis limiter fails open on Redis outages.
+A bounded, origin-checked, rate-limited `/api/telemetry/browser` endpoint validates browser events and converts them to OTLP traces. This one forwarder sends OTLP JSON, which every provider above accepts for traces. It stamps browser service identity itself and forwards only to configured server destinations. It accepts no arbitrary URL, header, or resource attributes. Browser evidence is explicitly marked `telemetry.source=browser`: it is client-reported evidence, not a trusted audit trail. Origins reduce accidental/drive-by use, not forged server callers; apply edge rate limits if exposed publicly. Sampling, per-IP and global ingress limits cap routine volume. The existing Redis limiter fails open on Redis outages.
 
 No provider credentials belong in `VITE_*`. Browser console logs remain local via `@template/ui/lib/frontendLogger`; automatic browser errors are sent as trace exception events. This is basic browser telemetry, not session replay, source-map management or a full RUM suite.
 
-## Inspect locally without any provider
+## Check that a destination accepts the data
+
+```sh
+bun run with prod api bun scripts/monitoring/smoke.ts
+```
+
+The smoke command sends one correlated log, trace and metric with the settings it is given, and prints a trace ID to search for in the provider. It exits non-zero and names every signal the destination refused (`Telemetry export failed for logs, metrics`); the `telemetry.export.failed` line for each carries the HTTP status. Run it after every change of provider, plan or credentials: a running app or a healthy HTTP endpoint does not establish that telemetry is being ingested. The password sample must appear as `[MASKED]`.
+
+To inspect the data with no provider at all:
 
 ```sh
 docker compose -f scripts/monitoring/compose.yaml up -d
@@ -95,7 +124,7 @@ docker compose -f scripts/monitoring/compose.yaml logs collector
 docker compose -f scripts/monitoring/compose.yaml down
 ```
 
-The pinned Collector validates real OTLP requests and prints all three signal types. The smoke command prints a trace ID: search for it in both logs and spans. The password sample must appear as `[MASKED]`. Clear any hosted signal overrides when testing locally. For a running local API/worker use the same settings in `apps/api/.env.local`; enable browser capture separately if desired. Nothing leaves your computer in this configuration.
+The pinned Collector validates real OTLP requests and prints all three signal types. Clear any hosted signal overrides when testing locally. For a running local API/worker use the same settings in `apps/api/.env.local`; enable browser capture separately if desired. Nothing leaves your computer in this configuration.
 
 ## Coverage and limits
 
@@ -115,12 +144,12 @@ Export is bounded and best-effort: batches use finite queues/timeouts and drop o
 
 The warning is a JSON record with `event=telemetry.export.failed`, the affected `signal` (`logs`, `traces`, or `metrics`), and `httpStatus` when a collector responded (e.g. `402` points at the provider account, `401`/`403` at credentials, `429` at rate limits). A failure before any response (timeout, transport, serialization, stopped exporter) has no `httpStatus`. Warnings bypass the application log pipeline to avoid recursive export and are limited to one per minute per signal exporter. No destination URL, credentials, payload, response body, or raw error is logged. A running app or healthy HTTP endpoint does not establish successful telemetry ingestion.
 
-## Following an incident across two services
+## Following an incident
 
-1. Open the failed/slow operation in New Relic and copy its trace ID.
-2. Search Better Stack logs for `trace_id` with that value.
+1. Open the failed or slow operation's trace and copy its trace ID.
+2. Search the logs for `trace_id` with that value.
 3. Follow `requestId`, `jobId`, and the structured `event` field to understand the domain event.
 
-Retention is separate: a trace may outlive its logs. Provider deep links and saved dashboards can be added after account/source IDs are known. Superadmin alerting on these signals is proposed in `tickets/OTEL-002-superadmin-alerts.md`.
+Retention is separate for each signal, and on Axiom each signal is its own dataset: a trace may outlive its logs. Provider deep links and saved dashboards can be added after account/source IDs are known. Superadmin alerting on these signals is proposed in `tickets/OTEL-002-superadmin-alerts.md`.
 
 The existing Sentry error-reporter adapter remains available independently; enabling OTel does not configure or remove it.

@@ -93,8 +93,8 @@ it('names an all-method route when later middleware also matches', async () => {
   await app.request('/api/no-such-route', { method: 'POST' });
   await sdk.forceFlush();
   const output = batches.join('');
-  expect(output).toContain('"POST /api/files/*"');
-  expect(output).toContain('"POST /api/*"');
+  expect(output).toContain('POST /api/files/*');
+  expect(output).toContain('POST /api/*');
 });
 
 it('keeps failed job logs correlated with its remote trace and attempt', async () => {

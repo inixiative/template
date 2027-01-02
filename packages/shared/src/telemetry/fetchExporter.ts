@@ -16,6 +16,7 @@ export const createFetchExporter = <T>(options: {
   const pending = new Set<Promise<void>>();
   let stopped = false;
   let lastWarning = 0;
+  let failedExportCount = 0;
   // Runtime allowlist too: no caller-supplied label or destination reaches diagnostics.
   const signal = ['logs', 'traces', 'metrics'].includes(options.signal ?? '')
     ? options.signal
@@ -34,8 +35,8 @@ export const createFetchExporter = <T>(options: {
           const response = await fetch(options.url, {
             method: 'POST',
             redirect: 'error',
-            headers: { ...options.headers, 'content-type': 'application/json' },
-            body: new TextDecoder().decode(body),
+            headers: { ...options.headers, 'content-type': 'application/x-protobuf' },
+            body,
             signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
           });
           httpStatus = response.status;
@@ -43,6 +44,7 @@ export const createFetchExporter = <T>(options: {
           if (!response.ok) throw new Error('Collector rejected export');
           return { code: ExportResultCode.SUCCESS };
         } catch {
+          failedExportCount += 1;
           if (Date.now() - lastWarning > 60_000) {
             lastWarning = Date.now();
             // Bypass the application logger to avoid exporting this failure recursively.
@@ -65,6 +67,7 @@ export const createFetchExporter = <T>(options: {
       void task.finally(() => pending.delete(task)).catch(() => {});
     },
     forceFlush,
+    failedExportCount: () => failedExportCount,
     async shutdown() {
       stopped = true;
       await forceFlush();
